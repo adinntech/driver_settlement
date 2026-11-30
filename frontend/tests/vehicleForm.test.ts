@@ -9,7 +9,7 @@ import type { Attachment } from "../src/types/domain";
 
 const NOW = new Date("2026-11-23T05:00:00Z"); // 23-Nov-2026 IST
 const ok = (over: Partial<VForm> = {}): VForm => ({
-  ...emptyForm(NOW), vehicleNo: "TN58BM6554", make: "Tata", model: "Ace", type: "Dynamic", yearOfManufacture: "2022",
+  ...emptyForm(NOW), vehicleNo: "TN58BM6554", make: "Tata", model: "Ace", type: "Innovation", yearOfManufacture: "2022",
   purchaseDate: "2022-06-15", currentRunning: "1200", totalRunning: "45000", ...over,
 });
 const att = (name: string): Attachment => ({
@@ -17,13 +17,17 @@ const att = (name: string): Attachment => ({
   mimeType: "application/pdf", url: `http://localhost:5000/files/x/${name}`,
 });
 
-test("new form defaults: Dynamic type, today's purchase date (IST), no document rows; all 5 vehicle types", () => {
+test("new form defaults: no type chosen, today's purchase date (IST), no document rows; the nine vehicle types", () => {
   const f = emptyForm(NOW);
-  assert.equal(f.type, "Dynamic");
+  assert.equal(f.type, "");
   assert.equal(f.purchaseDate, "2026-11-23");
   assert.equal(todayIST(new Date("2026-11-23T20:00:00Z")), "2026-11-24"); // rolls over in IST
   for (const k of DOC_KEYS) assert.deepEqual(f[k], []);
-  assert.deepEqual(VEHICLE_TYPES, ["Dynamic", "Static", "Utility", "Ladder Vehicle", "Event"]);
+  assert.deepEqual(VEHICLE_TYPES, ["Centre Portion Without Roof", "Centre Portion Triangle Roof", "L Model Box Roof", "L Model Triangle Roof", "L Model Without Roof", "7×5 LED", "2 Sided LED", "3 Sided LED", "Innovation"]);
+  assert.equal(emptyForm().type, "");
+  assert.equal(fromVehicle({ type: "Dynamic" }).type, "", "an older type is never mapped");
+  assert.equal(fromVehicle({ type: "Innovation" }).type, "Innovation");
+  assert.ok(validateForm(emptyForm(), false).includes("Type is required"));
 });
 
 test("keyboard sanitisers: vehicle number, year, running", () => {
@@ -91,13 +95,13 @@ test("renewal validation: date required and real", () => {
 
 test("edit restores every saved value and attachment; payload round-trips; draft vs final flag", () => {
   const saved = {
-    vehicleNo: "TN58BM6554", make: "Tata", model: "Ace", type: "Utility", yearOfManufacture: 2022, purchaseDate: "2022-06-15",
+    vehicleNo: "TN58BM6554", make: "Tata", model: "Ace", type: "Innovation", yearOfManufacture: 2022, purchaseDate: "2022-06-15",
     currentRunning: 1200.5, totalRunning: 45000, stepneyStatus: "Good", batteryStatus: null, oilTopUpOn: "2026-10-01", condition: "Fine",
     fc: [{ nextRenewalDate: "2026-12-31", attachment: att("fc.pdf") }, { nextRenewalDate: "2027-12-31", attachment: null }],
     insurance: [], rtoPermission: [], policePermission: [], permit: [{ nextRenewalDate: "2027-03-03", attachment: null }],
   };
   const f = fromVehicle(saved);
-  assert.equal(f.type, "Utility");
+  assert.equal(f.type, "Innovation");
   assert.equal(f.currentRunning, "1200.5");
   assert.equal(f.batteryStatus, "");
   assert.deepEqual(f.fc.map((d) => [d.nextRenewalDate, d.attachment?.name ?? null]), [["2026-12-31", "fc.pdf"], ["2027-12-31", null]]);
@@ -107,7 +111,7 @@ test("edit restores every saved value and attachment; payload round-trips; draft
   assert.equal(p.fc[0].attachment?.name, "fc.pdf");
   assert.equal(toPayload(f, "FINAL").saveAs, "FINAL");
   assert.equal(toPayload(f, "FINAL", "INACTIVE").status, "INACTIVE");
-  assert.equal(fromVehicle({}).type, "Dynamic"); // old / empty records load safely
+  assert.equal(fromVehicle({}).type, ""); // old / empty records load safely
 });
 
 test("attachment file check: allowed types, size, empty", () => {

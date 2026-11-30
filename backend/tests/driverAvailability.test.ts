@@ -489,7 +489,7 @@ test("scheduler restart: overdue drivers are caught up in one run; the vehicle j
 // ================================================================== regression
 test("regression: vehicle availability still works and driver endpoints keep the sendResponse envelope", async () => {
   const t = await T();
-  const veh = await call("/vehicles", "POST", { vehicleNo: "TN10AB2001", make: "Tata", model: "Ace", type: "Dynamic", yearOfManufacture: 2022, purchaseDate: "2022-06-15", currentRunning: 1, totalRunning: 2, fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], availability: { status: "AVAILABLE" } }, t.rbp);
+  const veh = await call("/vehicles", "POST", { vehicleNo: "TN10AB2001", make: "Tata", model: "Ace", type: "Centre Portion Without Roof", yearOfManufacture: 2022, purchaseDate: "2022-06-15", currentRunning: 1, totalRunning: 2, fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], availability: { status: "AVAILABLE" } }, t.rbp);
   assert.equal(veh.status, 201, JSON.stringify(veh.body));
   assert.equal(veh.body.data.availability.status, "AVAILABLE");
   for (const path of ["/drivers", "/drivers/" + "0".repeat(24) + "/history", "/drivers/zzz/history"]) {

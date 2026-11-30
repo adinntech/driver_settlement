@@ -133,6 +133,8 @@ export function AllotModal({ project, onClose, onDone }: { project: AllotmentPro
       <h4 className="sub">Vehicle</h4>
       <Field label="Vehicle Number" req>
         <VehiclePicker
+          pifNumber={project.pifNumber}
+          vehicleType={project.vehicleType}
           value={veh}
           onPick={(v) => { setVeh(v); setF((s) => ({ ...s, vehicleId: v._id, vehicleNo: v.vehicleNo, vehicleLabel: [v.make, v.model].filter(Boolean).join(" ") })); }}
           onClear={() => { setVeh(null); setF((s) => ({ ...s, vehicleId: "", vehicleNo: "", vehicleLabel: "" })); }}
@@ -257,6 +259,8 @@ export function ChangeModal({ project, onClose, onDone }: { project: AllotmentPr
       </Field>
       <Field label="Replacement Vehicle Number" req>
         <VehiclePicker
+          pifNumber={project.pifNumber}
+          vehicleType={project.vehicleType}
           label="Replacement Vehicle Number"
           value={veh}
           excludeId={a.vehicleId}

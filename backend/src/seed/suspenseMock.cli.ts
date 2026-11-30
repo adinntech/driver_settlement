@@ -27,7 +27,7 @@ const driver: DriverSpec = {
   bank: { accountName: "MOCK Suspense Driver", bankName: "MOCK Bank", accountNumber: "999900001111", ifsc: "MOCK0000001" }, state: "AVAILABLE",
 };
 const vehicle: VehicleSpec = {
-  key: "MOCKSUSPV", vehicleNo: "TN99ZZ9901", make: "Tata", model: "Ace Gold", type: "Dynamic", year: 2024, purchaseDate: "2024-06-15", currentRunning: 5000,
+  key: "MOCKSUSPV", vehicleNo: "TN99ZZ9901", make: "Tata", model: "Ace Gold", type: "Centre Portion Without Roof", year: 2024, purchaseDate: "2024-06-15", currentRunning: 5000,
   totalRunning: 20000, stepney: "Good", battery: "Good", fcDays: 300, insuranceDays: 300, permitDays: 300, specification: "MOCK vehicle for suspense testing", state: "AVAILABLE",
 };
 

@@ -1,9 +1,10 @@
 import type { Attachment } from "@/types/domain";
 import { sanitizeDecimal } from "./budgetForm";
 import { formatDate } from "./format";
+import { VEHICLE_TYPE_NAMES } from "./vehicleTypes";
 import { AV_LABEL, ISSUE_STATUS_LABEL, PROJECT_TYPE_LABEL, formatLabelAt, type AvStatus } from "./vehicleAvailability";
 
-export const VEHICLE_TYPES = ["Dynamic", "Static", "Utility", "Ladder Vehicle", "Event"]; // same list as the backend
+export const VEHICLE_TYPES = VEHICLE_TYPE_NAMES;
 export const DOC_KEYS = ["fc", "insurance", "rtoPermission", "policePermission", "permit"] as const;
 export type DocKey = (typeof DOC_KEYS)[number];
 export const DOC_LABEL: Record<DocKey, string> = {
@@ -32,7 +33,7 @@ export const newDoc = (p: Partial<Omit<DocRow, "id">> = {}): DocRow => ({ id: `d
 export const todayIST = (now = new Date()): string => new Date(now.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 
 export const emptyForm = (now = new Date()): VForm => ({
-  vehicleNo: "", make: "", model: "", type: "Dynamic", yearOfManufacture: "", purchaseDate: todayIST(now),
+  vehicleNo: "", make: "", model: "", type: "", yearOfManufacture: "", purchaseDate: todayIST(now),
   currentRunning: "", totalRunning: "", stepneyStatus: "", batteryStatus: "", oilTopUpOn: "", greasePackingOn: "", generalCheckUpOn: "",
   fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], condition: "", specification: "",
 });
@@ -135,7 +136,8 @@ export function fromVehicle(v: Saved): VForm {
   const docs = (k: DocKey): DocRow[] =>
     (Array.isArray(v[k]) ? (v[k] as Saved[]) : []).map((d) => newDoc({ nextRenewalDate: s(d.nextRenewalDate), attachment: (d.attachment as Attachment | null | undefined) ?? null }));
   return {
-    vehicleNo: s(v.vehicleNo), make: s(v.make), model: s(v.model), type: s(v.type) || "Dynamic", yearOfManufacture: s(v.yearOfManufacture),
+    vehicleNo: s(v.vehicleNo), make: s(v.make), model: s(v.model), // an older type is never mapped: it must be chosen
+    type: VEHICLE_TYPES.includes(s(v.type)) ? s(v.type) : "", yearOfManufacture: s(v.yearOfManufacture),
     purchaseDate: s(v.purchaseDate), currentRunning: s(v.currentRunning), totalRunning: s(v.totalRunning), stepneyStatus: s(v.stepneyStatus),
     batteryStatus: s(v.batteryStatus), oilTopUpOn: s(v.oilTopUpOn), greasePackingOn: s(v.greasePackingOn), generalCheckUpOn: s(v.generalCheckUpOn),
     fc: docs("fc"), insurance: docs("insurance"), rtoPermission: docs("rtoPermission"), policePermission: docs("policePermission"),

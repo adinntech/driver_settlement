@@ -62,7 +62,7 @@ const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsop: 
 // ---- fixtures
 let seq = 0;
 const full = (over: Record<string, unknown> = {}) => ({
-  vehicleNo: `TN${20 + (seq % 70)}ZA${1000 + seq++}`, make: "Tata", model: "Ace", type: "Dynamic", yearOfManufacture: 2022, purchaseDate: "2022-06-15",
+  vehicleNo: `TN${20 + (seq % 70)}ZA${1000 + seq++}`, make: "Tata", model: "Ace", type: "Centre Portion Without Roof", yearOfManufacture: 2022, purchaseDate: "2022-06-15",
   currentRunning: 1200, totalRunning: 45000, fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], ...over,
 });
 const mkVehicle = async (over: Record<string, unknown> = {}, availability: unknown = { status: "AVAILABLE" }) => {
@@ -245,7 +245,7 @@ test("vehicle autocomplete: only Available Now, active vehicles; in use / issue 
   assert.deepEqual(await nums("tn 90 zz 1111"), ["TN90ZZ1111"]); // partial, any case / spacing
   assert.deepEqual(await nums("1112"), ["TN90ZZ1112"]);
   const row = (await call("/vehicle-allotments/vehicles?q=1111", "GET", undefined, t.rbp)).body.data[0];
-  assert.deepEqual([row.make, row.model, row.type], ["Mahindra", "Bolero", "Dynamic"]); // make / model shown with the number
+  assert.deepEqual([row.make, row.model, row.type], ["Mahindra", "Bolero", "Centre Portion Without Roof"]); // make / model shown with the number
   for (const x of [busy, bad, later, inactive, draft]) assert.ok(!(await nums("90ZZ")).includes(x.vehicleNo), x.vehicleNo ?? "draft");
   assert.ok(av && av2);
   const lim = (await call("/vehicle-allotments/vehicles?limit=1&q=90ZZ", "GET", undefined, t.rbp)).body.data;
@@ -350,12 +350,12 @@ test("duplicate and concurrent allotments: one project vehicle / one vehicle can
   assert.equal(await VehicleAllotment.countDocuments({ trackupNumber: A(3).trackupNumber, status: "ACTIVE" }), 1);
   // one vehicle, two projects at the same moment
   const solo = await mkVehicle({ vehicleNo: "TN92CC0005" });
-  const [c, e] = await Promise.all([allot(solo._id, A(4).trackupNumber), allot(solo._id, A(5).trackupNumber)]);
+  const [c, e] = await Promise.all([allot(solo._id, A(4).trackupNumber), allot(solo._id, projP.vehicles[7].trackupNumber)]);
   assert.deepEqual([c.status, e.status].sort(), [201, 409]);
   assert.equal(await VehicleAllotment.countDocuments({ vehicle: solo._id, status: "ACTIVE" }), 1);
   const winner = [c, e].find((x) => x.status === 201)!.body.data;
   const loser = [c, e].find((x) => x.status === 409)!;
-  assert.equal(await VehicleAllotment.countDocuments({ trackupNumber: loser === c ? A(4).trackupNumber : A(5).trackupNumber }), 0); // no half-saved record
+  assert.equal(await VehicleAllotment.countDocuments({ trackupNumber: loser === c ? A(4).trackupNumber : projP.vehicles[7].trackupNumber }), 0); // no half-saved record
   assert.equal(((await Vehicle.findById(solo._id).lean()) as any).availability.project.trackupNumber, winner.trackupNumber);
   assert.ok(t);
 });
@@ -688,9 +688,9 @@ test("vehicle list filters: consolidated FC / Insurance expiry filter evaluates 
 
 test("mass search covers vehicle number, make, model, type, trackup, PIF and project name", async () => {
   const t = await T();
-  const v = await mkVehicle({ vehicleNo: "TN99MS0001", make: "ZZMakeQ", model: "ZZModelQ", type: "Utility" }, { status: "IN_USE", project: { trackupNumber: projR.vehicles[1].trackupNumber }, ...sched() });
+  const v = await mkVehicle({ vehicleNo: "TN99MS0001", make: "ZZMakeQ", model: "ZZModelQ", type: "Centre Portion Without Roof" }, { status: "IN_USE", project: { trackupNumber: projR.vehicles[1].trackupNumber }, ...sched() });
   const find = async (q: string) => (await call(`/vehicles?limit=100&q=${encodeURIComponent(q)}`, "GET", undefined, t.rbp)).body.data.items.map((x: any) => x._id);
-  for (const q of ["TN99MS0001", "tn 99 ms", "ZZMakeQ", "ZZModelQ", "Utility", projR.vehicles[1].trackupNumber, projR.vehicles[1].pifNumber, "Roadie Co Roadshow"])
+  for (const q of ["TN99MS0001", "tn 99 ms", "ZZMakeQ", "ZZModelQ", "Centre Portion", projR.vehicles[1].trackupNumber, projR.vehicles[1].pifNumber, "Roadie Co Roadshow"])
     assert.ok((await find(q)).includes(v._id), q);
   assert.ok(!(await find("TN99MS9999")).includes(v._id));
 });

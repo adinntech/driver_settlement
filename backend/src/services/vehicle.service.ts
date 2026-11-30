@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { asVertical } from "../utils/vertical.js";
-import { Vehicle, VehicleHistory, VEHICLE_TYPES, DOC_SECTIONS } from "../models/Vehicle.js";
+import { Vehicle, VehicleHistory, DOC_SECTIONS } from "../models/Vehicle.js";
+import { TrackingVehicle } from "../models/TrackingVehicle.js";
+import { VEHICLE_TYPE_NAMES, requiredVehicleType, vehicleTypeMismatch } from "../utils/vehicleTypes.js";
 import {
   EXPIRING_DAYS, MAINTENANCE_DUE_DAYS, addDays, diffVehicle, docStatus, latestExpiry, todayYmd, validateVehicle,
   type Change, type DocStatus, type VehicleData,
@@ -66,6 +68,20 @@ async function checkAvailability(input: unknown, draft: boolean, prev?: PrevAvai
   return r;
 }
 
+/**
+ * "In Use" set on the vehicle itself is an allocation too: a newly linked project vehicle needs the same type, and the type of
+ * an allocated vehicle cannot be changed away from it. An older allocation of another type can still be edited otherwise.
+ */
+async function assertTypeFits(v: VehicleData, av: AvailabilityData | null | undefined, existing?: any) {
+  const pif = av?.status === "IN_USE" ? av.project?.pifNumber : null;
+  if (!pif) return;
+  const required = requiredVehicleType(await TrackingVehicle.findOne({ pifNumber: pif }).lean() as any);
+  const held = existing?.availability?.status === "IN_USE" && existing.availability.project?.pifNumber === pif;
+  if (held && existing.type !== required) return;
+  const why = vehicleTypeMismatch(v, required);
+  if (why) throw new AppError(why, 409);
+}
+
 /** Availability block as stored: the moment an issue was closed is kept. */
 const storedAvailability = (data: AvailabilityData, prev: any) => ({
   ...data,
@@ -90,6 +106,7 @@ export async function createVehicle(input: any, username: string) {
   const errors = [...v.errors, ...av.errors];
   if (errors.length) throw new AppError(errors.join("; "), 400);
   await duplicateCheck(v.data.vehicleNo);
+  await assertTypeFits(v.data, av.data);
   const clash = av.data?.status === "IN_USE" ? await allocationConflict(av.data.project?.pifNumber) : null;
   if (clash) throw new AppError(clash, 409);
   let doc;
@@ -134,6 +151,7 @@ export async function updateVehicle(id: string, input: any, username: string) {
   if (av.data?.status === "IN_USE" && prevAv?.status === "IN_USE" && prevAv.project?.pifNumber && av.data.project?.pifNumber
     && prevAv.project.pifNumber !== av.data.project.pifNumber)
     throw new AppError(`Vehicle is already allocated to PIF ${prevAv.project.pifNumber} (${prevAv.project.trackupNumber}); release it (Available Now) before allocating another project`, 409);
+  await assertTypeFits(v.data, av.data, existing);
   const avRows = av.data ? availabilityHistory(existing.availability, av.data) : [];
   const clash = av.data?.status === "IN_USE" && avRows.length ? await allocationConflict(av.data.project?.pifNumber, id) : null;
   if (clash) throw new AppError(clash, 409);
@@ -318,10 +336,11 @@ export async function vehicleSummary(now = new Date(), projectType?: string) {
 /** Distinct values that feed the filter dropdowns. */
 export async function vehicleFilterOptions() {
   const d = (f: string) => Vehicle.distinct(f, { [f]: { $nin: [null, ""] } });
-  const [make, model, year, battery, stepney] = await Promise.all([d("make"), d("model"), d("yearOfManufacture"), d("batteryStatus"), d("stepneyStatus")]);
+  const [make, model, year, battery, stepney, type] = await Promise.all([d("make"), d("model"), d("yearOfManufacture"), d("batteryStatus"), d("stepneyStatus"), d("type")]);
   const sortS = (a: string[]) => [...a].sort((x, y) => x.localeCompare(y, undefined, { sensitivity: "base" }));
   return {
-    types: VEHICLE_TYPES, makes: sortS(make), models: sortS(model), years: [...year].sort((a: number, b: number) => b - a),
+    // older records keep their earlier type, so it stays filterable
+    types: [...VEHICLE_TYPE_NAMES, ...sortS((type as string[]).filter((t) => !VEHICLE_TYPE_NAMES.includes(t)))], makes: sortS(make), models: sortS(model), years: [...year].sort((a: number, b: number) => b - a),
     batteryStatuses: sortS(battery), stepneyStatuses: sortS(stepney),
   };
 }

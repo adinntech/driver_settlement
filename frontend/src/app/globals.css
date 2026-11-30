@@ -586,6 +586,8 @@ textarea:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px 
 .rsa-drawer { position: absolute; top: 0; right: 0; height: 100%; width: min(960px, 94vw); background: var(--surface, #fff); box-shadow: -12px 0 32px rgba(0, 0, 0, .18); display: flex; flex-direction: column; animation: rsa-slide .28s var(--ease, ease) both; }
 .rsa-drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); }
 .rsa-drawer-head h3 { margin: 0; }
+.rsa-drawer.budget-suggest { width: min(460px, 94vw); }
+.budget-suggest-foot { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
 .rsa-drawer-body { padding: 16px 18px; overflow: auto; flex: 1; }
 @keyframes rsa-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rsa-slide { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }

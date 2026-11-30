@@ -4,6 +4,8 @@
  * spread over every workflow stage. Everything goes through the application services (same validations, histories and
  * notifications). Additive and re-runnable: nothing is deleted, and existing records are left as they are.
  */
+import { requiredVehicleType } from "../utils/vehicleTypes.js";
+import { Vehicle } from "../models/Vehicle.js";
 import mongoose from "mongoose";
 import { config } from "../config/index.js";
 import { connectDB } from "../db/connect.js";
@@ -33,7 +35,7 @@ const drivers: DriverSpec[] = Array.from({ length: 50 }, (_, i) => {
 });
 const MODELS = [["Tata", "Ace Gold"], ["Tata", "407 Gold"], ["Mahindra", "Bolero Pickup"], ["Eicher", "Pro 2049"], ["Ashok Leyland", "Dost+"]];
 const vehicles: VehicleSpec[] = Array.from({ length: 50 }, (_, i) => ({
-  key: `MV${pad(i + 1)}`, vehicleNo: `TN99MK${1001 + i}`, make: MODELS[i % 5][0], model: MODELS[i % 5][1], type: i % 4 === 0 ? "Utility" : "Dynamic",
+  key: `MV${pad(i + 1)}`, vehicleNo: `TN99MK${1001 + i}`, make: MODELS[i % 5][0], model: MODELS[i % 5][1], type: "Centre Portion Without Roof", // set to the project vehicle's type before each allotment
   year: 2021 + (i % 4), purchaseDate: `${2021 + (i % 4)}-06-15`, currentRunning: 5000 + i * 311, totalRunning: 20000 + i * 977, stepney: "Good", battery: i % 9 === 0 ? "Weak" : "Good",
   fcDays: i % 11 === 0 ? -10 : 60 + i * 6, insuranceDays: i % 13 === 0 ? 15 : 90 + i * 5, permitDays: 300, specification: "Mock fleet vehicle",
   // unallotted vehicles: some with a reported issue, some still drafts
@@ -122,6 +124,7 @@ try {
     const rows: any[] = await VehicleAllotment.find({ trackingVehicle: tv._id }).lean();
     if (!rows.length) {
       const end = String(proj.projectType === "ROADSHOW" ? proj.details.endDate : proj.details.toDate);
+      await Vehicle.updateOne({ _id: vehicleDocs[slot]._id }, { type: requiredVehicleType(tv) });
       await allotVehicle({
         pifNumber: tv.pifNumber, vehicleId: String(vehicleDocs[slot]._id), ...(stage === "VEHICLE_ONLY" ? {} : { driverId: String(driverDocs[slot]._id) }),
         remarks: "Mock allotment", expectedReleaseDate: end, expectedReleaseTime: "21:00", nextAvailableDate: addDays(end, 1), nextAvailableTime: "09:00",

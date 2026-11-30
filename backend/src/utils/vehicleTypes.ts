@@ -33,3 +33,16 @@ export function parseVehicleTypes(input: unknown, count: number): { errors: stri
   if (total !== count) return fail(`Vehicle type quantities (${total}) must equal the number of vehicles (${count})`);
   return { errors: [], items: REQUEST_VEHICLE_TYPES.filter((t) => picked.has(t.code)).map((t) => ({ code: t.code, name: t.name, quantity: picked.get(t.code)! })) };
 }
+
+/** The one list of types: what RSOP requests, what a vehicle record holds, and what an allotment matches on. */
+export const VEHICLE_TYPE_NAMES: string[] = REQUEST_VEHICLE_TYPES.map((t) => t.name);
+
+/** The type a project vehicle asks for (current name of its code). Null for older records saved without one. */
+export const requiredVehicleType = (tv: { vehicleTypeCode?: string | null; vehicleType?: string | null } | null | undefined): string | null =>
+  REQUEST_VEHICLE_TYPES.find((t) => t.code === tv?.vehicleTypeCode)?.name ?? tv?.vehicleType ?? null;
+
+/** Why a vehicle may not serve a project vehicle because of its type; null when it may. */
+export function vehicleTypeMismatch(vehicle: { vehicleNo?: string | null; type?: string | null }, required: string | null): string | null {
+  if (!required || vehicle.type === required) return null;
+  return `Vehicle ${vehicle.vehicleNo ?? "(draft)"} is "${vehicle.type ?? "no type"}"; this project vehicle needs "${required}"`;
+}

@@ -29,6 +29,8 @@ import {
 import { canEdit, canSelfCorrect, canSubmit, describeBudget, statusOf } from "@/utils/budgetDescribe";
 import { formatDate, formatDateTime, formatInr } from "@/utils/format";
 import { allowanceText, kmText } from "@/utils/kmAllowance";
+import BudgetSuggestionDrawer from "@/components/BudgetSuggestionDrawer";
+import { applySuggestion, type BudgetSuggestion } from "@/utils/budgetSuggestion";
 
 export default function BudgetPage() {
   return (
@@ -42,7 +44,7 @@ export default function BudgetPage() {
 
 function BudgetView() {
   const vehicle = useSearchParams().get("vehicle");
-  const res = useApi<{ context: BudgetContext; budget: Budget | null; activity: Activity | null }>(vehicle ? `/budgets/vehicle/${vehicle}` : null);
+  const res = useApi<{ context: BudgetContext; budget: Budget | null; activity: Activity | null; suggestion?: BudgetSuggestion | null }>(vehicle ? `/budgets/vehicle/${vehicle}` : null);
   const [editing, setEditing] = useState(false);
   const [askReason, setAskReason] = useState(false);
   const [revisionReason, setRevisionReason] = useState("");
@@ -114,6 +116,8 @@ function BudgetView() {
 
       {!budget || (editing && (canEdit(budget.approvalStatus) || canSelfCorrect(budget))) ? (
         <BudgetForm
+          key={vehicle}
+          suggestion={budget ? null : (res.data.suggestion ?? null)}
           vehicleId={vehicle}
           context={c}
           budget={budget}
@@ -235,8 +239,9 @@ function UnitSelect({ value, onChange, fixed }: { value: Unit; onChange?: (u: Un
 const Out = ({ value }: { value: number }) => <input className="num-input out" readOnly value={value.toFixed(2)} aria-label="Calculated value" />;
 
 function BudgetForm({
-  vehicleId, context, budget, revisionReason, rejected, onSaved, onCancel,
+  vehicleId, context, budget, revisionReason, rejected, onSaved, onCancel, suggestion,
 }: {
+  suggestion: BudgetSuggestion | null;
   revisionReason: string;
   rejected: Map<string, string>;
   vehicleId: string;
@@ -278,6 +283,10 @@ function BudgetForm({
   };
   const bounds = { campaignFrom: context.campaignFrom, campaignTo: context.campaignTo, previous: budget?.data as Record<string, unknown> | undefined };
 
+  // ---- offer to start from the budget of another vehicle of this type (once per form; creating only)
+  const [offered, setOffered] = useState(true);
+  const closeOffer = useCallback(() => setOffered(false), []);
+
   // ---- toll lookup
   const [journey, setJourney] = useState<TollJourney>(() => (f.tolls.find((t) => t.plaza)?.plaza?.journey === "RETURN" ? "RETURN" : "SINGLE"));
   const [tollSource, setTollSource] = useState<TollSourceInfo | null>(null);
@@ -294,6 +303,17 @@ function BudgetForm({
       tollVehicleClass: cls,
       tolls: s.tolls.map((t) => (t.plaza ? { ...t, plaza: null, rate: rateOrigin(t.rate, t.plaza) === "AUTO" ? "" : t.rate } : t)),
     }));
+  };
+
+  const copySuggestion = () => {
+    const { draft, keptDates } = applySuggestion(f, suggestion!.data, { campaignFrom: context.campaignFrom, campaignTo: context.campaignTo, sundayHalt: context.sundayHalt });
+    setF(draft);
+    if (!keptDates) setDaysManual(false);
+    setDateNote(keptDates ? "The source dates are outside this campaign period, so this form's dates and number of days were kept." : "");
+    setJourney(draft.tolls.find((t) => t.plaza)?.plaza?.journey === "RETURN" ? "RETURN" : "SINGLE");
+    setTollNote("");
+    closeOffer();
+    toast(`Values copied from ${suggestion!.pifNumber}. Check them before saving.`);
   };
 
   const places = useMemo(() => {
@@ -358,6 +378,7 @@ function BudgetForm({
 
   return (
     <div className="card form-card fade-in">
+      {suggestion && offered && <BudgetSuggestionDrawer source={suggestion} onApply={copySuggestion} onClose={closeOffer} />}
       <div className="b-head">
         {context.jobSheetNumber && <div>JobSheet No: <strong>{context.jobSheetNumber}</strong></div>}
         {context.paSystem && <div>PA System: <strong>{context.paSystem === "YES" ? "Yes" : "No"}</strong></div>}

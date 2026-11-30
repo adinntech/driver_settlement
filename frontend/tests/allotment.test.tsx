@@ -85,9 +85,9 @@ test("allot dialog shows the mapped project identifiers read-only, the vehicle a
 });
 
 test("vehicle picker: Available Now only, shows make / model of the selected vehicle, can be changed", () => {
-  const empty = renderToStaticMarkup(<VehiclePicker value={null} onPick={noop} onClear={noop} />);
+  const empty = renderToStaticMarkup(<VehiclePicker pifNumber="PIF-00001" value={null} onPick={noop} onClear={noop} />);
   assert.ok(empty.includes('aria-label="Vehicle Number"') && empty.includes("Available Now vehicles only"));
-  const picked = renderToStaticMarkup(<VehiclePicker value={{ _id: "x", vehicleNo: "TN01AB1234", make: "Tata", model: "Ace", type: "Dynamic" }} onPick={noop} onClear={noop} />);
+  const picked = renderToStaticMarkup(<VehiclePicker pifNumber="PIF-00001" value={{ _id: "x", vehicleNo: "TN01AB1234", make: "Tata", model: "Ace", type: "Dynamic" }} onPick={noop} onClear={noop} />);
   assert.ok(picked.includes("TN01AB1234") && picked.includes("Tata · Ace · Dynamic") && picked.includes("Change"));
 });
 

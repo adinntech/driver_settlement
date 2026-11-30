@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { TrackingVehicle } from "../models/TrackingVehicle.js";
+import { requiredVehicleType, vehicleTypeMismatch } from "../utils/vehicleTypes.js";
 import mongoose from "mongoose";
 import { Vehicle, VehicleHistory } from "../models/Vehicle.js";
 import { Driver, DriverHistory } from "../models/Driver.js";
@@ -97,14 +99,23 @@ const vehicleRows = (prev: any, next: AvailabilityData, vehicle: unknown, userna
 
 // ---------------------------------------------------------------- queries
 
-/** Vehicles that can be allotted right now: active, "Available Now" and past their available-from moment. */
-export async function searchAvailableVehicles(q: string, limit = 10, now = new Date()) {
+/**
+ * Vehicles that can be allotted right now: active, "Available Now" and past their available-from moment. With a PIF, only
+ * those of the type that project vehicle asks for.
+ */
+export async function searchAvailableVehicles(q: string, limit = 10, now = new Date(), pif?: string) {
   const lim = Math.min(Math.max(limit, 1), 25);
   const nowAt = istNowAt(now);
   const filter: any = {
     status: "ACTIVE", vehicleNo: { $type: "string" }, "availability.status": "AVAILABLE",
     $or: [{ "availability.nextAvailableAt": { $lte: nowAt } }, { "availability.nextAvailableAt": null }],
   };
+  if (pif?.trim()) {
+    const tv: any = await TrackingVehicle.findOne({ pifNumber: pif.trim().toUpperCase() }).lean();
+    if (!tv) return [];
+    const required = requiredVehicleType(tv);
+    if (required) filter.type = required;
+  }
   const term = q.trim().replace(/[ -]/g, "").toUpperCase();
   if (term) filter.vehicleNo = new RegExp(esc(term), "i");
   const items = await Vehicle.find(filter).select("vehicleNo make model type").sort({ vehicleNo: 1 }).limit(lim).lean();
@@ -222,6 +233,8 @@ export async function allotVehicle(input: unknown, username: string, now = new D
   const veh: any = await Vehicle.findById(d.vehicleId).lean();
   const why = unavailableReason(veh, now);
   if (why) throw new AppError(why, veh ? 409 : 404);
+  const wrongType = vehicleTypeMismatch(veh, requiredVehicleType(r.tv));
+  if (wrongType) throw new AppError(wrongType, 409);
 
   const av = validateAvailability(availabilityInput(p, d.remarks, d.schedule), false, now, null);
   if (av.errors.length || !av.data) throw new AppError(av.errors.join("; "), 400);
@@ -315,6 +328,8 @@ export async function changeVehicle(id: string, input: unknown, username: string
   const repl: any = await Vehicle.findById(d.vehicleId).lean();
   const why = unavailableReason(repl, now);
   if (why) throw new AppError(why, repl ? 409 : 404);
+  const wrongType = vehicleTypeMismatch(repl, requiredVehicleType(await TrackingVehicle.findById(old.trackingVehicle).lean() as any));
+  if (wrongType) throw new AppError(wrongType, 409);
   const oldVeh: any = await Vehicle.findById(old.vehicle).lean();
   if (!oldVeh || oldVeh.availability?.status !== "IN_USE" || oldVeh.availability.project?.pifNumber !== old.pifNumber)
     throw new AppError("The current vehicle's availability no longer matches this allotment; refresh and check Vehicle Management", 409);

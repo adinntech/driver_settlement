@@ -116,9 +116,11 @@ function VehicleForm({ vehicle }: { vehicle: Vehicle | null }) {
               <input value={f.model} maxLength={80} onChange={(e) => set("model", e.target.value)} />
             </Row>
             <Row label="Type" req>
-              <Select value={f.type} onChange={(e) => set("type", e.target.value)}>
+              <Select value={f.type} onChange={(e) => set("type", e.target.value)} searchable aria-label="Type">
+                <option value="">Select vehicle type</option>
                 {VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
               </Select>
+              {vehicle?.type && !VEHICLE_TYPES.includes(vehicle.type) && !f.type && <small className="muted">Saved earlier as “{vehicle.type}”. Select the vehicle type.</small>}
             </Row>
             <Row label="Year Of Manufacture" req>
               <input className="num-input" inputMode="numeric" value={f.yearOfManufacture} onChange={(e) => set("yearOfManufacture", sanitizeYear(e.target.value))} placeholder="YYYY" />
