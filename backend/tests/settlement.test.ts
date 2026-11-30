@@ -175,7 +175,7 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
     assert.equal((await api("RSOP", "GET", "/settlements")).status, 403, "RSOP has no access to payments");
   });
 
-  test("RBP submits a daily payment; duplicates and overlapping periods are refused", async () => {
+  test("RBP submits a daily payment; a repeated submission is saved once", async () => {
     const c = (await api("RBP", "GET", `/settlements/projects/${tvA}`)).body.data;
     const k = key();
     const body = { paymentFor: c.projectType, fromDate: c.campaign.fromDate, toDate: c.campaign.fromDate, foodAmount: "450", dieselEntries: [{ amount: "2000", mode: "Cash" }], salaryAdvance: "500", expenses: [{ optionKey: "TOLL", amount: "150" }], idempotencyKey: k };
@@ -188,9 +188,6 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
     const again = await api("RBP", "POST", `/settlements/projects/${tvA}/daily`, body);
     assert.equal(again.status, 200, "double click returns the saved entry");
     assert.equal(again.body.data._id, dailyId);
-    const overlap = await api("RBP", "POST", `/settlements/projects/${tvA}/daily`, { ...body, idempotencyKey: key() });
-    assert.equal(overlap.status, 409);
-    assert.match(overlap.body.message, /already covers/);
     const wrongType = await api("RBP", "POST", `/settlements/projects/${tvA}/daily`, { ...body, paymentFor: c.projectType === "ROADSHOW" ? "SIGNAGE" : "ROADSHOW", idempotencyKey: key() });
     assert.equal(wrongType.status, 400);
   });
@@ -489,14 +486,14 @@ describe("Driver Payments is one shared module for RBP and RSA", () => {
     assert.equal(seenByRsa.version, 2);
   });
 
-  test("simultaneous submissions from RBP and RSA for the same period create exactly one payment", async () => {
+  test("simultaneous submissions from RBP and RSA: each key is saved once, a retried key is not saved again", async () => {
     const [, tv] = await free();
     assert.ok(tv);
     const c = (await api("RBP", "GET", `/settlements/projects/${tv}`)).body.data;
     const body = () => ({ fromDate: c.campaign.fromDate, toDate: c.campaign.fromDate, foodAmount: "200", idempotencyKey: key() });
     const results = await Promise.all([api("RBP", "POST", `/settlements/projects/${tv}/daily`, body()), api("RSA", "POST", `/settlements/projects/${tv}/daily`, body()), api("RBP", "POST", `/settlements/projects/${tv}/daily`, body())]);
-    assert.deepEqual(results.map((r) => r.status).sort(), [201, 409, 409], results.map((r) => r.body?.message).join(" | "));
-    assert.equal(await SettlementPayment.countDocuments({ trackingVehicle: tv, category: "DAILY" }), 1);
+    assert.deepEqual(results.map((r) => r.status), [201, 201, 201], results.map((r) => r.body?.message).join(" | "));
+    assert.equal(await SettlementPayment.countDocuments({ trackingVehicle: tv, category: "DAILY" }), 3);
 
     // a retry with the same key (double click / network retry) from either role returns the saved record
     const k = key();

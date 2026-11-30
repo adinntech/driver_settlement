@@ -57,7 +57,7 @@ const login = async (role: string, username: string, password: string) =>
   (await call("/auth/login", "POST", { role, username, password })).body.data?.token as string;
 
 const signage = {
-  projectCode: "30000001", date: day(-3), client: "DALMIA", jobSheetNumber: "22070649", location: "RAMNAD",
+  projectCode: "30000001", date: day(-3), client: "DALMIA", location: "RAMNAD",
   numberOfVehicles: 2, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 2 }], fromDate: day(-2), toDate: day(3), arrivedBudget: 25000,
 };
 const roadshow = {

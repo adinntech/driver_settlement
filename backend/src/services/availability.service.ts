@@ -104,7 +104,7 @@ export function projectFromTracking(tv: any, proj: any, budget?: any) {
     budget: budget ? String(budget._id) : null,
     budgetVersion: budget ? (budget.approvedVersion as number) : null,
     projectType: proj.projectType as string,
-    projectName: road ? `${client} Roadshow` : `${client} Signage${d.jobSheetNumber ? ` – ${d.jobSheetNumber}` : ""}`,
+    projectName: road ? `${client} Roadshow` : `${client} Signage – ${tv.trackupNumber}`,
     clientName: client,
     vehicleType: (tv.vehicleType ?? null) as string | null, // requested by RSOP (read-only)
     trackupNumber: tv.trackupNumber as string,
@@ -205,7 +205,7 @@ async function toChoices(budgets: any[]) {
 /**
  * Approved projects RBP can allocate a vehicle to (server-side search + pagination).
  * Draft / pending / rejected budgets, and approved budgets with a newer unapproved version, never appear.
- * Searches trackup, PIF, client / billing name, job sheet and project type (roadshow / signage).
+ * Searches trackup (the Job Sheet No), PIF, client / billing name and project type (roadshow / signage).
  */
 export async function searchApprovedProjects(q: string, page = 1, limit = 10, projectType?: string) {
   const lim = Math.min(Math.max(limit, 1), 50);
@@ -217,7 +217,7 @@ export async function searchApprovedProjects(q: string, page = 1, limit = 10, pr
     const types = Object.entries(PROJECT_WORDS).filter(([w]) => w.startsWith(term.toLowerCase()) && term.length >= 3).map(([, t]) => t);
     const [tvIds, pIds] = await Promise.all([
       TrackingVehicle.find({ $or: [{ trackupNumber: rx }, { pifNumber: rx }] }).distinct("_id"),
-      TrackingProject.find({ $or: [{ clientName: rx }, { "details.jobSheetNumber": rx }, ...(types.length ? [{ projectType: { $in: types } }] : [])] }).distinct("_id"),
+      TrackingProject.find({ $or: [{ clientName: rx }, ...(types.length ? [{ projectType: { $in: types } }] : [])] }).distinct("_id"),
     ]);
     filter.$or = [{ vehicle: { $in: tvIds } }, { project: { $in: pIds } }];
   }

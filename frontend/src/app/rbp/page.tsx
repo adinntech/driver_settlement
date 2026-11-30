@@ -84,7 +84,7 @@ function ProjectBlock({ p, open, onToggle }: { p: Project; open: boolean; onTogg
     : [
         ["Project Code", p.projectCode ?? "—"],
         ["Client", p.clientName],
-        ["Job Sheet", String(d.jobSheetNumber ?? "—")],
+        ["Job Sheet No", [...new Set(p.vehicles.map((v) => v.trackupNumber))].join(", ") || "—"],
         ["Vehicles", String(p.vehicleCount)],
         ["Trackup Numbers", String(new Set(p.vehicles.map((v) => v.trackupNumber)).size)],
         ["Total Days", String(d.totalDaysOfWork ?? "—")],

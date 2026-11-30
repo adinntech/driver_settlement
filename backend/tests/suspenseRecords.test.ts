@@ -161,3 +161,43 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
   assert.equal(re.status, 200, JSON.stringify(re.body));
   assert.deepEqual(figures(re.body.data.data), [d.gross, due - 400, other + due - 400, d.netAmount + 400]);
 });
+
+test("several daily payments on one day: each is saved and deducted once, repeated submissions are not", async () => {
+  const taken = new Set((await SettlementPayment.distinct("trackingVehicle")).map(String));
+  const free = (await api("RBP", "GET", "/settlements/projects?limit=100&kind=final")).body.data.items.map((x: any) => x.trackingVehicle).filter((x: string) => !taken.has(x));
+  assert.ok(free.length, "a project vehicle without payments");
+  tv = free[0];
+  const c = await context();
+  const base = c.suspense.total;
+  const url = `/settlements/projects/${tv}/daily`;
+  const day = c.campaign.fromDate;
+  const body = (key: string, foodAmount: string) => ({ fromDate: day, toDate: day, foodAmount, idempotencyKey: key });
+
+  const morning = await api("RBP", "POST", url, body("same-day-morning", "500"));
+  assert.equal(morning.status, 201, JSON.stringify(morning.body));
+  // the emergency afternoon payment, sent twice at once (double click)
+  const twice = await Promise.all([1, 2].map(() => api("RBP", "POST", url, body("same-day-afternoon", "300"))));
+  assert.deepEqual(twice.map((r) => r.status).sort(), [200, 201]);
+  assert.equal(twice[0].body.data._id, twice[1].body.data._id);
+  // identical figures under a new key are a separate payment
+  const third = await api("RBP", "POST", url, body("same-day-evening", "300"));
+  assert.equal(third.status, 201, JSON.stringify(third.body));
+
+  const ids = [morning.body.data._id, twice[0].body.data._id, third.body.data._id];
+  assert.equal(new Set(ids).size, 3);
+  const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+  for (const [i, id] of ids.entries()) {
+    assert.equal((await api("RSOM", "POST", `/settlements/${id}/approve`, { version: 1 })).status, 200);
+    assert.equal((await api("RSA", "POST", `/settlements/${id}/complete`, { referenceNumber: `SAME-DAY-${i}`, paymentDate: today, paymentMode: "CASH" })).status, 200);
+    assert.equal((await context()).suspense.total, base + [500, 800, 1100][i], "each payment adds its own amount");
+  }
+  const after = await context();
+  assert.equal(after.prefill.suspenseAmount, base + 1100);
+  assert.equal(after.dailyPayments.length, 3);
+  assert.equal(after.previousPayments.filter((p: any) => p.source === "DAILY").length, 3);
+  const listed = (await api("RBP", "GET", "/settlements?scope=all&category=DAILY&limit=100")).body.data.items.filter((p: any) => p.trackingVehicle === tv);
+  assert.deepEqual(listed.map((p: any) => p.amount).sort(), [300, 300, 500]);
+  const final = await api("RBP", "POST", `/settlements/projects/${tv}/final`, finalBody(after, "same-day-final"));
+  assert.equal(final.status, 201, JSON.stringify(final.body));
+  assert.equal(final.body.data.data.suspenseAmount, base + 1100);
+});

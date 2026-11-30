@@ -4,6 +4,7 @@ import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { validateTracking, type TrackingValidationOptions } from "../validators/tracking.validator.js";
 import type { VehicleTypeQty } from "../utils/vehicleTypes.js";
 import { allocatePif, sharedTrackup } from "./numberAllocator.js";
+import { nextJobSheetNumber, nextPifNumber } from "./sequence.js";
 import { TrackupGroup } from "../models/TrackupGroup.js";
 import { Budget } from "../models/Budget.js";
 import { AppError } from "../utils/AppError.js";
@@ -51,7 +52,7 @@ const trackupFor = (key: string) =>
     claim: async (trackupNumber) => {
       await TrackupGroup.create({ _id: key, trackupNumber });
     },
-  });
+  }, nextJobSheetNumber);
 
 export async function createTracking(
   actor: Actor,
@@ -103,7 +104,7 @@ export async function createTracking(
         insert: async (pifNumber) => {
           await TrackingVehicle.create({ project: project._id, vehicleIndex: i + 1, vehicleTypeCode: type.code, vehicleType: type.name, trackupNumber, pifNumber });
         },
-      });
+      }, nextPifNumber);
     }
   } catch (e) {
     // No transactions on standalone MongoDB: compensate so no half-created project remains.

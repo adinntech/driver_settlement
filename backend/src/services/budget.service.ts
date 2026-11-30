@@ -24,7 +24,7 @@ export function buildContext(
   return {
     projectType: project.projectType,
     client: project.clientName,
-    jobSheetNumber: roadshow ? null : (d.jobSheetNumber ?? null),
+    jobSheetNumber: roadshow ? null : vehicle.trackupNumber,
     paSystem: roadshow ? (d.paSystem ?? null) : null,
     sundayHalt: roadshow ? d.sundayHalt === "YES" : false,
     location: roadshow ? (d.reportingLocations ?? []).join(", ") : d.location,

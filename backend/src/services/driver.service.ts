@@ -173,7 +173,8 @@ function searchFilter(raw: string) {
     { driverNumber: rx }, { driverName: rx }, { licenceNumber: rx },
     { "availability.project.projectName": rx }, { "availability.project.trackupNumber": rx }, { "availability.project.pifNumber": rx },
   ];
-  if (digits.length >= 2) {
+  // only a phone-like query searches mobiles: "PIF-00002" must not match every number containing 00002
+  if (digits.length >= 2 && /^[\d\s+()-]+$/.test(raw)) {
     const national = digits.length > 10 && digits.startsWith("91") ? digits.slice(2) : digits;
     or.push({ mobileDigits: new RegExp(esc(national)) });
   }

@@ -47,7 +47,7 @@ const call = async (path: string, method = "GET", body?: unknown, token?: string
 const login = async (role: string, p: string) => (await call("/auth/login", "POST", { role, username: role, password: p })).body.data.token as string;
 
 const signage = (projectCode: string) => ({
-  projectCode, date: day(-3), client: "Flag Signage", jobSheetNumber: "22403", location: "RAMNAD",
+  projectCode, date: day(-3), client: "Flag Signage", location: "RAMNAD",
   numberOfVehicles: 1, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 1 }], fromDate: day(-2), toDate: day(3),
 });
 /** A Roadshow request saved while the flag was on (written directly: only visibility is under test here). */

@@ -93,7 +93,6 @@ const campaignOf = (proj: any) => {
     fromDate, toDate,
     totalDays: (roadshow ? d.numberOfDays : d.totalDaysOfWork) ?? (fromDate && toDate && YMD.test(fromDate) && YMD.test(toDate) ? daysBetween(fromDate, toDate) : null),
     location: roadshow ? locs.join(", ") || null : d.location ?? null,
-    jsNumber: d.jobSheetNumber ?? null,
     reportingDate: d.reportingDate ?? null,
     sundayHalt: roadshow && d.sundayHalt === "YES", // the RSOP tracking rule: Sundays are halt days for this campaign
     km: kmAllowanceOf(proj?.projectType, d), // KM / day x days + the one-time Extra KM pool (RoadShow only, else null)
@@ -123,7 +122,7 @@ export async function settlementContext(tvId: string) {
   return {
     trackingVehicle: ctx.trackingVehicle, trackupNumber: ctx.trackupNumber, pifNumber: ctx.pifNumber, clientName: ctx.clientName, projectType: ctx.projectType,
     vehicleNo: ctx.vehicle.vehicleNo, driverNumber: ctx.driver.driverNumber, driverName: ctx.driver.driverName, approvedBudgetAmount: ctx.approvedBudgetAmount, budgetVersion: ctx.budgetVersion,
-    campaign: camp,
+    campaign: { ...camp, jsNumber: ctx.trackupNumber }, // the system-issued Job Sheet No
     bank: { accountName: driver?.accountName ?? null, bankName: driver?.bankName ?? null, ifscCode: driver?.ifscCode ?? null, accountMasked: maskTail(driver?.accountNumber) },
     existingFinal: existingFinal ? { paymentNumber: existingFinal.paymentNumber, status: existingFinal.status } : null,
     suspense: { rows: suspense.rows, total: suspense.total }, // every line behind prefill.suspenseAmount
@@ -145,8 +144,7 @@ export async function settlementContext(tvId: string) {
     ].sort((a, b) => String(b.date).localeCompare(String(a.date))),
     dailyPayments: dailyAdvances.map((p: any) => ({ paymentNumber: p.paymentNumber, status: p.status, fromDate: p.fromDate, toDate: p.toDate, amount: p.amount, salaryAdvance: p.data?.salaryAdvance ?? 0, diesel: p.data?.dieselTotal ?? 0, food: p.data?.foodAmount ?? 0 })),
     prefill: {
-      // Signage carries a job sheet no; for RoadShow the trackup no is the JS no
-      jsNumber: camp.jsNumber ?? ctx.trackupNumber, location: camp.location, reportingDate: camp.reportingDate,
+      jsNumber: ctx.trackupNumber, location: camp.location, reportingDate: camp.reportingDate,
       estimatedKmPerDay: Number(bd.estimatedKmPerDay) || 0, fixedMileage: Number(bd.mileage) || 0,
       estimatedBudget: budget?.total ?? 0, estimatedKm: Number(bd.totalKm) || (Number(bd.estimatedKmPerDay) || 0) * days,
       estimatedFuel: Number(bd.mileage) ? Math.round((((Number(bd.totalKm) || (Number(bd.estimatedKmPerDay) || 0) * days) / Number(bd.mileage)) * 100)) / 100 : 0,
@@ -274,11 +272,11 @@ export async function recordPreviousData(h: any, username: string, now = new Dat
     await logEvent(u, "CORRECTED", username, "RSA", { fromStatus: "COMPLETED", comment: note, snapshot: data });
     return u;
   }
-  const { ctx, camp, refs } = await snapshotRefs(String(h.trackingVehicle));
+  const { ctx, refs } = await snapshotRefs(String(h.trackingVehicle));
   const data = { ...h.data, paymentFor: ctx.projectType };
   const [doc]: any[] = await SettlementPayment.create([{
     ...refs, bank: undefined, allotment: h.allotment, vehicle: h.vehicle, driver: h.driver, vehicleNo: h.vehicleNo, driverNumber: h.driverNumber, driverName: h.driverName,
-    paymentNumber: await nextNumber("DAILY", now), category: "DAILY", status: "COMPLETED", version: h.revision, jsNumber: camp.jsNumber,
+    paymentNumber: await nextNumber("DAILY", now), category: "DAILY", status: "COMPLETED", version: h.revision, jsNumber: h.trackupNumber,
     fromDate: h.fromDate, toDate: h.toDate, amount: h.amount, data, completion, submittedBy: username, submittedRole: "RSA", submittedAt: now,
     idempotencyKey: `previous:${h.entryId}`, previousDataEntry: h.entryId,
   }]);
@@ -294,7 +292,7 @@ function buildDaily(input: unknown, projectType: string, camp: { fromDate: strin
   return { data, key: v.data.idempotencyKey, fromDate: v.data.fromDate, toDate: v.data.toDate, amount: data.totalPayable };
 }
 
-function buildFinal(input: unknown, camp: ReturnType<typeof campaignOf>) {
+function buildFinal(input: unknown, camp: ReturnType<typeof campaignOf>, jsNumber: string) {
   if (!camp.fromDate || !camp.toDate) throw new AppError("The campaign period of this project is not set", 409);
   const p = finalPeriod(input, { fromDate: camp.fromDate, toDate: camp.toDate, totalDays: camp.totalDays });
   if (p.errors.length) throw new AppError(p.errors.join("; "), 400);
@@ -303,6 +301,7 @@ function buildFinal(input: unknown, camp: ReturnType<typeof campaignOf>) {
   const v = validateFinalInput({ ...(input && typeof input === "object" ? input : {}), reportingDate: undefined }, { totalDays: days });
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
   v.data.reportingDate = camp.reportingDate ?? camp.fromDate;
+  v.data.jsNumber = jsNumber; // read-only like the Reporting Date
   const data = finalData(v.data, { fromDate, toDate, totalDays, km: camp.km }); // the KM allowance stays the project's
   return { data, key: v.data.idempotencyKey, fromDate, toDate, amount: data.netAmount };
 }
@@ -326,21 +325,13 @@ async function assertNotInPreviousData(tvId: string, driver: string, same: (h: a
 const samePayment = (b: { amount: number; fromDate: string; toDate: string }) => (h: any) =>
   Math.round(h.amount * 100) === Math.round(b.amount * 100) && h.fromDate === b.fromDate && h.toDate === b.toDate;
 
-/** No two non-rejected daily payments of the same project vehicle and driver may cover the same day. */
-async function assertNoDailyOverlap(tvId: string, driver: string, from: string, to: string, exceptId?: string) {
-  const clash: any = await SettlementPayment.findOne({
-    trackingVehicle: tvId, driver, category: "DAILY", status: { $ne: "REJECTED" }, previousDataEntry: null /* overlapping dates alone are not a duplicate of Previous Data */, fromDate: { $lte: to }, toDate: { $gte: from }, ...(exceptId ? { _id: { $ne: exceptId } } : {}),
-  }).select("paymentNumber fromDate toDate").lean();
-  if (clash) throw new AppError(`A daily payment (${clash.paymentNumber}, ${clash.fromDate} to ${clash.toDate}) already covers part of this period`, 409);
-}
-
 export type EntryRole = "RBP" | "RSA";
 export const ENTRY_ROLES: EntryRole[] = ["RBP", "RSA"];
 /** Where each entry role opens the shared Driver Payments module (used in notification links). */
 export const paymentsHome = (role: unknown) => (role === "RSA" ? "/rsa/driver-payments" : "/rbp/payments");
 
 /**
- * Short-lived named lock (one document per key, unique _id). Serialises the "check for an overlapping / existing payment, then
+ * Short-lived named lock (one document per key, unique _id). Serialises the "check for an existing / duplicate payment, then
  * create it" sequence across concurrent requests, so two simultaneous submissions (retries, two users, RBP and RSA at once) cannot
  * both pass the duplicate checks. A lock older than 30 s is treated as abandoned (crashed request) and taken over.
  */
@@ -401,7 +392,7 @@ export async function submitSettlement(category: PaymentCategory, tvId: string, 
   if (!ENTRY_ROLES.includes(role)) throw new AppError("Only RBP or RSA can enter driver payments", 403);
   const entryRole = role;
   const { ctx, camp, refs } = await snapshotRefs(tvId);
-  const built = category === "DAILY" ? buildDaily(input, ctx.projectType, camp) : buildFinal(input, camp);
+  const built = category === "DAILY" ? buildDaily(input, ctx.projectType, camp) : buildFinal(input, camp, ctx.trackupNumber);
   const same: any = await SettlementPayment.findOne({ idempotencyKey: built.key }).lean();
   if (same) {
     if (String(same.trackingVehicle) !== tvId || same.category !== category) throw new AppError("This submission key was already used", 409);
@@ -414,7 +405,7 @@ export async function submitSettlement(category: PaymentCategory, tvId: string, 
     const again: any = await SettlementPayment.findOne({ idempotencyKey: built.key }).lean(); // a retry that waited for the lock
     if (again) return { replayOf: again };
     if (category === "DAILY") {
-      await assertNoDailyOverlap(tvId, refs.driver, built.fromDate, built.toDate);
+      // several daily payments may cover the same day; a repeated submission is stopped by its idempotency key
       await assertNotInPreviousData(tvId, refs.driver, samePayment(built));
     } else {
       // any status counts, whatever allotment it was raised on: a rejected one is corrected and resubmitted, not entered again
@@ -426,7 +417,7 @@ export async function submitSettlement(category: PaymentCategory, tvId: string, 
     return inTxn(async (session) => {
       const [doc]: any[] = await SettlementPayment.create([{
         ...refs, paymentNumber: await nextNumber(category, now, session), category, status: "PENDING", version: 1,
-        jsNumber: category === "FINAL" ? (built.data as any).jsNumber ?? camp.jsNumber : camp.jsNumber,
+        jsNumber: ctx.trackupNumber,
         fromDate: built.fromDate, toDate: built.toDate, amount: built.amount, data: built.data, submittedBy: username, submittedRole: entryRole, submittedAt: now, idempotencyKey: built.key, finalLock,
       }], { session });
       await logEvent(doc, "SUBMITTED", username, entryRole, { snapshot: built.data }, session);
@@ -462,11 +453,10 @@ export async function resubmitSettlement(id: string, input: unknown, username: s
   if (String(ctx._raw.driver) !== String(p.driver) || String(ctx._raw.allotment) !== String(p.allotment))
     throw new AppError("The driver or allotment of this project vehicle has changed since this entry; create a new entry instead", 409);
   const body = { ...(input && typeof input === "object" ? input : {}), idempotencyKey: `resubmit-${id}-${p.version + 1}` };
-  const built = p.category === "DAILY" ? buildDaily(body, p.projectType, camp, { fromDate: p.fromDate, toDate: p.toDate }) : buildFinal(body, camp);
+  const built = p.category === "DAILY" ? buildDaily(body, p.projectType, camp, { fromDate: p.fromDate, toDate: p.toDate }) : buildFinal(body, camp, p.trackupNumber);
   let upd: any;
   try {
     upd = await withLock(payLock(p.category, String(p.trackingVehicle), String(p.driver)), async () => {
-    if (p.category === "DAILY") await assertNoDailyOverlap(String(p.trackingVehicle), String(p.driver), built.fromDate, built.toDate, id);
     if (p.category === "DAILY") await assertNotInPreviousData(String(p.trackingVehicle), String(p.driver), samePayment(built));
     else {
       await applyDriverChange(built.data, input, String(p.driver), id);

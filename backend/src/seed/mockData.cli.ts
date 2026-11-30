@@ -62,7 +62,7 @@ function project(p: number) {
     : {
         type: "SIGNAGE",
         details: {
-          ...common, date: d(from - 3), client: CLIENTS[p], jobSheetNumber: `MOCK-${100 + p}`, location: CITIES[p % 5], numberOfVehicles: 5, arrivedBudget: 50000,
+          ...common, date: d(from - 3), client: CLIENTS[p], location: CITIES[p % 5], numberOfVehicles: 5, arrivedBudget: 50000,
           fromDate: d(from), toDate: d(14 + p), briefWorkDetails: "Mock signage work", siteDetails: "Mock sites",
         },
       };

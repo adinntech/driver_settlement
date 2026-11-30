@@ -54,7 +54,7 @@ try {
     projectType: "SIGNAGE",
     requestId: REQUEST,
     details: {
-      projectCode: "99000001", vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 1 }], date: d(-9), client: "MOCK Suspense Client", jobSheetNumber: "MOCK-SUSP-001",
+      projectCode: "99000001", vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 1 }], date: d(-9), client: "MOCK Suspense Client",
       location: "MOCK Chennai", numberOfVehicles: 1, arrivedBudget: 50000, fromDate: d(-6), toDate: d(14), briefWorkDetails: "MOCK suspense test", siteDetails: "MOCK site",
     },
   }, { allowPastStart: true });
@@ -91,7 +91,7 @@ try {
   const al: any = await VehicleAllotment.findOne({ trackingVehicle: tv._id }).sort({ createdAt: -1 }).lean();
   const suspense = await suspenseFor(String(tv._id), String(al.driver), from);
   console.log("Created:", t.created, "\nAlready there:", t.existing);
-  console.log({ client: stored.clientName, trackupNumber: tv.trackupNumber, pifNumber: tv.pifNumber, jobSheetNumber: stored.details.jobSheetNumber, vehicleNo: al.vehicleNo, driver: `${al.driverNumber} ${al.driverName}`, campaign: `${from} to ${stored.details.toDate}` });
+  console.log({ client: stored.clientName, trackupNumber: tv.trackupNumber, pifNumber: tv.pifNumber, vehicleNo: al.vehicleNo, driver: `${al.driverNumber} ${al.driverName}`, campaign: `${from} to ${stored.details.toDate}` });
   console.table((await SettlementPayment.find({ trackingVehicle: tv._id }).sort({ fromDate: 1 }).lean() as any[]).map((p) => ({ payment: p.paymentNumber, category: p.category, date: p.fromDate, status: p.status, amount: p.amount })));
   console.table(suspense.rows);
   console.log(`Expected popup / PDF total: ${suspense.total.toFixed(2)} (${suspense.rows.length} rows)`);
