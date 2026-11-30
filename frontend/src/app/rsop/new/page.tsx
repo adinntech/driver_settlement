@@ -218,7 +218,7 @@ function useSubmit(projectType: ProjectType, onReset: () => void) {
           <tr>
             <th>#</th>
             <th>Vehicle Type</th>
-            <th>Trackup</th>
+            <th>Job Sheet No (Trackup)</th>
             <th>PIF</th>
           </tr>
         </thead>
@@ -503,7 +503,6 @@ function SignageForm({ onReset }: { onReset: () => void }) {
     const pc = projectCodeError(f.projectCode);
     if (pc) e.push(pc);
     if (!f.client?.trim()) e.push("Client is required");
-    if (!f.jobSheetNumber?.trim()) e.push("Job sheet number is required");
     if (!f.location?.trim()) e.push("Location is required");
     const n = Number(f.numberOfVehicles);
     if (!Number.isInteger(n) || n < 1 || n > 100) e.push("Number of vehicles must be between 1 and 100");
@@ -540,7 +539,6 @@ function SignageForm({ onReset }: { onReset: () => void }) {
         <ProjectCodeField bind={bind("projectCode")} />
         <Field label="Date"><DateInput {...bind("date")} max={today} /></Field>
         <Field label="Client *"><input {...bind("client")} placeholder="DALMIA" /></Field>
-        <Field label="Job Sheet Number *"><input {...bind("jobSheetNumber")} placeholder="22070649" /></Field>
         <Field label="Location *"><input {...bind("location")} placeholder="RAMNAD" /></Field>
         <Field label="Number of Vehicles *"><input type="number" min={1} max={100} {...bind("numberOfVehicles")} {...types.countProps} /></Field>
         {types.summary}

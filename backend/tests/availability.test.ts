@@ -206,7 +206,7 @@ const mkBudget = (tv: any, projectId: string, state: Record<string, unknown>) =>
   const t = await T();
   const r = await call("/tracking", "POST", {
     projectType: "SIGNAGE",
-    details: { projectCode: "13000001", client: "Pepsi India", jobSheetNumber: "ZZPEP-77", location: "Coimbatore", date: d(0), fromDate: d(0), toDate: d(9), numberOfVehicles: 14, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 14 }] },
+    details: { projectCode: "13000001", client: "Pepsi India", location: "Coimbatore", date: d(0), fromDate: d(0), toDate: d(9), numberOfVehicles: 14, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 14 }] },
   }, t.rsop);
   assert.equal(r.status, 201, JSON.stringify(r.body));
   proj = await perVehicleTrackups<any>(r.body.data);
@@ -226,7 +226,7 @@ const mkBudget = (tv: any, projectId: string, state: Record<string, unknown>) =>
   // vehicles[13]: no budget at all
   for (const tv of road.vehicles) await mkBudget(tv, road._id, approved);
   const ar = await call("/tracking", "POST", {
-    projectType: "SIGNAGE", details: { projectCode: "13000003", client: "Auto Motors", jobSheetNumber: "ZZAUTO-1", location: "Salem", date: d(0), fromDate: d(0), toDate: d(9), numberOfVehicles: 12, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 12 }] },
+    projectType: "SIGNAGE", details: { projectCode: "13000003", client: "Auto Motors", location: "Salem", date: d(0), fromDate: d(0), toDate: d(9), numberOfVehicles: 12, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 12 }] },
   }, t.rsop);
   assert.equal(ar.status, 201, JSON.stringify(ar.body));
   auto = await perVehicleTrackups<any>(ar.body.data);
@@ -253,7 +253,7 @@ test("suggestions: only projects with a currently approved budget; draft / pendi
   assert.equal(row.pifNumber, pif[0]);
   assert.equal(row.clientName, "Pepsi India");
   assert.equal(row.projectType, "SIGNAGE");
-  assert.match(row.projectName, /Pepsi India Signage – ZZPEP-77/);
+  assert.match(row.projectName, /Pepsi India Signage – JS-\d{5}\//);
   assert.equal(row.startDate, d(0));
   assert.equal(row.endDate, d(9));
   assert.equal(row.location, "Coimbatore");
@@ -273,7 +273,6 @@ test("suggestions: search by trackup, PIF, client / billing name, job sheet, pro
   assert.equal((await s("pepsi")).total, 8);
   assert.equal((await s("kfc")).total, 2);
   assert.equal((await s("KFC")).items[0].projectType, "ROADSHOW");
-  assert.equal((await s("zzpep-77")).total, 8);
   assert.equal((await s("roadshow")).total, 2);
   assert.equal((await s("signage")).total, 20);
   assert.equal((await s(trk[8])).total, 0); // pending budget: not searchable either

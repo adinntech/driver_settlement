@@ -3,8 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   financialYear,
-  generatePifNumber,
-  generateTrackupNumber,
+  formatJobSheetNumber,
+  formatPifNumber,
 } from "../src/utils/numbers.js";
 import { countDays } from "../src/utils/days.js";
 import { allocatePif, sharedTrackup, type PifStore, type TrackupStore } from "../src/services/numberAllocator.js";
@@ -18,10 +18,14 @@ test("financial year: April starts new FY, March belongs to previous", () => {
 });
 
 test("number formats", () => {
-  for (let i = 0; i < 200; i++) {
-    assert.match(generateTrackupNumber(new Date("2026-10-22")), /^JS-\d{5}\/2026-27$/);
-    assert.match(generatePifNumber(), /^PIF-\d{5}$/);
-  }
+  const at = (d: string) => new Date(`${d}+05:30`);
+  assert.equal(formatJobSheetNumber(1, at("2026-04-01T00:00:00")), "JS-00001/2026-27");
+  assert.equal(formatJobSheetNumber(1, at("2027-03-31T23:59:59")), "JS-00001/2026-27");
+  assert.equal(formatJobSheetNumber(1, at("2027-04-01T00:00:00")), "JS-00001/2027-28");
+  assert.equal(formatJobSheetNumber(99999, at("2026-10-22T10:00:00")), "JS-99999/2026-27");
+  assert.equal(formatJobSheetNumber(100000, at("2026-10-22T10:00:00")), "JS-100000/2026-27");
+  assert.equal(formatPifNumber(1), "PIF-00001");
+  assert.equal(formatPifNumber(100000), "PIF-100000");
 });
 
 test("countDays: inclusive, Sunday halt excludes Sundays", () => {
@@ -47,7 +51,8 @@ function trackupStore(current: string | null = null, taken: string[] = []): Trac
 }
 
 test("sharedTrackup: reuses the group's number, skips used ones, and adopts the winner of a race", async () => {
-  assert.equal(await sharedTrackup(trackupStore("JS-1")), "JS-1");
+  const unused = () => assert.fail("no number is taken for a group that has one");
+  assert.equal(await sharedTrackup(trackupStore("JS-1"), unused), "JS-1");
   const seq = ["JS-2", "JS-3"];
   assert.equal(await sharedTrackup(trackupStore(null, ["JS-2"]), () => seq.shift()!), "JS-3");
   const raced = trackupStore();
@@ -56,7 +61,7 @@ test("sharedTrackup: reuses the group's number, skips used ones, and adopts the 
     await claim("JS-9"); // someone else claims the group first
     throw Object.assign(new Error("dup"), { code: 11000 });
   };
-  assert.equal(await sharedTrackup(raced), "JS-9");
+  assert.equal(await sharedTrackup(raced, () => "JS-8"), "JS-9");
 });
 
 function pifStore(taken: string[] = []): PifStore & { rows: string[] } {
@@ -84,19 +89,22 @@ test("allocatePif skips used numbers, retries a rejected insert, rethrows other 
     }
     return insert(p);
   };
-  assert.match(await allocatePif(race), /^PIF-/);
+  let n = 0;
+  const gen = () => `PIF-${++n}`;
+  assert.match(await allocatePif(race, gen), /^PIF-/);
   assert.equal(race.rows.length, 1);
   const bad = pifStore();
   bad.insert = async () => {
     throw new Error("boom");
   };
-  await assert.rejects(allocatePif(bad), /boom/);
-  await assert.rejects(allocatePif({ exists: async () => true, insert: async () => {} }), /exhausted/);
+  await assert.rejects(allocatePif(bad, gen), /boom/);
+  await assert.rejects(allocatePif({ exists: async () => true, insert: async () => {} }, gen), /exhausted/);
 });
 
 test("concurrent allocation yields all-unique PIF numbers", async () => {
   const store = pifStore();
-  const pifs = await Promise.all(Array.from({ length: 100 }, () => allocatePif(store)));
+  let n = 0;
+  const pifs = await Promise.all(Array.from({ length: 100 }, () => allocatePif(store, async () => `PIF-${++n}`)));
   assert.equal(new Set(pifs).size, 100);
 });
 
@@ -117,7 +125,7 @@ const signage = {
   projectCode: "20000002",
   date: "2026-10-20",
   client: "DALMIA",
-  jobSheetNumber: "22070649",
+ 
   location: "RAMNAD",
   numberOfVehicles: 2, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 2 }],
   fromDate: "2026-10-21",

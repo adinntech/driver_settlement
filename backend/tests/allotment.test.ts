@@ -87,11 +87,11 @@ let projP: any; // pool of approved project vehicles held by "busy" fixture vehi
     assert.equal(r.status, 201, JSON.stringify(r.body));
     return perVehicleTrackups<any>(r.body.data);
   };
-  projA = await mk({ projectType: "SIGNAGE", details: { projectCode: "11000001", client: "Alpha Foods", jobSheetNumber: "ZZALT-1", location: "Salem", date: d(0), fromDate: d(0), toDate: d(12), numberOfVehicles: 12, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 12 }] } });
-  projB = await mk({ projectType: "SIGNAGE", details: { projectCode: "11000002", client: "Beta Drafts", jobSheetNumber: "ZZALT-2", location: "Erode", date: d(0), fromDate: d(0), toDate: d(5), numberOfVehicles: 1, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 1 }] } });
-  projC = await mk({ projectType: "SIGNAGE", details: { projectCode: "11000003", client: "Gamma Versions", jobSheetNumber: "ZZALT-3", location: "Hosur", date: d(0), fromDate: d(0), toDate: d(5), numberOfVehicles: 1, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 1 }] } });
+  projA = await mk({ projectType: "SIGNAGE", details: { projectCode: "11000001", client: "Alpha Foods", location: "Salem", date: d(0), fromDate: d(0), toDate: d(12), numberOfVehicles: 12, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 12 }] } });
+  projB = await mk({ projectType: "SIGNAGE", details: { projectCode: "11000002", client: "Beta Drafts", location: "Erode", date: d(0), fromDate: d(0), toDate: d(5), numberOfVehicles: 1, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 1 }] } });
+  projC = await mk({ projectType: "SIGNAGE", details: { projectCode: "11000003", client: "Gamma Versions", location: "Hosur", date: d(0), fromDate: d(0), toDate: d(5), numberOfVehicles: 1, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 1 }] } });
   projR = await mk({ projectType: "ROADSHOW", details: { projectCode: "11000004", billingName: "Roadie Co", stateCode: "33", startDate: d(0), endDate: d(8), reportingDate: d(3), sundayHalt: "NO", numberOfVans: 2, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 2 }], reportingLocations: ["Chennai", "Trichy"] } });
-  projP = await mk({ projectType: "SIGNAGE", details: { projectCode: "11000005", client: "Pool Holders", jobSheetNumber: "ZZALT-4", location: "Karur", date: d(0), fromDate: d(0), toDate: d(5), numberOfVehicles: 8, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 8 }] } });
+  projP = await mk({ projectType: "SIGNAGE", details: { projectCode: "11000005", client: "Pool Holders", location: "Karur", date: d(0), fromDate: d(0), toDate: d(5), numberOfVehicles: 8, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 8 }] } });
   const approved = { approvalStatus: "APPROVED", approvedVersion: 1 };
   for (const tv of projP.vehicles) await mkBudget(tv, projP._id, approved);
   for (let i = 0; i < 10; i++) await mkBudget(projA.vehicles[i], projA._id, approved);
@@ -192,7 +192,7 @@ test("approved projects: only a currently approved latest budget; pending / reje
   const row: any = got.get(A(0).trackupNumber);
   assert.equal(row.clientName, "Alpha Foods");
   assert.equal(row.projectType, "SIGNAGE");
-  assert.match(row.projectName, /Alpha Foods Signage – ZZALT-1/);
+  assert.match(row.projectName, /Alpha Foods Signage – JS-\d{5}\//);
   assert.equal(row.pifNumber, A(0).pifNumber);
   assert.equal(row.billNumber, null); // "where available": the tracking records carry none
   assert.equal(row.startDate, d(0));
@@ -223,7 +223,6 @@ test("approved projects: search, project type and pagination happen on the serve
   assert.equal((await s(`q=${A(4).pifNumber}`)).items[0].trackupNumber, A(4).trackupNumber);
   assert.equal((await s("q=roadie")).total, 2);
   assert.equal((await s("q=roadshow")).total, 2);
-  assert.equal((await s("q=zzalt-1")).total, 10);
   assert.equal((await s("q=beta")).total, 0);
   const p1 = await s("q=alpha&limit=4&page=1");
   const p3 = await s("q=alpha&limit=4&page=3");
@@ -610,7 +609,7 @@ test("history: latest first, every filter, mass search, pagination, previous veh
   assert.equal((await list(`from=${d(1)}`)).total, 0); // nothing allotted from tomorrow on
   assert.ok((await list(`from=${d(-1)}&to=${d(0)}`)).total >= 1);
   // mass search over vehicle, client, project, trackup, PIF
-  for (const q of ["TN91AL0001", "alpha foods", "Roadie", A(0).trackupNumber, A(0).pifNumber, "ZZALT-1"]) assert.ok((await list(`q=${encodeURIComponent(q)}`)).total >= 1, q);
+  for (const q of ["TN91AL0001", "alpha foods", "Roadie", A(0).trackupNumber, A(0).pifNumber]) assert.ok((await list(`q=${encodeURIComponent(q)}`)).total >= 1, q);
   assert.equal((await list("q=zzz-no-match")).total, 0);
   // combined filters and pagination
   const combo = await list("clientName=alpha&status=ACTIVE&projectType=SIGNAGE");

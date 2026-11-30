@@ -189,7 +189,7 @@ const roadshow = {
   sundayHalt: "NO", paSystem: "YES", reportingLocations: ["Madurai", "Salem"],
 };
 const signage = {
-  projectCode: "40000002", date: day(-3), client: "DALMIA", jobSheetNumber: "22403", location: "RAMNAD",
+  projectCode: "40000002", date: day(-3), client: "DALMIA", location: "RAMNAD",
   numberOfVehicles: 1, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 1 }], fromDate: day(-1), toDate: day(4),
 };
 
@@ -222,7 +222,7 @@ test("budget context keeps existing fields; adds jobSheet / PA system; reporting
 
   const sc = (await call(`/budgets/vehicle/${s.vehicles[0]._id}`, "GET", undefined, rbp)).body.data;
   assert.equal(sc.context.reportingDate, null);
-  assert.equal(sc.context.jobSheetNumber, "22403");
+  assert.equal(sc.context.jobSheetNumber, sc.context.trackupNumber, "system-issued, not the typed value");
   assert.equal(sc.context.location, "RAMNAD");
 });
 

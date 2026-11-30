@@ -217,7 +217,7 @@ const roadshow = (r: RoadshowIn): Record<string, unknown> => {
 };
 interface SignageIn { client: string; job: string; location: string; vehicles: number; budget: number; from: number; to: number; work: string; site: string }
 const signage = (s: SignageIn): Record<string, unknown> => ({
-  projectCode: seedProjectCode(`S:${s.client}`), date: d(s.from - 6), client: s.client, jobSheetNumber: s.job, location: s.location, numberOfVehicles: s.vehicles, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: s.vehicles }], arrivedBudget: s.budget,
+  projectCode: seedProjectCode(`S:${s.client}`), date: d(s.from - 6), client: s.client, location: s.location, numberOfVehicles: s.vehicles, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: s.vehicles }], arrivedBudget: s.budget,
   fromDate: d(s.from), toDate: d(s.to), briefWorkDetails: s.work, siteDetails: s.site,
 });
 

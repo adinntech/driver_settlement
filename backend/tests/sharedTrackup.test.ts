@@ -43,7 +43,7 @@ after(async () => {
 const actor = { id: String(new mongoose.Types.ObjectId()), username: "RSOP" };
 const day = (n: number) => addDaysYmd(todayIst(), n);
 const signage = (code: string, vehicleTypes: { code: string; quantity: number }[]) => ({
-  projectCode: code, date: day(0), client: "DALMIA", jobSheetNumber: "J1", location: "RAMNAD", vehicleTypes,
+  projectCode: code, date: day(0), client: "DALMIA", location: "RAMNAD", vehicleTypes,
   numberOfVehicles: vehicleTypes.reduce((s, t) => s + t.quantity, 0), fromDate: day(0), toDate: day(1),
 });
 const create = async (code: string, types: [string, number][]): Promise<any> =>

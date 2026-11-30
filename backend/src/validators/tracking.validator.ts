@@ -58,6 +58,7 @@ export function validateTracking(projectType: unknown, input: unknown, opts: Tra
   errors.push(...types.errors);
   details.vehicleTypes = types.items;
   if (projectType === "ROADSHOW") delete details.model;
+  delete details.jobSheetNumber; // system-issued (the vehicle's trackupNumber): never taken from the browser
   let clientName = "";
   // Project Code (both types): exactly 8 digits, kept as text so leading zeros survive.
   const projectCode = typeof b.projectCode === "string" ? b.projectCode.trim() : "";
@@ -134,7 +135,6 @@ export function validateTracking(projectType: unknown, input: unknown, opts: Tra
   } else if (projectType === "SIGNAGE") {
     clientName = str(b.client);
     req("client", "Client");
-    req("jobSheetNumber", "Job sheet number");
     req("location", "Location");
     for (const k of ["date", "fromDate", "toDate"])
       if (!isDate(b[k])) errors.push(`${k} must be a valid date (YYYY-MM-DD)`);

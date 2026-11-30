@@ -30,7 +30,7 @@ after(async () => {
 const day = (n: number) => addDaysYmd(todayIst(), n);
 const A = "L_TRIANGLE_ROOF", B = "L_NO_ROOF";
 const roadshow = (n: number, vehicleTypes: unknown) => ({ projectCode: "22000001", billingName: "KFC", stateCode: "33", numberOfVans: n, vehicleTypes, startDate: day(0), endDate: day(1), reportingDate: day(0), sundayHalt: "NO", reportingLocations: ["Madurai"] });
-const signage = (n: number, vehicleTypes: unknown) => ({ projectCode: "22000002", date: day(0), client: "DALMIA", jobSheetNumber: "J1", location: "RAMNAD", numberOfVehicles: n, vehicleTypes, fromDate: day(0), toDate: day(1) });
+const signage = (n: number, vehicleTypes: unknown) => ({ projectCode: "22000002", date: day(0), client: "DALMIA", location: "RAMNAD", numberOfVehicles: n, vehicleTypes, fromDate: day(0), toDate: day(1) });
 
 test("quantities must exactly match the vehicle count (both project types)", () => {
   for (const [type, make] of [["ROADSHOW", roadshow], ["SIGNAGE", signage]] as const) {

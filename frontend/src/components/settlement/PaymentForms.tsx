@@ -9,7 +9,7 @@ import Select from "@/components/ui/Select";
 import DateInput from "@/components/ui/DateInput";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, Modal, Skeleton } from "@/components/ui/Ui";
 import { useErrorState, useToast } from "@/context/ToastContext";
 import { useApi } from "@/hooks/useApi";
@@ -171,11 +171,12 @@ interface DailyRow { id: string; optionKey: string; description: string; amount:
 export function DailyPaymentForm({ tv, id }: { tv: string; id: string | null }) {
   const { ctx, existing } = useEntry(tv, id);
   const opts = useApi<SettlementOptions>("/settlements/options").data;
+  const [session, setSession] = useState(0);
   if (ctx.loading || existing.loading) return <Skeleton rows={8} />;
   if (ctx.error) return <ErrorState message={ctx.error} />;
   if (existing.error) return <ErrorState message={existing.error} />;
   if (!ctx.data) return null;
-  return <DailyInner key={existing.data?._id ?? "new"} ctx={ctx.data} existing={existing.data} expenseOptions={opts?.dailyExpenseOptions ?? DEFAULT_EXPENSES} />;
+  return <DailyInner key={`${existing.data?._id ?? "new"}-${session}`} restart={setSession} ctx={ctx.data} existing={existing.data} expenseOptions={opts?.dailyExpenseOptions ?? DEFAULT_EXPENSES} />;
 }
 const DEFAULT_EXPENSES = [
   { key: "OTHERS", label: "Others", descriptionRequired: true }, { key: "FUEL", label: "Fuel" }, { key: "FLEET_BALANCE", label: "Fleet Balance" }, { key: "TOLL", label: "Toll" },
@@ -185,7 +186,7 @@ const DEFAULT_EXPENSES = [
 interface DieselLine { id: string; amount: string; bunk: string; date: string }
 
 /** Daily Vehicle Payment, laid out like the legacy "VEHICLE PAYMENT" window: entry form left, job details + previous payments right. */
-function DailyInner({ ctx, existing, expenseOptions }: { ctx: SettlementContext; existing: SettlementDetail | null; expenseOptions: { key: string; label: string; descriptionRequired?: boolean }[] }) {
+function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: SettlementContext; existing: SettlementDetail | null; expenseOptions: { key: string; label: string; descriptionRequired?: boolean }[]; restart: (next: (n: number) => number) => void }) {
   const router = useRouter();
   const role = useAuth().user?.role;
   // opened from On Road Vehicles: Back and the redirect after saving return there; otherwise to Driver Payments as before
@@ -225,6 +226,12 @@ function DailyInner({ ctx, existing, expenseOptions }: { ctx: SettlementContext;
   const [, setErrors] = useErrorState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const key = useRef(newSubmissionKey());
+  // cacheComponents keeps this page alive (hidden) after saving. Discard the saved form then, so the next payment for this
+  // vehicle (the same day too) starts empty with a new submission key.
+  const done = useRef(false);
+  useLayoutEffect(() => () => {
+    if (done.current) restart((n) => n + 1);
+  }, [restart]);
 
   const p = (x: string) => amountPaise(x) ?? 0;
   const dieselTotal = diesel.reduce((t, r) => t + p(r.amount), 0);
@@ -293,6 +300,7 @@ function DailyInner({ ctx, existing, expenseOptions }: { ctx: SettlementContext;
       const saved = existing
         ? await request<SettlementDetail>(`/settlements/${existing._id}/resubmit`, "POST", { ...body, comment: comment.trim() || undefined })
         : await request<SettlementDetail>(`/settlements/projects/${ctx.trackingVehicle}/daily`, "POST", body);
+      done.current = true;
       toast(`${saved.paymentNumber} saved and sent to RSOM for approval`);
       router.push(base);
     } catch (x) {

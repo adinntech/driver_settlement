@@ -1,5 +1,3 @@
-import { randomInt } from "node:crypto";
-
 /** Indian financial year (Apr-Mar), evaluated in IST: Apr 2026..Mar 2027 => "2026-27". */
 export function financialYear(date: Date = new Date()): string {
   const ist = new Date(date.getTime() + 5.5 * 3600 * 1000);
@@ -8,8 +6,9 @@ export function financialYear(date: Date = new Date()): string {
   return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
 }
 
-const rand = (min: number, max: number): number => randomInt(min, max + 1);
+/** At least 5 digits; longer sequences simply grow (99999 -> 100000). */
+const pad = (seq: number) => String(seq).padStart(5, "0");
 
-export const generateTrackupNumber = (date?: Date) =>
-  `JS-${rand(10000, 99999)}/${financialYear(date)}`;
-export const generatePifNumber = () => `PIF-${rand(10000, 99999)}`;
+/** The Job Sheet Number the system issues (stored as trackupNumber): JS-00001/2026-27. */
+export const formatJobSheetNumber = (seq: number, date?: Date) => `JS-${pad(seq)}/${financialYear(date)}`;
+export const formatPifNumber = (seq: number) => `PIF-${pad(seq)}`;
