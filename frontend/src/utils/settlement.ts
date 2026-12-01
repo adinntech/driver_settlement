@@ -40,8 +40,12 @@ export function validatePaymentEntry(f: PaymentEntryForm, today: string, approve
 }
 
 export interface HistoryEntry { action: string; version: number; fromStatus: string | null; toStatus: string | null; username: string; role: string; comment: string | null; amount: number | null; createdAt: string }
+export interface BudgetComparison {
+  proposedBudget: number | null; allottedBudget: number | null; previousDailyPayments: number; gross: number | null;
+  totalCampaignCost: number | null; difference: number | null; status: "WITHIN" | "EXCEEDED" | "UNAVAILABLE";
+}
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export interface SettlementDetail extends SettlementRow { data: Record<string, any>; history: HistoryEntry[] }
+export interface SettlementDetail extends SettlementRow { data: Record<string, any>; history: HistoryEntry[]; budgetComparison?: BudgetComparison | null }
 export interface SettlementPage { items: SettlementRow[]; total: number; page: number; limit: number; summary: Record<string, { count: number; amount: number }> }
 
 /** Every line behind the Suspense Amount, as the server lists it. */

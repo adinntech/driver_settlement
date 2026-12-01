@@ -135,3 +135,22 @@ test("detail Excel highlights the same rows as the screen, for RSA and RSO", asy
   assert.equal((await api("RSO", "POST", `/settlements/${id}/approve`, { version: 2 })).status, 200);
   assert.equal((await api("RSO", "POST", `/settlements/${id}/mileage`, { fixedMileage: "9", version: 2 })).status, 409, "no edit after approval");
 });
+
+test("the approved settlement and its exports carry the budget comparison", async () => {
+  const p = (await api("RSO", "GET", `/settlements/${id}`)).body.data;
+  const c = p.budgetComparison;
+  const stored: any = await SettlementPayment.findById(id).lean();
+  const budget: any = await mongoose.connection.collection("budgets").findOne({ _id: stored.budget });
+  const approved: any = await mongoose.connection.collection("budgetversions").findOne({ budget: stored.budget, version: budget.approvedVersion });
+  assert.equal(c.allottedBudget, approved?.total ?? null);
+  assert.equal(c.gross, p.data.gross);
+  assert.equal(c.totalCampaignCost, Math.round((c.gross + c.previousDailyPayments) * 100) / 100);
+  const res = await call("RSO", "GET", `/settlements/${id}/detail-export`);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load((await res.arrayBuffer()) as any);
+  const labels: string[] = [];
+  wb.worksheets[0].eachRow((row) => labels.push(String(row.getCell(1).value)));
+  assert.ok(labels.includes("Budget Comparison") && labels.includes("Total Campaign Cost"));
+  assert.equal((await call("RSO", "GET", `/settlements/${id}/salary-pdf`)).status, 200);
+  console.log("comparison", JSON.stringify(c));
+});

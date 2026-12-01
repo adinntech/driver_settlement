@@ -671,6 +671,13 @@ textarea:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px 
 .ds-totals b { color: var(--fg); margin-left: 6px; }
 .ds-grand { font-size: 1.05rem; color: var(--fg); }
 .ds-grand b { font-size: 1.2rem; }
+.bc-status { display: flex; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+.bc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.bc-card { display: grid; gap: 4px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; font-variant-numeric: tabular-nums; }
+.bc-card span { font-size: 0.8rem; color: var(--muted); }
+.bc-card b { font-size: 1.15rem; }
+.bc-within { color: var(--ok); background: var(--ok-soft); border-color: var(--ok); }
+.bc-exceeded { color: var(--red-dark); background: var(--red-soft); border-color: var(--red); }
 .ds-timeline { list-style: none; display: grid; gap: 8px; border-left: 2px solid var(--border); padding-left: 14px; }
 .ds-timeline li { position: relative; font-size: 0.9rem; }
 .ds-timeline li::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
@@ -1597,6 +1604,8 @@ button.stat, button.ds-kpi { font: inherit; text-align: left; color: inherit; wi
 
 /* ---- login: transparent white logo + fit-to-viewport sizing (desktop / tablet) */
 .lx-logo { display: block; height: clamp(30px, 5.2vh, 48px); width: auto; max-width: 100%; }
+.lx-brand-top { display: flex; align-items: center; gap: 12px; margin-bottom: clamp(14px, 3vh, 28px); }
+.lx-logo-name { color: #121316; font-size: clamp(18px, 2.8vh, 24px); font-weight: 700; line-height: 1.2; white-space: nowrap; }
 @media (min-width: 821px) {
   .lx { height: 100vh; height: 100dvh; min-height: 0; }
   .lx-brand { --fp: clamp(3px, 0.8vh, 9px); padding: clamp(18px, 4.2vh, 44px) clamp(28px, 4vw, 56px) clamp(14px, 3vh, 34px); gap: clamp(12px, 2.4vh, 36px); min-height: 0; }

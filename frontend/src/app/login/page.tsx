@@ -125,13 +125,6 @@ export default function LoginPage() {
     <div className="lx">
       {/* ------------------------------------------------ brand panel */}
       <aside className="lx-brand">
-        <div className="lx-brand-top">
-          {/* white artwork with the original red accents, transparent background, original aspect ratio */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="lx-logo" src={`${BASE_PATH}/adinn-logo-white.png`} alt="Adinn Advertising Services Ltd." width={1300} height={514} />
-
-        </div>
-
         <div className="lx-brand-body">
           <p className="lx-eyebrow">Adinn Advertising Services Ltd.</p>
           <h1 className="lx-title">Driver{" "}<br />Settlement</h1>
@@ -162,6 +155,12 @@ export default function LoginPage() {
       {/* ------------------------------------------------ authentication */}
       <main className="lx-auth">
         <div className="lx-auth-inner">
+          <div className="lx-brand-top">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="lx-logo" src={`${BASE_PATH}/icons/icon-192x192.png`} alt="" width={192} height={192} />
+            <span className="lx-logo-name">Driver Settlement</span>
+          </div>
+
           <header className="lx-auth-head">
             <h2>Welcome back</h2>
             <p>Select your workspace to continue.</p>
