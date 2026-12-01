@@ -61,3 +61,6 @@ export function sumVehicleTypes(lists: unknown[]): VehicleTypeQty[] {
   const rank = (code: string) => { const i = REQUEST_VEHICLE_TYPES.findIndex((t) => t.code === code); return i < 0 ? REQUEST_VEHICLE_TYPES.length : i; };
   return [...total.values()].sort((a, b) => rank(a.code) - rank(b.code));
 }
+
+/** The one list of types for RSOP requests, vehicle records and allotment (the server has the same list). */
+export const VEHICLE_TYPE_NAMES: string[] = REQUEST_VEHICLE_TYPES.map((t) => t.name);

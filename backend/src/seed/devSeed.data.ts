@@ -74,7 +74,7 @@ export interface VehicleSpec {
   vehicleNo: string;
   make: string;
   model: string;
-  type: "Dynamic" | "Static" | "Utility" | "Ladder Vehicle" | "Event";
+  type: string; // one of VEHICLE_TYPE_NAMES: that of the project vehicle it is allotted to
   year: number;
   purchaseDate: string;
   currentRunning: number;
@@ -96,24 +96,24 @@ const veh = (key: string, vehicleNo: string, make: string, model: string, type: 
 });
 
 export const VEHICLES: VehicleSpec[] = [
-  veh("V01", "MH12PQ4521", "Tata", "407 Gold", "Dynamic", 2023, "2023-06-12", [18450, 74210], "LED van, 2 sided 10ft screen, 5 kVA genset"),
-  veh("V02", "MH12QR7743", "Eicher", "Pro 2049", "Dynamic", 2022, "2022-09-03", [26300, 112940], "LED van with PA system and promoter seating"),
-  veh("V03", "TN07BX2210", "Force", "Traveller 3350", "Dynamic", 2021, "2021-11-20", [31200, 148600], "Backlit panels on both sides, PA system", { fcDays: 95 }),
-  veh("V04", "KA05MN9087", "Mahindra", "Bolero Maxitruck Plus", "Utility", 2022, "2022-03-15", [22800, 96350], "Signage installation vehicle with ladder rack", { battery: "Weak", insuranceDays: 70 }),
-  veh("V05", "KA51AB3376", "Tata", "Intra V30", "Utility", 2024, "2024-02-09", [9600, 28400], "Signage installation vehicle, open deck 7ft"),
-  veh("V06", "GJ01KT6619", "Ashok Leyland", "Dost+", "Dynamic", 2023, "2023-08-25", [17900, 68100], "LED van, 2 sided screen, 5 kVA genset"),
-  veh("V07", "TS09EF1204", "Tata", "Ace Gold Petrol", "Utility", 2024, "2024-05-30", [7100, 19850], "Signage vehicle with ladder and tool kit"),
-  veh("V08", "KA09HJ6652", "Mahindra", "Bolero Pickup", "Dynamic", 2023, "2023-10-04", [20250, 71300], "Backlit van, PA system"),
-  veh("V09", "WB06XY1182", "Tata", "Ace Gold", "Utility", 2023, "2023-07-18", [14850, 52670], "Signage installation vehicle"),
-  veh("V10", "WB26CK3345", "Mahindra", "Jeeto Plus", "Utility", 2024, "2024-01-22", [8400, 23900], "Compact signage vehicle", { stepney: "Needs replacement" }),
-  veh("V11", "UP32LM5504", "Eicher", "Pro 3015", "Dynamic", 2022, "2022-12-01", [27700, 121480], "LED van with 3 sided screen"),
-  veh("V12", "HR26LA8890", "Tata", "407 Ladder Truck", "Ladder Vehicle", 2021, "2021-09-14", [35400, 163220], "Hydraulic ladder for high-rise signage", { fcDays: 130 }),
-  veh("V13", "KL07CK3345", "Mahindra", "Bolero Pickup", "Dynamic", 2023, "2023-04-11", [19600, 77450], "Backlit van with PA system"),
+  veh("V01", "MH12PQ4521", "Tata", "407 Gold", "L Model Box Roof", 2023, "2023-06-12", [18450, 74210], "LED van, 2 sided 10ft screen, 5 kVA genset"),
+  veh("V02", "MH12QR7743", "Eicher", "Pro 2049", "L Model Box Roof", 2022, "2022-09-03", [26300, 112940], "LED van with PA system and promoter seating"),
+  veh("V03", "TN07BX2210", "Force", "Traveller 3350", "L Model Box Roof", 2021, "2021-11-20", [31200, 148600], "Backlit panels on both sides, PA system", { fcDays: 95 }),
+  veh("V04", "KA05MN9087", "Mahindra", "Bolero Maxitruck Plus", "Centre Portion Without Roof", 2022, "2022-03-15", [22800, 96350], "Signage installation vehicle with ladder rack", { battery: "Weak", insuranceDays: 70 }),
+  veh("V05", "KA51AB3376", "Tata", "Intra V30", "Centre Portion Without Roof", 2024, "2024-02-09", [9600, 28400], "Signage installation vehicle, open deck 7ft"),
+  veh("V06", "GJ01KT6619", "Ashok Leyland", "Dost+", "L Model Box Roof", 2023, "2023-08-25", [17900, 68100], "LED van, 2 sided screen, 5 kVA genset"),
+  veh("V07", "TS09EF1204", "Tata", "Ace Gold Petrol", "Centre Portion Without Roof", 2024, "2024-05-30", [7100, 19850], "Signage vehicle with ladder and tool kit"),
+  veh("V08", "KA09HJ6652", "Mahindra", "Bolero Pickup", "L Model Box Roof", 2023, "2023-10-04", [20250, 71300], "Backlit van, PA system"),
+  veh("V09", "WB06XY1182", "Tata", "Ace Gold", "Centre Portion Without Roof", 2023, "2023-07-18", [14850, 52670], "Signage installation vehicle"),
+  veh("V10", "WB26CK3345", "Mahindra", "Jeeto Plus", "Centre Portion Without Roof", 2024, "2024-01-22", [8400, 23900], "Compact signage vehicle", { stepney: "Needs replacement" }),
+  veh("V11", "UP32LM5504", "Eicher", "Pro 3015", "L Model Box Roof", 2022, "2022-12-01", [27700, 121480], "LED van with 3 sided screen"),
+  veh("V12", "HR26LA8890", "Tata", "407 Ladder Truck", "Centre Portion Without Roof", 2021, "2021-09-14", [35400, 163220], "Hydraulic ladder for high-rise signage", { fcDays: 130 }),
+  veh("V13", "KL07CK3345", "Mahindra", "Bolero Pickup", "L Model Box Roof", 2023, "2023-04-11", [19600, 77450], "Backlit van with PA system"),
   // not on any project yet
-  veh("V14", "TS07FG4417", "Tata", "Ace Gold Petrol", "Utility", 2024, "2024-08-16", [5200, 14350], "Spare signage vehicle"),
-  veh("V15", "HR55DK7731", "Force", "Traveller 3350", "Event", 2022, "2022-05-06", [24100, 99870], "Event van with PA system", { insuranceDays: 18 }),
-  veh("V16", "RJ14GB4458", "Isuzu", "D-Max V-Cross", "Event", 2021, "2021-07-29", [30500, 138900], "Event vehicle", { state: "ISSUE", fcDays: -12 }),
-  veh("V17", "PB10CX6002", "Tata", "407 Gold", "Static", 2020, "2020-10-19", [0, 0], "Draft entry: documents pending", { state: "DRAFT" }),
+  veh("V14", "TS07FG4417", "Tata", "Ace Gold Petrol", "Centre Portion Without Roof", 2024, "2024-08-16", [5200, 14350], "Spare signage vehicle"),
+  veh("V15", "HR55DK7731", "Force", "Traveller 3350", "Innovation", 2022, "2022-05-06", [24100, 99870], "Event van with PA system", { insuranceDays: 18 }),
+  veh("V16", "RJ14GB4458", "Isuzu", "D-Max V-Cross", "Innovation", 2021, "2021-07-29", [30500, 138900], "Event vehicle", { state: "ISSUE", fcDays: -12 }),
+  veh("V17", "PB10CX6002", "Tata", "407 Gold", "7×5 LED", 2020, "2020-10-19", [0, 0], "Draft entry: documents pending", { state: "DRAFT" }),
 ];
 
 export const ISSUE_FOR_V16 = {

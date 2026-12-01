@@ -17,11 +17,12 @@ import { DecimalInput, PhoneInput } from "@/components/ui/Inputs";
 import { isValidPhone, toFullPhone } from "@/utils/phone";
 import { allowanceText, extraKmError, kmAllowance, parseKmPerDay } from "@/utils/kmAllowance";
 import { projectCodeError } from "@/utils/projectCode";
+import { CityInput, StateInput } from "@/components/ui/PlaceInput";
+import { citiesFor, cityFits, findState, pickedFromList, stateCodeFor } from "@/utils/indiaLocations";
 import { VehicleTypeModal, VehicleTypeSummary } from "@/components/VehicleTypePicker";
 import { selectedTotal, toVehicleTypes, vehicleTypesError, vehicleTypesText, type VehicleTypeSelection } from "@/utils/vehicleTypes";
 
 type Form = Record<string, string>;
-const CITIES = ["Chennai", "Madurai", "Thanjavur", "Salem", "Vellore", "Coimbatore", "Trichy", "Virudhunagar", "Tirunelveli", "Erode", "Tiruppur", "Kanyakumari", "Ramnad", "Pondicherry"];
 const YN = ["YES", "NO"];
 /** Elements & Billing dates (same list and labels as the server). Every one lies within the campaign start and end dates. */
 const ELEMENT_DATES = [
@@ -125,8 +126,9 @@ function YesNo({ value, onChange }: { value: string; onChange: (v: string) => vo
   );
 }
 
-function LocationPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+function LocationPicker({ value, onChange, state }: { value: string[]; onChange: (v: string[]) => void; state: string }) {
   const [text, setText] = useState("");
+  const cities = citiesFor(state);
   const add = (raw: string) => {
     const t = raw.trim();
     if (t && !value.some((x) => x.toLowerCase() === t.toLowerCase())) onChange([...value, t]);
@@ -150,7 +152,8 @@ function LocationPicker({ value, onChange }: { value: string[]; onChange: (v: st
         value={text}
         onChange={(e) => {
           const v = e.target.value;
-          if (CITIES.includes(v)) add(v);
+          // added at once only when picked from the list; typed text (a custom name too) waits for Enter or leaving the field
+          if (pickedFromList(e.nativeEvent) && cities.includes(v)) add(v);
           else setText(v);
         }}
         onKeyDown={(e) => {
@@ -162,7 +165,7 @@ function LocationPicker({ value, onChange }: { value: string[]; onChange: (v: st
         onBlur={() => add(text)}
       />
       <datalist id="cities">
-        {CITIES.map((c) => (
+        {cities.map((c) => (
           <option key={c} value={c} />
         ))}
       </datalist>
@@ -287,6 +290,12 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
     set("extraKmAllowed", v);
     if (v !== "YES") set("extraKmAllotted", ""); // No -> the field is hidden and the value is 0 (the server stores 0)
   };
+  // a new state refreshes the city list and drops chosen cities that belong to another listed state
+  const setState = (v: string) => {
+    set("stateCode", stateCodeFor(v, f.state, f.stateCode ?? ""));
+    set("state", v);
+    setLocs((all) => all.filter((c) => cityFits(c, v)));
+  };
   const [step, setStep] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const { submit, busy, done } = useSubmit("ROADSHOW", onReset);
@@ -367,7 +376,7 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
     }
     const { extraKmAllotted, ...rest } = clean(f);
     const err = await submit({
-      ...rest, contactNumber: toFullPhone(f.contactNumber ?? "") || undefined, numberOfVans: Number(f.numberOfVans), vehicleTypes: types.list, reportingLocations: locs,
+      ...rest, ...(rest.state ? { state: findState(rest.state)?.name ?? rest.state.trim() } : {}), contactNumber: toFullPhone(f.contactNumber ?? "") || undefined, numberOfVans: Number(f.numberOfVans), vehicleTypes: types.list, reportingLocations: locs,
       ...(extraYes ? { extraKmAllotted: Number(extraKmAllotted) } : {}), // No -> not sent; the server stores 0
     });
     setConfirm(false);
@@ -392,7 +401,8 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
         <div className="grid">
           <ProjectCodeField bind={bind("projectCode")} />
           <Field label="Billing Name *"><input {...bind("billingName")} placeholder="Sapphire Foods (KFC)" /></Field>
-          <Field label="State Code *"><input {...bind("stateCode")} placeholder="33" /></Field>
+          <Field label="State" hint="Search the list or type another"><StateInput value={f.state ?? ""} onChange={setState} /></Field>
+          <Field label="State Code *" hint="Filled from the State; editable"><input {...bind("stateCode")} placeholder="33" /></Field>
           <Field label="Number of Vans *"><input type="number" min={1} max={100} {...bind("numberOfVans")} {...types.countProps} /></Field>
           <Field label="Innovation Model / LED Model"><input {...bind("innovationModel")} placeholder="2 Sided LED Van" /></Field>
           {types.summary}
@@ -410,7 +420,7 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
 
       {step === 1 && (
         <div className="grid">
-          <Field label="Reporting Locations *" wide><LocationPicker value={locs} onChange={setLocs} /></Field>
+          <Field label="Reporting Locations *" wide><LocationPicker value={locs} onChange={setLocs} state={f.state ?? ""} /></Field>
           <Field label="Reporting Person Name"><input {...bind("reportingPerson")} /></Field>
           <Field label="Contact Number" hint="+91 added automatically"><PhoneInput value={f.contactNumber ?? ""} onChange={(v) => set("contactNumber", v)} placeholder="75488 10034" /></Field>
           <Field label="Email"><input type="email" {...bind("email")} /></Field>
@@ -494,6 +504,10 @@ function SignageForm({ onReset }: { onReset: () => void }) {
   const [manualDays, setManualDays] = useState(false);
   const { submit, busy, done } = useSubmit("SIGNAGE", onReset);
   const types = useVehicleTypes(f.numberOfVehicles);
+  const setState = (v: string) => {
+    set("state", v);
+    if (f.location && !cityFits(f.location, v)) set("location", "");
+  };
 
   const auto = f.fromDate && f.toDate ? countDays(f.fromDate, f.toDate, false) : 0;
   const totalDays = manualDays ? f.totalDaysOfWork ?? "" : auto ? String(auto) : "";
@@ -525,7 +539,7 @@ function SignageForm({ onReset }: { onReset: () => void }) {
     const e = validate();
     setErrors(e);
     if (e.length) return setConfirm(false);
-    const payload: Record<string, unknown> = { ...clean(f), numberOfVehicles: Number(f.numberOfVehicles), vehicleTypes: types.list };
+    const payload: Record<string, unknown> = { ...clean(f), ...(f.state ? { state: findState(f.state)?.name ?? f.state.trim() } : {}), numberOfVehicles: Number(f.numberOfVehicles), vehicleTypes: types.list };
     if (f.arrivedBudget) payload.arrivedBudget = Number(f.arrivedBudget);
     if (manualDays) payload.totalDaysOfWork = Number(f.totalDaysOfWork);
     const err = await submit(payload);
@@ -539,7 +553,8 @@ function SignageForm({ onReset }: { onReset: () => void }) {
         <ProjectCodeField bind={bind("projectCode")} />
         <Field label="Date"><DateInput {...bind("date")} max={today} /></Field>
         <Field label="Client *"><input {...bind("client")} placeholder="DALMIA" /></Field>
-        <Field label="Location *"><input {...bind("location")} placeholder="RAMNAD" /></Field>
+        <Field label="State" hint="Search the list or type another"><StateInput value={f.state ?? ""} onChange={setState} /></Field>
+        <Field label="City / Location *" hint="Cities of the selected state, or type another"><CityInput state={f.state ?? ""} value={f.location ?? ""} onChange={(v) => set("location", v)} placeholder="RAMNAD" /></Field>
         <Field label="Number of Vehicles *"><input type="number" min={1} max={100} {...bind("numberOfVehicles")} {...types.countProps} /></Field>
         {types.summary}
         <Field label="Arrived Budget (₹)"><input type="number" min={0} {...bind("arrivedBudget")} placeholder="25000" /></Field>

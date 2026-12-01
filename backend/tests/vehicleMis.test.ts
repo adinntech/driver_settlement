@@ -53,10 +53,10 @@ test("complete, partial and legacy-bad records: exact values, real dates, blanks
   const now = new Date();
   const docs = (d: string) => [{ nextRenewalDate: d }, { nextRenewalDate: "2025-01-01" }];
   await v.insertMany([
-    { vehicleNo: "TN58AA3735", make: "TATA", model: "ACE", type: "Dynamic", yearOfManufacture: 2011, purchaseDate: "2011-03-10", stepneyStatus: "YES", batteryStatus: "GOOD",
+    { vehicleNo: "TN58AA3735", make: "TATA", model: "ACE", type: "Centre Portion Without Roof", yearOfManufacture: 2011, purchaseDate: "2011-03-10", stepneyStatus: "YES", batteryStatus: "GOOD",
       oilTopUpOn: "2019-08-17", greasePackingOn: "2019-05-22", generalCheckUpOn: "2019-08-16", currentRunning: 0, totalRunning: 1250, fc: docs("2026-11-05"), insurance: docs("2026-11-06"),
       permit: docs("2026-12-23"), rtoPermission: docs("2026-11-03"), policePermission: docs("2026-09-12"), condition: "GOOD", specification: "Bharat Stage IV", status: "ACTIVE", createdBy: "t", updatedBy: "t", createdAt: now, updatedAt: now },
-    { vehicleNo: "TN58W3204", make: "TATA", model: "ACE", type: "Dynamic", yearOfManufacture: 2010, status: "INACTIVE", createdBy: "t", updatedBy: "t", createdAt: now, updatedAt: now },
+    { vehicleNo: "TN58W3204", make: "TATA", model: "ACE", type: "Centre Portion Without Roof", yearOfManufacture: 2010, status: "INACTIVE", createdBy: "t", updatedBy: "t", createdAt: now, updatedAt: now },
     { vehicleNo: "TN58AE1701", make: "TATA", model: "ACE", purchaseDate: "1905-07-02", oilTopUpOn: "1900-01-01", greasePackingOn: "", generalCheckUpOn: "not a date",
       fc: [{ nextRenewalDate: null }], currentRunning: 0, status: "ACTIVE", createdBy: "t", updatedBy: "t", createdAt: now, updatedAt: now },
     { make: "Draft only", status: "DRAFT", createdBy: "t", updatedBy: "t", createdAt: now, updatedAt: now },

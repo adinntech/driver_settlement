@@ -19,12 +19,13 @@ import { tmpdir } from "node:os";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { normalizeVehicleNo } from "../src/utils/vehicleNo.js";
+import { VEHICLE_TYPE_NAMES } from "../src/utils/vehicleTypes.js";
 import { addDays, docStatus, isRealDate, latestExpiry, todayYmd, validateVehicle } from "../src/validators/vehicle.validator.js";
 
 const today = todayYmd();
 const att = (name: string) => ({ storage: "local", key: `driver_settlement/vehicles/2026/123e4567-e89b-12d3-a456-426614174000-${name}`, name, size: 1234, mimeType: "application/pdf" });
 const full = (over: Record<string, unknown> = {}) => ({
-  vehicleNo: "TN58BM6554", make: "Tata", model: "Ace", type: "Dynamic", yearOfManufacture: 2022, purchaseDate: "2022-06-15",
+  vehicleNo: "TN58BM6554", make: "Tata", model: "Ace", type: "Centre Portion Without Roof", yearOfManufacture: 2022, purchaseDate: "2022-06-15",
   currentRunning: 1200, totalRunning: 45000, stepneyStatus: "Good", batteryStatus: "Good",
   oilTopUpOn: "2026-10-01", greasePackingOn: "2026-10-02", generalCheckUpOn: "2026-10-03",
   fc: [{ nextRenewalDate: addDays(today, 200) }],
@@ -66,7 +67,10 @@ test("validator: numeric fields, year, dates, dropdown", () => {
   assert.ok(validateVehicle(full({ oilTopUpOn: "2022-01-01" }), false).errors.some((e) => /before the purchase date/.test(e)));
   assert.ok(validateVehicle(full({ greasePackingOn: "13/13/2026" }), false).errors.length > 0);
   assert.ok(validateVehicle(full({ type: "Rocket" }), false).errors.some((e) => /Type must be/.test(e)));
-  for (const t of ["Dynamic", "Static", "Utility", "Ladder Vehicle", "Event"]) assert.deepEqual(validateVehicle(full({ type: t }), false).errors, [], t);
+  assert.equal(VEHICLE_TYPE_NAMES.length, 9);
+  assert.ok(validateVehicle(full({ type: "Dynamic" }), false).errors.some((e) => /Type must be/.test(e)), "an older type is no longer accepted");
+  assert.ok(validateVehicle(full({ type: "" }), false).errors.includes("Type is required"));
+  for (const t of VEHICLE_TYPE_NAMES) assert.deepEqual(validateVehicle(full({ type: t }), false).errors, [], t);
   assert.equal(isRealDate("2026-02-28"), true);
   assert.equal(isRealDate("2026-02-30"), false);
 });
@@ -311,7 +315,7 @@ test("listing: mass search, combined filters, clear, pagination, empty, facets, 
   assert.equal((await L("q=" + encodeURIComponent("tn 10 aa"))).total, 3); // spaced search still finds compact numbers
   assert.equal((await L("q=tata")).total, 3); // make
   assert.equal((await L("q=jeeto")).total, 1); // model
-  assert.equal((await L("q=dynamic")).total, 4); // type
+  assert.equal((await L("q=centre%20portion")).total, 4); // type
   assert.equal((await L("q=zzzz")).total, 0);
   assert.deepEqual((await L("q=zzzz")).items, []);
   assert.equal((await L("make=TATA&year=2021")).total, 1); // combined
@@ -342,7 +346,7 @@ test("listing: mass search, combined filters, clear, pagination, empty, facets, 
   const f = (await call("/vehicles/filters", "GET", undefined, t.rbp)).body.data;
   assert.deepEqual(f.makes, ["Ashok Leyland", "Mahindra", "Tata"]);
   assert.deepEqual(f.years, [2022, 2021, 2020]);
-  assert.deepEqual(f.types, ["Dynamic", "Static", "Utility", "Ladder Vehicle", "Event"]);
+  assert.deepEqual(f.types, VEHICLE_TYPE_NAMES);
   assert.deepEqual(f.batteryStatuses, ["Good", "Weak"]);
 });
 
@@ -362,7 +366,7 @@ test("summary cards use real counts", async () => {
 test("large data set: 600 vehicles paged and searched on the server", async () => {
   const t = await T();
   const rows = Array.from({ length: 600 }, (_, i) => ({
-    vehicleNo: `TN99ZZ${String(i).padStart(4, "0")}`, make: i % 2 ? "Bulk Make" : "Other Make", model: `M${i % 7}`, type: "Dynamic",
+    vehicleNo: `TN99ZZ${String(i).padStart(4, "0")}`, make: i % 2 ? "Bulk Make" : "Other Make", model: `M${i % 7}`, type: "Centre Portion Without Roof",
     yearOfManufacture: 2020 + (i % 5), status: "ACTIVE", createdBy: "seed", updatedBy: "seed", insuranceExpiry: null, fcExpiry: null,
   }));
   await Vehicle.insertMany(rows);

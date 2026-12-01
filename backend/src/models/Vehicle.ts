@@ -1,6 +1,5 @@
 import mongoose, { Schema } from "mongoose";
 
-export const VEHICLE_TYPES = ["Dynamic", "Static", "Utility", "Ladder Vehicle", "Event"];
 export const VEHICLE_STATUSES = ["DRAFT", "ACTIVE", "INACTIVE"] as const;
 export const DOC_SECTIONS = ["fc", "insurance", "rtoPermission", "policePermission", "permit"] as const;
 export type DocSection = (typeof DOC_SECTIONS)[number];
@@ -67,7 +66,7 @@ const vehicleSchema = new Schema(
     vehicleNo: String, // normalised upper-case; optional only while DRAFT
     make: String,
     model: String,
-    type: { type: String, enum: VEHICLE_TYPES },
+    type: { type: String }, // one of VEHICLE_TYPE_NAMES (validator); older records keep the value they were saved with
     yearOfManufacture: Number,
     purchaseDate: String, // YYYY-MM-DD
     currentRunning: Number,

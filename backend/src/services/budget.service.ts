@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { randomInt } from "node:crypto";
 import { Budget, BudgetVersion } from "../models/Budget.js";
+import { VehicleAllotment } from "../models/VehicleAllotment.js";
 import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { budgetTotal, diffBudget, rateSourceOf, toStored, validateBudget, type BudgetInput } from "../validators/budget.validator.js";
@@ -72,11 +73,38 @@ async function verifyTollPlazas(data: BudgetInput) {
   }
 }
 
+/**
+ * A budget the target vehicle can start from: same project (Project Code of the same type, which may span several requests),
+ * same vehicle type, not rejected, current form layout. Of several, the one updated last. Read-only: the new budget is
+ * created for the target vehicle like any other.
+ */
+async function suggestBudget(vehicle: any, project: any) {
+  const type = vehicle.vehicleTypeCode ? { vehicleTypeCode: vehicle.vehicleTypeCode } : vehicle.vehicleType ? { vehicleType: vehicle.vehicleType } : null;
+  if (!type) return null;
+  const projects = project.projectCode
+    ? await TrackingProject.find({ projectType: project.projectType, projectCode: project.projectCode }).distinct("_id")
+    : [project._id];
+  const others = await TrackingVehicle.find({ project: { $in: projects }, _id: { $ne: vehicle._id }, ...type }).lean();
+  if (!others.length) return null;
+  const source: any = await Budget.findOne({ vehicle: { $in: others.map((o: any) => o._id) }, approvalStatus: { $ne: "REJECTED" }, "data.schemaVersion": 2 })
+    .sort({ updatedAt: -1, _id: -1 })
+    .lean();
+  if (!source) return null;
+  const from: any = others.find((o: any) => String(o._id) === String(source.vehicle));
+  const allotment: any = await VehicleAllotment.findOne({ trackingVehicle: from._id, status: "ACTIVE" }).select("vehicleNo").lean();
+  return {
+    budgetNumber: source.budgetNumber as string, status: statusOf(source), total: source.total as number, updatedAt: source.updatedAt as Date, data: source.data,
+    pifNumber: from.pifNumber as string, trackupNumber: from.trackupNumber as string, vehicleType: (from.vehicleType ?? null) as string | null,
+    vehicleIndex: from.vehicleIndex as number, vehicleNo: (allotment?.vehicleNo ?? null) as string | null,
+  };
+}
+
 export async function getVehicleBudget(vehicleId: string) {
-  const { context } = await contextFor(vehicleId);
+  const { vehicle, project, context } = await contextFor(vehicleId);
   const budget = await Budget.findOne({ vehicle: vehicleId }).lean();
   const activity = budget ? await buildActivity(budget) : null;
-  return { context, budget, activity };
+  const suggestion = budget ? null : await suggestBudget(vehicle, project);
+  return { context, budget, activity, suggestion };
 }
 
 /** Rejected budgets whose current rejection RBP has not opened. One per budget, however often it was rejected. */

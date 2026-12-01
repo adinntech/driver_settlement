@@ -64,7 +64,7 @@ const rbp = async () => (await T()).rbp;
 let seq = 0;
 const mkVehicle = async () => {
   const r = await call("/vehicles", "POST", {
-    vehicleNo: `TN${20 + (seq % 70)}ZD${2000 + seq++}`, make: "Tata", model: "Ace", type: "Dynamic", yearOfManufacture: 2022, purchaseDate: "2022-06-15", currentRunning: 1, totalRunning: 2,
+    vehicleNo: `TN${20 + (seq % 70)}ZD${2000 + seq++}`, make: "Tata", model: "Ace", type: "Centre Portion Without Roof", yearOfManufacture: 2022, purchaseDate: "2022-06-15", currentRunning: 1, totalRunning: 2,
     fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], availability: { status: "AVAILABLE" },
   }, await rbp());
   assert.equal(r.status, 201, JSON.stringify(r.body));

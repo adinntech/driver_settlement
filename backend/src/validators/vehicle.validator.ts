@@ -1,4 +1,5 @@
-import { VEHICLE_TYPES, DOC_SECTIONS, type DocSection } from "../models/Vehicle.js";
+import { DOC_SECTIONS, type DocSection } from "../models/Vehicle.js";
+import { VEHICLE_TYPE_NAMES } from "../utils/vehicleTypes.js";
 import { normalizeVehicleNo } from "../utils/vehicleNo.js";
 import { ALLOWED_MIME, KEY_PATTERN, attachmentUrl, type Attachment } from "../services/storage.service.js";
 
@@ -82,7 +83,7 @@ export function validateVehicle(input: unknown, draft: boolean, now = new Date()
 
   let type: string | null = null;
   if (!blank(b.type)) {
-    if (!VEHICLE_TYPES.includes(String(b.type))) errors.push(`Type must be one of: ${VEHICLE_TYPES.join(", ")}`);
+    if (!VEHICLE_TYPE_NAMES.includes(String(b.type))) errors.push(`Type must be one of: ${VEHICLE_TYPE_NAMES.join(", ")}`);
     else type = String(b.type);
   }
 

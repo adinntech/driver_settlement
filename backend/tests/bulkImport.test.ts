@@ -63,7 +63,7 @@ async function book(sheet: string, columns: { header: string; key: string; requi
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 const vRow = (over: Record<string, unknown> = {}) => ({
-  vehicleNo: "TN58BM6554", make: "Tata", model: "Ace Gold", type: "Dynamic", yearOfManufacture: 2021, purchaseDate: "2021-06-15",
+  vehicleNo: "TN58BM6554", make: "Tata", model: "Ace Gold", type: "Centre Portion Without Roof", yearOfManufacture: 2021, purchaseDate: "2021-06-15",
   currentRunning: 48210, totalRunning: 48210, "doc:insurance": "2027-03-31", ...over,
 });
 const dRow = (over: Record<string, unknown> = {}) => ({
@@ -127,7 +127,7 @@ test("vehicle import: row-wise errors and duplicates (in the file and in the dat
 test("vehicle import: valid file creates Active, Available Now vehicles with history; a second upload is refused as duplicate", async () => {
   const t = await T();
   await Vehicle.deleteMany({});
-  const buf = await book("Vehicles", VEHICLE_COLUMNS, [vRow(), vRow({ vehicleNo: "KA01AB1234", type: "Static", "doc:insurance": null, "doc:fc": "2027-01-10" })]);
+  const buf = await book("Vehicles", VEHICLE_COLUMNS, [vRow(), vRow({ vehicleNo: "KA01AB1234", type: "Innovation", "doc:insurance": null, "doc:fc": "2027-01-10" })]);
   const run = await upload("/vehicles/import", buf, t.rbp);
   assert.equal(run.status, 201, JSON.stringify(run.body));
   assert.equal(run.body.data.imported, 2);

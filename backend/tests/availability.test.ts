@@ -186,7 +186,7 @@ const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsop: 
 
 let seq = 0;
 const full = (over: Record<string, unknown> = {}) => ({
-  vehicleNo: `TN${10 + seq}AB${1000 + seq++}`, make: "Tata", model: "Ace", type: "Dynamic", yearOfManufacture: 2022, purchaseDate: "2022-06-15",
+  vehicleNo: `TN${10 + seq}AB${1000 + seq++}`, make: "Tata", model: "Ace", type: "Centre Portion Without Roof", yearOfManufacture: 2022, purchaseDate: "2022-06-15",
   currentRunning: 1200, totalRunning: 45000, fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], ...over,
 });
 /** In Use on a project, identified only by its trackup / PIF number (everything else comes from the database). */

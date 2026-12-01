@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import ExcelJS from "exceljs";
 import { Driver } from "../models/Driver.js";
-import { DOC_SECTIONS, VEHICLE_TYPES, Vehicle } from "../models/Vehicle.js";
+import { DOC_SECTIONS, Vehicle } from "../models/Vehicle.js";
+import { VEHICLE_TYPE_NAMES } from "../utils/vehicleTypes.js";
 import { AppError } from "../utils/AppError.js";
 import { normalizeIndianPhone } from "../utils/phone.js";
 import { normalizeVehicleNo } from "../utils/vehicleNo.js";
@@ -43,7 +44,7 @@ export const VEHICLE_COLUMNS: Column[] = [
   { header: "Vehicle No", key: "vehicleNo", required: true, format: "Registration number, e.g. TN58BM6554 (spaces / hyphens allowed)", samples: ["TN58BM6554", "KA01AB1234"] },
   { header: "Make", key: "make", required: true, format: "Text, up to 80 characters", samples: ["Tata", "Mahindra"] },
   { header: "Model", key: "model", required: true, format: "Text, up to 80 characters", samples: ["Ace Gold", "Bolero Pik-Up"] },
-  { header: "Type", key: "type", required: true, format: `One of: ${VEHICLE_TYPES.join(", ")}`, samples: [VEHICLE_TYPES[0], VEHICLE_TYPES[1]], list: VEHICLE_TYPES },
+  { header: "Type", key: "type", required: true, format: `One of: ${VEHICLE_TYPE_NAMES.join(", ")}`, samples: [VEHICLE_TYPE_NAMES[0], VEHICLE_TYPE_NAMES[1]], list: VEHICLE_TYPE_NAMES },
   { header: "Year of Manufacture", key: "yearOfManufacture", required: true, kind: "number", format: "Year, e.g. 2021", samples: [2021, 2019] },
   { header: "Purchase Date", key: "purchaseDate", required: true, kind: "date", format: "Date YYYY-MM-DD, not in the future", samples: ["2021-06-15", "2019-11-02"] },
   { header: "Current Running (KM)", key: "currentRunning", required: true, kind: "number", format: "Number", samples: [48210, 91500] },

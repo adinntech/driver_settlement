@@ -13,14 +13,16 @@ export const vehicleLabel = (v: { vehicleNo: string; make?: string | null; model
  * (in use, issue, draft, inactive and future-available vehicles are never returned).
  */
 export default function VehiclePicker({
-  value, excludeId, onPick, onClear, label = "Vehicle Number",
+  value, excludeId, onPick, onClear, label = "Vehicle Number", pifNumber, vehicleType,
 }: {
   value: AvailableVehicle | null; excludeId?: string; onPick: (v: AvailableVehicle) => void; onClear: () => void; label?: string;
+  /** The project vehicle being served: the server returns only vehicles of its type. */
+  pifNumber: string; vehicleType?: string | null;
 }) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const dq = useDebounce(text);
-  const res = useApi<AvailableVehicle[]>(open && !value ? `/vehicle-allotments/vehicles?q=${encodeURIComponent(dq.trim())}&limit=8` : null);
+  const res = useApi<AvailableVehicle[]>(open && !value ? `/vehicle-allotments/vehicles?q=${encodeURIComponent(dq.trim())}&limit=8&pif=${encodeURIComponent(pifNumber)}` : null);
   const items = (res.data ?? []).filter((v) => v._id !== excludeId);
 
   if (value)
@@ -51,7 +53,7 @@ export default function VehiclePicker({
           ) : res.error ? (
             <p className="muted">{res.error}</p>
           ) : items.length === 0 ? (
-            <p className="muted">No available vehicle matches. Only vehicles that are Available Now can be allotted.</p>
+            <p className="muted">No available vehicle matches. Only {vehicleType ? `“${vehicleType}” vehicles` : "vehicles"} that are Available Now can be allotted.</p>
           ) : (
             items.map((v) => (
               <button type="button" key={v._id} className="proj-item" role="option" aria-selected="false" onClick={() => { onPick(v); setOpen(false); }}>
