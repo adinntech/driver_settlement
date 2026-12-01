@@ -25,6 +25,7 @@ import {
 import { PaymentEntryForm, PaymentEntryModal } from "@/components/settlement/PaymentEntry";
 import BulkApproveModal from "@/components/settlement/BulkApproveModal";
 import SuspenseTable from "@/components/settlement/SuspenseTable";
+import BudgetComparisonCards from "@/components/settlement/BudgetComparisonCards";
 import { canBulkApprove } from "@/utils/bulkApproval";
 
 const d = (v: unknown) => (v === null || v === undefined || v === "" ? "-" : String(v));
@@ -338,6 +339,7 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
               ["Bank", p.bank ? `${d(p.bank.bankName)} · ${d(p.bank.accountMasked)} · ${d(p.bank.ifscCode)}` : "-"],
             ]} />
           </section>
+          {p.budgetComparison && <BudgetComparisonCards c={p.budgetComparison} netAmount={(preview ?? p.data).netAmount} />}
           {p.category === "DAILY" ? <DailyBreakdown data={p.data} /> : (
             <FinalBreakdown data={preview ?? p.data} mileage={!canEditMileage ? null : mileage === null ? (
               <button type="button" className="ds-pencil" aria-label="Edit mileage" title="Edit mileage" onClick={() => setMileage(String(p.data.fuel.fixedMileage))}>

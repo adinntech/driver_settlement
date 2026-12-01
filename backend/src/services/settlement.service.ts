@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import type { RoleKey } from "../config/roles.js";
 import { rsaOptions } from "../config/rsaOptions.js";
 import { Budget } from "../models/Budget.js";
+import { budgetComparisonFor } from "./settlementBudget.service.js";
 import { Driver } from "../models/Driver.js";
 import { DriverAdvance } from "../models/DriverAdvance.js";
 import { Counter, RsaPayment } from "../models/RsaPayment.js";
@@ -174,6 +175,7 @@ export async function getSettlement(id: string) {
   const events: any[] = await SettlementPaymentEvent.find({ payment: p._id }).sort({ createdAt: 1, _id: 1 }).lean();
   return {
     ...shape(p), data: p.data,
+    budgetComparison: p.category === "FINAL" ? await budgetComparisonFor(p) : null,
     history: events.map((e) => ({ action: e.action, version: e.version, fromStatus: e.fromStatus ?? null, toStatus: e.toStatus ?? null, username: e.username, role: e.role, comment: e.comment ?? null, amount: e.amount ?? null, createdAt: e.createdAt })),
   };
 }

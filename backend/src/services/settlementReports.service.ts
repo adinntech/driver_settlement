@@ -11,6 +11,7 @@ import { maskTail, unseal } from "../utils/secureField.js";
 import { asVertical, verticalLabel } from "../utils/vertical.js";
 import { isHighlightedExpense, savedDeductionLines } from "../utils/settlement.js";
 import { CATEGORY_LABEL, ensureDseNumber } from "./settlement.service.js";
+import { budgetComparisonFor, budgetLines, budgetStatusLabel } from "./settlementBudget.service.js";
 
 /** Reports (RSO), the RSA accounts export and the individual driver salary PDF. All read the saved records only. */
 
@@ -287,6 +288,7 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
   const dseNo = await ensureDseNumber(id);
   const p: any = await SettlementPayment.findById(id).lean();
   const d = p.data;
+  const comparison = await budgetComparisonFor(p);
 
   const doc = new PDFDocument({ size: "A4", margin: 0, info: { Title: `Driver Salary and Expenses - DSE ${dseNo}`, Author: config.companyName } });
   const chunks: Buffer[] = [];
@@ -398,6 +400,10 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
   y += 5;
   txt("Gross :", 300, y, { bold: true, w: LBL_R - 300 - 8, align: "right" }); txt(num2(d.gross), LBL_R, y, { bold: true, w: VAL_R - LBL_R, align: "right" });
   y += step;
+  // budget comparison: in the free space left of the deductions, so the statement gets no longer
+  txt("Budget Comparison", L, y, { bold: true });
+  [...budgetLines(comparison).map(([label, v]) => [label, v === null ? "N/A" : num2(v)]), ["Status", budgetStatusLabel(comparison)]]
+    .forEach(([label, value], i) => { txt(label, L, y + 12 * (i + 1)); txt(value, 135, y + 12 * (i + 1), { w: 85, align: "right" }); });
   for (const [label, value] of savedDeductionLines(d.deductions)) {
     txt(`${label} :`, 233, y);
     txt(num2(value), LBL_R, y, { w: VAL_R - LBL_R, align: "right" });
@@ -456,5 +462,9 @@ export async function settlementDetailWorkbook(id: string): Promise<{ name: stri
     const row = bold(ws.addRow([label, "", "", "", "", value]));
     row.getCell(6).numFmt = "#,##0.00";
   }
+  const comparison = await budgetComparisonFor(p);
+  ws.addRow([]);
+  bold(ws.addRow(["Budget Comparison", budgetStatusLabel(comparison)]));
+  for (const [label, value] of budgetLines(comparison)) ws.addRow([label, "", "", "", "", value ?? "Not available"]).getCell(6).numFmt = "#,##0.00";
   return { name: `settlement-${String(p.paymentNumber).replace(/[^A-Za-z0-9-]/g, "-")}`, buffer: Buffer.from(await wb.xlsx.writeBuffer()) };
 }
