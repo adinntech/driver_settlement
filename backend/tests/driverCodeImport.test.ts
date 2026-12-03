@@ -20,20 +20,24 @@ const { submitAdvance } = await import("../src/services/advance.service.js");
 const { planDriverCodeClear, clearDriverCodes } = await import("../src/services/driverCodeClear.service.js");
 const { readDriverCodeFile, planDriverCodeImport, runDriverCodeImport, summarize } = await import("../src/services/driverCodeImport.service.js");
 
-test("setup: the old unique mobile index is replaced by one that skips blanks", async () => {
-  await mongoose.connect(cfg.mongoUri);
+test("setup: the old unique indexes are replaced by ones that skip blanks", async () => {
+  // no automatic index builds: one still running in the background would race with the old indexes created below
+  await mongoose.connect(cfg.mongoUri, { autoIndex: false, autoCreate: false });
   assert.match(mongoose.connection.name, /_test_/, "refusing to drop a non-test database");
   await mongoose.connection.dropDatabase();
+  const drivers = mongoose.connection.collection("drivers");
+  await drivers.createIndex({ mobileDigits: 1 }, { unique: true });
+  await drivers.createIndex({ driverNumber: 1 }, { unique: true });
   await mongoose.disconnect();
-  const old = await mongoose.createConnection(cfg.mongoUri).asPromise();
-  await old.collection("drivers").drop().catch(() => undefined); // the app connection above may have built the new indexes
-  await old.collection("drivers").createIndex({ mobileDigits: 1 }, { unique: true });
-  await old.collection("drivers").createIndex({ driverNumber: 1 }, { unique: true });
-  await old.close();
   await connectDB();
-  await Promise.all([Driver.init(), DriverHistory.init()]);
-  assert.ok((await Driver.collection.indexes()).find((i) => i.name === "mobileDigits_1")?.partialFilterExpression);
+  await Driver.createIndexes();
+  await DriverHistory.createIndexes();
+  const indexes = await Driver.collection.indexes();
+  for (const name of ["mobileDigits_1", "driverNumber_1"]) assert.ok(indexes.find((i) => i.name === name)?.partialFilterExpression, name);
 });
+
+// a failed test must never leave the connection open: the test run would hang instead of failing
+test.after(() => mongoose.disconnect());
 
 const file = path.join(os.tmpdir(), `driver-code-import-${process.pid}.xlsx`);
 const write = async (rows: unknown[][]) => {
