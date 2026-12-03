@@ -25,8 +25,8 @@ export function DriverTable({ items }: { items: Driver[] }) {
               <td><strong className="num">{d.driverNumber}</strong></td>
               <td>{d.driverName}</td>
               <td>{verticalLabel(d.availability?.project?.projectType)}</td>
-              <td>{d.mobileNumber}</td>
-              <td>{DRIVER_TYPE_LABEL[d.driverType]}</td>
+              <td>{d.mobileNumber || "—"}</td>
+              <td>{d.driverType ? DRIVER_TYPE_LABEL[d.driverType] : "—"}</td>
               <td><DriverAvBadge status={d.availability?.status} /></td>
               <td>{driverProjectName(d.availability)}</td>
               <td>{driverAvailabilityDates(d.availability)}</td>
