@@ -16,6 +16,8 @@ cfg.mongoUri = "mongodb://127.0.0.1:27017/driver_settlement_test_driver_code_imp
 const { connectDB } = await import("../src/db/connect.js");
 const { Driver, DriverHistory } = await import("../src/models/Driver.js");
 const { createDriver, updateDriver } = await import("../src/services/driver.service.js");
+const { submitAdvance } = await import("../src/services/advance.service.js");
+const { planDriverCodeClear, clearDriverCodes } = await import("../src/services/driverCodeClear.service.js");
 const { readDriverCodeFile, planDriverCodeImport, runDriverCodeImport, summarize } = await import("../src/services/driverCodeImport.service.js");
 
 test("setup: the old unique mobile index is replaced by one that skips blanks", async () => {
@@ -24,7 +26,9 @@ test("setup: the old unique mobile index is replaced by one that skips blanks", 
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
   const old = await mongoose.createConnection(cfg.mongoUri).asPromise();
+  await old.collection("drivers").drop().catch(() => undefined); // the app connection above may have built the new indexes
   await old.collection("drivers").createIndex({ mobileDigits: 1 }, { unique: true });
+  await old.collection("drivers").createIndex({ driverNumber: 1 }, { unique: true });
   await old.close();
   await connectDB();
   await Promise.all([Driver.init(), DriverHistory.init()]);
@@ -63,7 +67,7 @@ test("import: three columns only, incomplete rows kept blank, conflicts reported
   const k: any = await Driver.findOne({ driverNumber: "DR-3723" }).lean();
   assert.deepEqual([k.mobileNumber, k.mobileDigits, k.driverType ?? null, k.salary], ["+91 9025828242", "9025828242", null, 0]);
   const m: any = await Driver.findOne({ driverName: "SG-MANIKKAM" }).lean();
-  assert.match(m.driverNumber, /^DR-\d{4,5}$/);
+  assert.equal(m.driverNumber, undefined);
   assert.equal(m.mobileNumber ?? null, null);
   assert.deepEqual(await Driver.findById(saved._id).lean(), saved);
   const again = await runDriverCodeImport(await planDriverCodeImport(await readDriverCodeFile(file)), "RBP");
@@ -94,6 +98,23 @@ test("drivers added normally keep the full lock, blank details included", async 
   assert.equal(d.codeImport, undefined);
   for (const over of [{ address: "New address" }, { salary: 100 }, { licenceType: "LMV" }])
     await assert.rejects(updateDriver(String(d._id), over, "RBP"), /locked after saving/);
+});
+
+test("a missing Driver Code stays blank until entered once; a generated one can be cleared", async () => {
+  const m: any = await Driver.findOne({ driverName: "SG-MANIKKAM" }).lean();
+  const id = String(m._id);
+  await assert.rejects(submitAdvance(id, { workingDays: 10, idempotencyKey: "key-12345678901234567890" }, "RBP"), /Driver Code/);
+  await assert.rejects(updateDriver(id, { driverNumber: "123" }, "RBP"), /DR-1234 format/);
+  await assert.rejects(updateDriver(id, { driverNumber: "DR-3723" }, "RBP"), /already exists/);
+  const u: any = await updateDriver(id, { driverNumber: "dr- 5555" }, "RBP");
+  assert.equal(u.driverNumber, "DR-5555");
+  await assert.rejects(updateDriver(id, { driverNumber: "DR-6666" }, "RBP"), /No changes/);
+  const plan = await planDriverCodeClear(["DR-5555"]);
+  assert.equal(plan[0].error, null);
+  await clearDriverCodes(plan, "RBP");
+  assert.equal(((await Driver.findById(id).lean()) as any).driverNumber, undefined);
+  const manual: any = await Driver.findOne({ driverName: "Saved One" }).lean();
+  assert.equal((await planDriverCodeClear([manual.driverNumber]))[0].error, "Not an imported driver");
 });
 
 test("cleanup", async () => {

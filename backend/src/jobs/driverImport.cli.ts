@@ -2,9 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import mongoose from "mongoose";
 import { config } from "../config/index.js";
-import { collectionCounts, verifyBackup } from "../services/goLiveWipe.service.js";
 import { Driver } from "../models/Driver.js";
-import { formatBytes, runBackup } from "../services/backup.service.js";
+import { checkedBackup } from "./checkedBackup.js";
 import { planDriverCodeImport, readDriverCodeFile, runDriverCodeImport, summarize } from "../services/driverCodeImport.service.js";
 
 /**
@@ -16,17 +15,6 @@ import { planDriverCodeImport, readDriverCodeFile, runDriverCodeImport, summariz
  *   Production image:                   node dist/jobs/driverImport.cli.js <file.xlsx> [--backup | --confirm <database name>]
  */
 const [file, flag, confirm] = process.argv.slice(2);
-
-/** A full backup, restored into a temporary database and compared; throws unless both succeed. */
-async function checkedBackup() {
-  const db = mongoose.connection.db!;
-  const r = await runBackup();
-  if (r.status !== "SUCCESS") throw new Error(`Backup ${r.status}: ${r.errors.join("; ")}. Nothing imported.`);
-  console.log(`Backup OK: ${r.fileName} (${formatBytes(r.size)})${r.bucket ? `, Space: ${r.bucket}/${r.key}` : ""}, local: ${r.localPath}`);
-  const scratch = mongoose.connection.useDb(`${db.databaseName.slice(0, 30)}_verify_${Date.now()}`).db!;
-  const checked = await verifyBackup(r.localPath, scratch, await collectionCounts(db));
-  console.log(`Backup verified by restoring it: ${checked.documents} documents`);
-}
 
 try {
   if (!file || (flag && flag !== "--backup" && (flag !== "--confirm" || !confirm))) throw new Error("Usage: <file.xlsx> [--backup | --confirm <database name>]");
@@ -48,10 +36,10 @@ try {
     await checkedBackup();
     const before = await Driver.countDocuments();
     const r = await runDriverCodeImport(plan, "RBP");
-    for (const d of r.imported) console.log(`imported row ${d.row}: ${d.driverNumber} ${d.driverName}`);
+    for (const d of r.imported) console.log(`imported row ${d.row}: ${d.driverNumber ?? "(no code)"} ${d.driverName}`);
     for (const f of r.failed) console.log(`NOT imported row ${f.row} ${f.name}: ${f.errors.join("; ")}`);
     const after = await Driver.countDocuments();
-    const found = await Driver.countDocuments({ codeImport: true, driverNumber: { $in: r.imported.map((d) => d.driverNumber) } });
+    const found = await Driver.countDocuments({ codeImport: true, _id: { $in: r.imported.map((d) => d.id) } });
     console.log(`Imported ${r.imported.length}, not imported ${r.failed.length}, drivers ${before} -> ${after}, verified in the database ${found}`);
     if (r.failed.length || found !== r.imported.length || after - before !== r.imported.length) process.exitCode = 1;
   }

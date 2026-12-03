@@ -86,7 +86,7 @@ async function checkAvailability(input: unknown, prev?: any) {
   return r;
 }
 
-/** `imported` is set only by the Driver Code import (never from a request): driver type / mobile may be blank and the code is kept. */
+/** `imported` is set only by the Driver Code import (never from a request): driver type / mobile / code may be blank; no code is generated. */
 export async function createDriver(input: unknown, username: string, imported?: { driverNumber: string | null }) {
   const v = validateDriver(input, imported ? ["driverType", "mobileNumber"] : []);
   const rawAv = (input as any)?.availability;
@@ -98,12 +98,12 @@ export async function createDriver(input: unknown, username: string, imported?: 
   const availability = av.data;
   await duplicateCheck(data);
   try {
-    const insert = (driverNumber: string) =>
+    const insert = (driverNumber?: string) =>
       Driver.create({
         ...data, ...(imported ? { codeImport: true } : {}), status: data.status ?? "ACTIVE", driverNumber, availability: storedDriverAvailability(availability, undefined, username), createdBy: username, updatedBy: username,
       });
-    const doc: any = imported?.driverNumber
-      ? await insert(imported.driverNumber)
+    const doc: any = imported
+      ? await insert(imported.driverNumber ?? undefined)
       : await createWithDriverNumber({ exists: async (n) => !!(await Driver.exists({ driverNumber: n })), insert });
     const empty = Object.fromEntries(DETAIL_KEYS.map((k) => [k, null]));
     await DriverHistory.create({ driver: doc._id, action: "CREATED", username, changes: diffVehicle(empty, { ...data, status: data.status ?? "ACTIVE" } as any, [...DETAIL_KEYS]) });
@@ -115,7 +115,17 @@ export async function createDriver(input: unknown, username: string, imported?: 
   }
 }
 
-/** The Driver Number is not editable: it is never read from the request and never regenerated. */
+/** The Driver Code typed in for an imported driver who has none. For every other driver the request's value is never read. */
+async function enteredCode(existing: any, raw: unknown): Promise<string | null> {
+  if (existing.codeImport !== true || existing.driverNumber || typeof raw !== "string" || !raw.trim()) return null;
+  const code = raw.replace(/\s+/g, "").toUpperCase();
+  if (!/^DR-\d{4,5}$/.test(code)) throw new AppError("Driver Code must be in the DR-1234 format", 400);
+  const d: any = await Driver.findOne({ driverNumber: code }).select("driverName").lean();
+  if (d) throw new AppError(`Driver Code ${code} already exists (${d.driverName})`, 409);
+  return code;
+}
+
+/** A saved Driver Number is not editable and is never regenerated. */
 export async function updateDriver(id: string, input: unknown, username: string) {
   if (!validId(id)) throw new AppError("Invalid driver id", 400);
   const existing: any = await Driver.findById(id).lean();
@@ -135,18 +145,20 @@ export async function updateDriver(id: string, input: unknown, username: string)
   const heldBy = existing.availability?.status === "IN_USE" ? existing.availability.project?.allotment : null;
   if (avRows.length && heldBy && (await VehicleAllotment.exists({ _id: heldBy, activeDriver: id })))
     throw new AppError(`This driver is assigned to vehicle ${existing.availability.project.vehicleNo ?? ""} through Vehicle Allotment; use Change Driver or release the allotment there to change the availability`.replace("  ", " "), 409);
+  const code = await enteredCode(existing, body.driverNumber);
   const keys = DETAIL_KEYS;
   const norm = (x: unknown) => (x === undefined || x === null ? null : x);
   const same =
     keys.every((k) => norm((existing as any)[k]) === norm((data as any)[k])) &&
     JSON.stringify(norm(existing.attachment ? { ...existing.attachment } : null)) === JSON.stringify(norm(data.attachment));
-  if (same && !avRows.length) throw new AppError("No changes to save", 400);
+  if (same && !avRows.length && !code) throw new AppError("No changes to save", 400);
   const detailChanges: Change[] = diffVehicle(existing, data as any, [...keys]);
+  if (code) detailChanges.push({ field: "driverNumber", from: null, to: code });
   try {
     // availability changes are guarded by its revision: if the scheduler (or another save) changed it meanwhile, nothing is overwritten
     const updated: any = await Driver.findOneAndUpdate(
-      { _id: id, ...stillBlank(existing, data), ...(avRows.length ? { "availability.revision": existing.availability?.revision ?? null } : {}) },
-      { $set: { ...data, licenceNumber: data.licenceNumber, licenceKey: data.licenceKey, updatedBy: username, ...(av.data && avRows.length ? { availability: storedDriverAvailability(av.data as DriverAvailabilityData, existing.availability, username) } : {}) } },
+      { _id: id, ...stillBlank(existing, data), ...(code ? { driverNumber: null } : {}), ...(avRows.length ? { "availability.revision": existing.availability?.revision ?? null } : {}) },
+      { $set: { ...data, ...(code ? { driverNumber: code } : {}), licenceNumber: data.licenceNumber, licenceKey: data.licenceKey, updatedBy: username, ...(av.data && avRows.length ? { availability: storedDriverAvailability(av.data as DriverAvailabilityData, existing.availability, username) } : {}) } },
       { returnDocument: "after" },
     ).lean();
     if (!updated) throw new AppError("This driver was changed by someone else (or by the automatic availability update); reload and try again", 409);

@@ -58,7 +58,11 @@ export default function DriverFormView({
       )}
       <div className="rm-form">
         <Row label="Driver No">
-          <strong className="drv-no" aria-label="Driver No">{driverNumber ?? "Generated on save"}</strong>
+          {saved && !saved.driverNumber ? (
+            <input value={f.driverNumber} maxLength={8} placeholder="DR-1234" onChange={(e) => set("driverNumber", e.target.value.toUpperCase().replace(/[^DR0-9-]/g, ""))} aria-label="Driver No" />
+          ) : (
+            <strong className="drv-no" aria-label="Driver No">{driverNumber ?? (isEdit ? "—" : "Generated on save")}</strong>
+          )}
         </Row>
         <Row label="Name" req>
           <input value={f.driverName} maxLength={80} autoComplete="off" onChange={(e) => set("driverName", sanitizeName(e.target.value))} aria-label="Name" disabled={locked("driverName")} />

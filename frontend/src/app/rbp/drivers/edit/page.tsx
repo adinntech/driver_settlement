@@ -65,7 +65,7 @@ function DriverEditor({ driver }: { driver: Driver | null }) {
         <div>
           <Link href="/rbp/drivers" className="back">← Back to drivers</Link>
           <h1>{driver ? "Edit Driver" : "Add Driver"}</h1>
-          <p className="muted">{driver ? `${driver.driverNumber} · ${driver.driverName}` : "A unique Driver Number is generated when you save."}</p>
+          <p className="muted">{driver ? [driver.driverNumber, driver.driverName].filter(Boolean).join(" · ") : "A unique Driver Number is generated when you save."}</p>
         </div>
       </div>
       <DriverFormView

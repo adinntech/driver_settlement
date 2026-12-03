@@ -46,7 +46,7 @@ export async function planDriverCodeImport(rows: CodeRow[]): Promise<PlannedRow[
     const errors = [...v.errors];
     if (code && !/^DR-\d{4,5}$/.test(code)) errors.push(`Driver Code "${r.code}" is not in the DR-1234 format`);
     const notes = code !== r.code ? [`Driver Code "${r.code}" is saved as ${code}`] : [];
-    if (!code) notes.push("No Driver Code: one is generated on import");
+    if (!code) notes.push("No Driver Code: left blank, to be entered in Edit Driver");
     const missing = [!code && HEADERS.code, !r.mobile && HEADERS.mobile].filter(Boolean) as string[];
     return { r: { ...r, code }, errors, notes, missing, digits: v.data?.mobileDigits ?? null, conflicts: [] as string[] };
   });
@@ -86,14 +86,14 @@ export const summarize = (plan: PlannedRow[]) => ({
   invalid: plan.filter((p) => p.status === "INVALID").length,
 });
 
-/** Inserts the READY rows. Rows with their own code go first, so a generated code can never take one the file still needs. */
+/** Inserts the READY rows. */
 export async function runDriverCodeImport(plan: PlannedRow[], username: string) {
-  const imported: { row: number; driverNumber: string; driverName: string }[] = [];
+  const imported: { row: number; id: string; driverNumber: string | null; driverName: string }[] = [];
   const failed = plan.filter((p) => p.status !== "READY").map((p) => ({ row: p.row, name: p.name, errors: p.errors }));
-  for (const p of plan.filter((x) => x.status === "READY").sort((a, b) => Number(!a.code) - Number(!b.code))) {
+  for (const p of plan.filter((x) => x.status === "READY")) {
     try {
       const d: any = await createDriver(input(p), username, { driverNumber: p.code || null });
-      imported.push({ row: p.row, driverNumber: d.driverNumber, driverName: d.driverName });
+      imported.push({ row: p.row, id: String(d._id), driverNumber: d.driverNumber ?? null, driverName: d.driverName });
     } catch (e) {
       failed.push({ row: p.row, name: p.name, errors: [e instanceof Error ? e.message : String(e)] });
     }
