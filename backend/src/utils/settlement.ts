@@ -1,6 +1,7 @@
 import { EXPENSE_OPTIONS } from "../config/rsaOptions.js";
 import { MAX_AMOUNT_PAISE, calculatePayable, parseAmountPaise, rupees, validatePaymentInput, type PaymentInput } from "./rsaPayment.js";
 import { kmUsage, type KmAllowance } from "./kmAllowance.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 /**
  * Validation and calculations of the two settlement categories. All money is handled in integer paise and every quantity in
@@ -35,7 +36,7 @@ export function validateDailyInput(input: unknown, bounds: DailyDateBounds = {})
   if (!isDate(b.fromDate)) errors.push("From Date must be a valid date");
   if (!isDate(b.toDate)) errors.push("To Date must be a valid date");
   if (isDate(b.fromDate) && isDate(b.toDate) && b.toDate < b.fromDate) errors.push("To Date cannot be before From Date");
-  const unchanged = b.fromDate === bounds.previous?.fromDate && b.toDate === bounds.previous?.toDate;
+  const unchanged = dataEntry.enabled || (b.fromDate === bounds.previous?.fromDate && b.toDate === bounds.previous?.toDate);
   const { campaignFrom: cf, campaignTo: ct } = bounds;
   if (!unchanged && isDate(b.fromDate) && isDate(cf) && b.fromDate < cf) errors.push("From Date cannot be before the campaign start date");
   if (!unchanged && isDate(b.toDate) && isDate(ct) && b.toDate > ct) errors.push("To Date cannot be after the campaign end date");
@@ -155,7 +156,7 @@ export function validateFinalInput(input: unknown, ctx: { totalDays: number | nu
   if (ctx.totalDays && days > ctx.totalDays) errors.push(`On road days and Sundays (${days}) cannot exceed the campaign's ${ctx.totalDays} days`);
 
   const reportingDate = blank(b.reportingDate) ? null : isDate(b.reportingDate) ? (b.reportingDate as string) : (errors.push("Reporting Date must be a valid date"), null);
-  if (reportingDate && ctx.fromDate && ctx.toDate && isDate(ctx.fromDate) && isDate(ctx.toDate) && (reportingDate < ctx.fromDate || reportingDate > ctx.toDate))
+  if (!dataEntry.enabled && reportingDate && ctx.fromDate && ctx.toDate && isDate(ctx.fromDate) && isDate(ctx.toDate) && (reportingDate < ctx.fromDate || reportingDate > ctx.toDate))
     errors.push("Reporting Date must be within the campaign start and end dates");
 
   const expenses: FinalExpenseIn[] = [];

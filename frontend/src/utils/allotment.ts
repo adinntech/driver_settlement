@@ -1,6 +1,7 @@
 import type { Attachment, AvailableDriver } from "@/types/domain";
 import { deductionValue, validateDeduction } from "./driverBank";
 import { formatDateTime } from "./format";
+import { dataEntry } from "./dataEntry";
 
 export type AllotStatus = "ACTIVE" | "RELEASED" | "CHANGED";
 export const ALLOT_STATUS_LABEL: Record<AllotStatus, string> = { ACTIVE: "Active", RELEASED: "Released", CHANGED: "Changed" };
@@ -78,10 +79,10 @@ export function validateAllotForm(f: AllotForm, now = new Date()): string[] {
   if (!f.allottedDate || !f.allottedTime || !realDate(f.allottedDate) || !realTime(f.allottedTime)) e.push("Allotment date & time is invalid");
   else {
     allotted = toInstant(f.allottedDate, f.allottedTime);
-    if (allotted.getTime() > now.getTime() + 60_000) e.push("Allotment date & time cannot be in the future");
+    if (!dataEntry.enabled && allotted.getTime() > now.getTime() + 60_000) e.push("Allotment date & time cannot be in the future");
   }
   e.push(...validateSchedule(f, allotted));
-  if (!e.length && f.nextAvailableDate && f.nextAvailableTime && toInstant(f.nextAvailableDate, f.nextAvailableTime) < now) e.push("Next available date & time cannot be in the past");
+  if (!dataEntry.enabled && !e.length && f.nextAvailableDate && f.nextAvailableTime && toInstant(f.nextAvailableDate, f.nextAvailableTime) < now) e.push("Next available date & time cannot be in the past");
   return e;
 }
 

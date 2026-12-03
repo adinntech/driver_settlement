@@ -3,6 +3,7 @@ import { sanitizeDecimal } from "./budgetForm";
 import { formatDate } from "./format";
 import { VEHICLE_TYPE_NAMES } from "./vehicleTypes";
 import { AV_LABEL, ISSUE_STATUS_LABEL, PROJECT_TYPE_LABEL, formatLabelAt, type AvStatus } from "./vehicleAvailability";
+import { dataEntry } from "./dataEntry";
 
 export const VEHICLE_TYPES = VEHICLE_TYPE_NAMES;
 export const DOC_KEYS = ["fc", "insurance", "rtoPermission", "policePermission", "permit"] as const;
@@ -93,7 +94,7 @@ export function validateForm(f: VForm, draft: boolean, now = new Date()): string
   if (f.purchaseDate) {
     if (!realDate(f.purchaseDate)) e.push("Purchase date is not a valid date");
     else {
-      if (f.purchaseDate > today) e.push("Purchase date cannot be in the future");
+      if (!dataEntry.enabled && f.purchaseDate > today) e.push("Purchase date cannot be in the future");
       if (f.yearOfManufacture && Number(f.purchaseDate.slice(0, 4)) < Number(f.yearOfManufacture)) e.push("Purchase date cannot be before the year of manufacture");
     }
   }

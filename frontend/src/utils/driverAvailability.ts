@@ -1,6 +1,7 @@
 import type { DriverAvailability, DriverAvStatus, DriverHistoryRow } from "@/types/domain";
 import { formatDate } from "./format";
 import { emptyProject, formatAt, type ProjectForm } from "./vehicleAvailability";
+import { dataEntry } from "./dataEntry";
 
 export const DRIVER_AV_STATUSES: DriverAvStatus[] = ["AVAILABLE", "IN_USE", "NOT_AVAILABLE"];
 export const DRIVER_AV_LABEL: Record<DriverAvStatus, string> = { AVAILABLE: "Available Now", IN_USE: "In Use – Another Project", NOT_AVAILABLE: "Not Available" };
@@ -80,7 +81,7 @@ export function validateDriverAvailability(a: DriverAvForm, now = new Date()): s
     if (!p.endDate) e.push("Project to date is required");
     else if (!realDate(p.endDate)) e.push("Project to date is not a valid date");
     if (realDate(p.startDate) && realDate(p.endDate) && p.endDate < p.startDate) e.push("Project to date cannot be earlier than the from date");
-    if (realDate(p.endDate) && p.endDate < today && p.endDate !== a.savedEndDate) e.push("Project to date cannot be in the past");
+    if (!dataEntry.enabled && realDate(p.endDate) && p.endDate < today && p.endDate !== a.savedEndDate) e.push("Project to date cannot be in the past");
   }
   if (a.status === "NOT_AVAILABLE") {
     const n = a.notAvailable;

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import Select, { usePopoverPosition } from "./Select";
+import { campaignBound } from "../../utils/dataEntry";
 
 /**
  * Drop-in replacement for <input type="date">: the value stays "YYYY-MM-DD" (or ""), onChange(e) gets e.target.value, and
@@ -74,7 +75,9 @@ const fakeEvent = (value: string) =>
   ({ target: { value }, currentTarget: { value }, preventDefault() {}, stopPropagation() {} }) as unknown as ChangeEvent<HTMLInputElement>;
 
 export default function DateInput(props: DateInputProps) {
-  const { value = "", onChange, min, max, isDayBlocked, disabled, readOnly, required, name, id, className, style, title, autoFocus, time = "", onDateTime } = props;
+  const { value = "", onChange, isDayBlocked, disabled, readOnly, required, name, id, className, style, title, autoFocus, time = "", onDateTime } = props;
+  const min = campaignBound(props.min); // data entry mode: every calendar is unbounded
+  const max = campaignBound(props.max);
   const withTime = !!onDateTime;
   const placeholder = props.placeholder ?? (withTime ? "dd-mmm-yyyy, --:-- --" : "dd-mmm-yyyy");
   const shown = withTime ? displayDateTime(value, time) : value ? displayDate(value) : "";

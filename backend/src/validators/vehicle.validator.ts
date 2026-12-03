@@ -2,6 +2,7 @@ import { DOC_SECTIONS, type DocSection } from "../models/Vehicle.js";
 import { VEHICLE_TYPE_NAMES } from "../utils/vehicleTypes.js";
 import { normalizeVehicleNo } from "../utils/vehicleNo.js";
 import { ALLOWED_MIME, KEY_PATTERN, attachmentUrl, type Attachment } from "../services/storage.service.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 type Obj = Record<string, unknown>;
 
@@ -96,7 +97,7 @@ export function validateVehicle(input: unknown, draft: boolean, now = new Date()
   }
 
   const purchaseDate = date("purchaseDate", "Purchase date");
-  if (purchaseDate && purchaseDate > today) errors.push("Purchase date cannot be in the future");
+  if (!dataEntry.enabled && purchaseDate && purchaseDate > today) errors.push("Purchase date cannot be in the future");
   if (purchaseDate && yearOfManufacture && Number(purchaseDate.slice(0, 4)) < yearOfManufacture)
     errors.push("Purchase date cannot be before the year of manufacture");
 

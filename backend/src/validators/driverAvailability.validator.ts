@@ -1,6 +1,7 @@
 import { DRIVER_AVAILABILITY_STATUSES, UNAVAILABLE_CATEGORIES, type DriverAvailabilityStatus } from "../models/Driver.js";
 import { PROJECT_TYPES } from "../models/Vehicle.js";
 import { istParts, realDate, realTime } from "./availability.validator.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 type Obj = Record<string, unknown>;
 
@@ -137,7 +138,7 @@ export function validateDriverAvailability(
     if (!pr.endDate && !errors.some((e) => /Project to date/.test(e))) errors.push("Project to date is required");
     if (pr.startDate && pr.endDate && pr.endDate < pr.startDate) errors.push("Project to date cannot be earlier than the from date");
     // a newly entered To Date must not already be over (the driver would be released at once); an unchanged one stays editable
-    if (pr.endDate && pr.endDate < nowP.date && !(prev?.status === "IN_USE" && prev.project?.endDate === pr.endDate))
+    if (!dataEntry.enabled && pr.endDate && pr.endDate < nowP.date && !(prev?.status === "IN_USE" && prev.project?.endDate === pr.endDate))
       errors.push("Project to date cannot be in the past");
     out.project = pr;
   }

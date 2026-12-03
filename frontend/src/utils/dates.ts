@@ -1,3 +1,5 @@
+import { dataEntry } from "./dataEntry";
+
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 export function isYmd(value: unknown): value is string {
@@ -43,6 +45,7 @@ export const START_DATE_PAST_DAYS = 7;
 export const earliestStartYmd = (today = todayIst()) => addDaysYmd(today, -START_DATE_PAST_DAYS);
 /** Error for a campaign start date outside [today - 7 days, today], or "" when it fits. */
 export function startDateError(v: string, label: string, today = todayIst()): string {
+  if (dataEntry.enabled) return "";
   if (v > today) return `${label} cannot be in the future`;
   if (v < earliestStartYmd(today)) return `${label} cannot be more than ${START_DATE_PAST_DAYS} days in the past`;
   return "";

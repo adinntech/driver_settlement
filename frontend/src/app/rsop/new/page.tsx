@@ -21,6 +21,7 @@ import { CityInput, StateInput } from "@/components/ui/PlaceInput";
 import { citiesFor, cityFits, findState, pickedFromList, stateCodeFor } from "@/utils/indiaLocations";
 import { VehicleTypeModal, VehicleTypeSummary } from "@/components/VehicleTypePicker";
 import { selectedTotal, toVehicleTypes, vehicleTypesError, vehicleTypesText, type VehicleTypeSelection } from "@/utils/vehicleTypes";
+import { campaignBound, dataEntry } from "@/utils/dataEntry";
 
 type Form = Record<string, string>;
 const YN = ["YES", "NO"];
@@ -273,8 +274,8 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
     const start = k === "startDate" ? v : f.startDate;
     const end = k === "endDate" ? v : f.endDate;
     set(k, v);
-    const kept = keepInRange(f.reportingDate ?? "", start, end);
-    const cleared = ELEMENT_DATES.filter(([key]) => f[key] && !keepInRange(f[key], start, end));
+    const kept = keepInRange(f.reportingDate ?? "", campaignBound(start), campaignBound(end));
+    const cleared = ELEMENT_DATES.filter(([key]) => f[key] && !keepInRange(f[key], campaignBound(start), campaignBound(end)));
     cleared.forEach(([key]) => set(key, ""));
     const elements = cleared.map(([, label]) => label).join(", ");
     setElementNote(cleared.length ? `${elements} ${cleared.length > 1 ? "were" : "was"} cleared because ${cleared.length > 1 ? "they are" : "it is"} outside the new campaign period. Pick ${cleared.length > 1 ? "them" : "it"} again.` : "");
@@ -330,13 +331,13 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
       }
       if (!f.reportingDate) e.push("Reporting date is required");
       else if (!isYmd(f.reportingDate)) e.push("Reporting date must be a valid date");
-      else if (isYmd(f.startDate) && isYmd(f.endDate) && !inYmdRange(f.reportingDate, f.startDate, f.endDate))
+      else if (!dataEntry.enabled && isYmd(f.startDate) && isYmd(f.endDate) && !inYmdRange(f.reportingDate, f.startDate, f.endDate))
         e.push("Reporting date must be within the campaign start and end dates");
       e.push(...[endSunday, reportingSunday].filter(Boolean));
     }
     if (s === 2) {
       // same rule as the server: every Elements & Billing date lies within the campaign start and end dates
-      if (campStart && campEnd)
+      if (!dataEntry.enabled && campStart && campEnd)
         for (const [k, label] of ELEMENT_DATES)
           if (f[k] && isYmd(f[k]) && !inYmdRange(f[k], campStart, campEnd)) e.push(`${label} must be within the campaign start and end dates`);
       // same order as the server: arts file -> printing -> fabrication -> vehicle delivery (supporting / invoice are free)
@@ -407,7 +408,7 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
           <Field label="Innovation Model / LED Model"><input {...bind("innovationModel")} placeholder="2 Sided LED Van" /></Field>
           {types.summary}
           <Field label="Sunday Halt"><YesNo value={f.sundayHalt} onChange={(v) => set("sundayHalt", v)} /></Field>
-          <Field label="Start Date *" hint="Today or up to 7 days back"><DateInput value={f.startDate ?? ""} min={minStart} max={earlierOf(today, f.endDate)} onChange={(e) => setCampaign("startDate", e.target.value)} aria-label="Start Date" /></Field>
+          <Field label="Start Date *" hint={dataEntry.enabled ? "Any date (data entry mode)" : "Today or up to 7 days back"}><DateInput value={f.startDate ?? ""} min={minStart} max={earlierOf(today, f.endDate)} onChange={(e) => setCampaign("startDate", e.target.value)} aria-label="Start Date" /></Field>
           <Field label="End Date *" hint={endSunday || "On or after the start date"}><DateInput isDayBlocked={noSunday} value={f.endDate ?? ""} min={f.startDate || minStart} onChange={(e) => setCampaign("endDate", e.target.value)} aria-label="End Date" /></Field>
           <Field label="Number of Days" hint={f.sundayHalt === "YES" ? "Sundays excluded" : "Sundays included"}>
             <input value={days ? `${days} day${days > 1 ? "s" : ""}` : ""} readOnly />
@@ -522,7 +523,7 @@ function SignageForm({ onReset }: { onReset: () => void }) {
     if (!Number.isInteger(n) || n < 1 || n > 100) e.push("Number of vehicles must be between 1 and 100");
     else if (types.error) e.push(types.error);
     if (!f.date || !isYmd(f.date)) e.push("Date must be a valid date");
-    else if (f.date > todayIst()) e.push("Date cannot be in the future");
+    else if (!dataEntry.enabled && f.date > todayIst()) e.push("Date cannot be in the future");
     if (!f.fromDate || !f.toDate) e.push("From and To dates are required");
     else if (!isYmd(f.fromDate) || !isYmd(f.toDate)) e.push("From and To dates must be valid dates");
     else if (f.toDate < f.fromDate) e.push("To date cannot be before from date");
@@ -558,7 +559,7 @@ function SignageForm({ onReset }: { onReset: () => void }) {
         <Field label="Number of Vehicles *"><input type="number" min={1} max={100} {...bind("numberOfVehicles")} {...types.countProps} /></Field>
         {types.summary}
         <Field label="Arrived Budget (₹)"><input type="number" min={0} {...bind("arrivedBudget")} placeholder="25000" /></Field>
-        <Field label="From Date *" hint="Today or up to 7 days back"><DateInput {...bind("fromDate")} min={minStart} max={earlierOf(today, f.toDate)} /></Field>
+        <Field label="From Date *" hint={dataEntry.enabled ? "Any date (data entry mode)" : "Today or up to 7 days back"}><DateInput {...bind("fromDate")} min={minStart} max={earlierOf(today, f.toDate)} /></Field>
         <Field label="To Date *"><DateInput {...bind("toDate")} min={f.fromDate || minStart} /></Field>
         <Field label="Total Days of Work" hint={manualDays ? "Manual value" : "Auto-calculated"}>
           <div className="inline">

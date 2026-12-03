@@ -1,6 +1,7 @@
 import { countDays } from "./format";
 import { isYmd } from "./dates";
 import { rateOrigin, type TollPlazaRef, type TollVehicleClass } from "./tolls";
+import { dataEntry } from "./dataEntry";
 
 export type Unit = "PER_DAY" | "PER_CAMPAIGN";
 export interface TollRow {
@@ -178,7 +179,7 @@ export interface DraftDateBounds {
 export function validateDraft(d: Draft, bounds: DraftDateBounds = {}): string[] {
   const e: string[] = [];
   const { campaignFrom: cf, campaignTo: ct } = bounds;
-  const unchanged = (k: "onRoadDate" | "completionDate") => isYmd(bounds.previous?.[k]) && bounds.previous?.[k] === d[k];
+  const unchanged = (k: "onRoadDate" | "completionDate") => dataEntry.enabled || (isYmd(bounds.previous?.[k]) && bounds.previous?.[k] === d[k]);
   if (!d.onRoadDate) e.push("On road date is required");
   else if (!isYmd(d.onRoadDate)) e.push("On road date must be a valid date");
   else if (!unchanged("onRoadDate")) {

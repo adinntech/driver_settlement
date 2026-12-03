@@ -9,6 +9,7 @@ import { dailyData } from "../utils/settlement.js";
 import { projectContext } from "./rsa.service.js";
 import { assertReferenceFree, recordPreviousData, refLock, withLock } from "./settlement.service.js";
 import { suspenseFor } from "./paymentDetailsPdf.service.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 const SAFE_TEXT = /^[^<>\p{Cc}]+$/u; // no markup or control characters
 const REFERENCE = /^[A-Za-z0-9/_-]{1,60}$/;
@@ -25,7 +26,7 @@ function validate(input: unknown, today = todayIst()) {
   const date = (k: string, label: string): string => {
     const v = b[k];
     if (!isYmd(v)) errors.push(`${label} is required (YYYY-MM-DD)`);
-    else if (v > today) errors.push(`${label} cannot be in the future`);
+    else if (!dataEntry.enabled && v > today) errors.push(`${label} cannot be in the future`);
     return String(v ?? "");
   };
   const text = (k: string, label: string, max: number, required: boolean): string => {

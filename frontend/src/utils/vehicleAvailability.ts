@@ -1,4 +1,5 @@
 import { formatDate } from "./format";
+import { dataEntry } from "./dataEntry";
 
 export type AvStatus = "AVAILABLE" | "IN_USE" | "ISSUE";
 export const AV_STATUSES: AvStatus[] = ["AVAILABLE", "IN_USE", "ISSUE"];
@@ -146,7 +147,7 @@ export function validateAvailability(a: AvForm, draft: boolean, now = new Date()
       if (i.expectedRepairTime && !i.expectedRepairDate) e.push("Expected repair completion date is required when a time is given");
     }
     const rep = at(i.reportedDate, i.reportedTime);
-    if (rep && rep > nowAt) e.push("Issue reported date & time cannot be in the future");
+    if (!dataEntry.enabled && rep && rep > nowAt) e.push("Issue reported date & time cannot be in the future");
     if (rep && i.expectedRepairDate && (at(i.expectedRepairDate, i.expectedRepairTime) || `${i.expectedRepairDate}T23:59`) < rep)
       e.push("Expected repair completion cannot be before the issue was reported");
   }

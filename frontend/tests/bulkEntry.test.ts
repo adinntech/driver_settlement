@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bulkEntryBody, bulkEntryError, bulkEntryTotal, type RowEntry } from "../src/utils/bulkEntry";
+import { dataEntry } from "../src/utils/dataEntry";
+
+dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
 const today = "2026-11-27";
 const rows = [{ _id: "a", paymentNumber: "DVP-1", category: "DAILY" as const }, { _id: "b", paymentNumber: "DVP-2", category: "DAILY" as const }];

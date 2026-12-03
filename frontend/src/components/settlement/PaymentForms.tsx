@@ -26,6 +26,7 @@ import { allowanceText, kmText, kmUsage } from "@/utils/kmAllowance";
 import {
   DEDUCTION_KEYS, campaignDays, isHighlightedExpense, travelPayPaise, onRoadBase, paymentsBase, finalFormFrom, finalPayload, finalTotals, validateFinalForm, type FinalForm, type FinalNumberKey, type SettlementContext, type SettlementDetail, type SettlementOptions, type SuspenseRecords,
 } from "@/utils/settlement";
+import { campaignBound, dataEntry } from "@/utils/dataEntry";
 
 const d = (v: unknown) => (v === null || v === undefined || v === "" ? "-" : String(v));
 
@@ -199,7 +200,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
   // The payment period lies inside the campaign; today is the default only while the campaign is running.
   const campFrom = ctx.campaign.fromDate || undefined;
   const campTo = ctx.campaign.toDate || undefined;
-  const defaultDay = keepInRange(today, campFrom, campTo);
+  const defaultDay = keepInRange(today, campaignBound(campFrom), campaignBound(campTo));
   const [fromDate, setFromDate] = useState<string>(s?.fromDate ?? defaultDay);
   const [toDate, setTo] = useState<string>(s?.toDate ?? defaultDay);
   const [periodNote, setPeriodNote] = useState("");
@@ -246,7 +247,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
     if (!dDraft.bunk.trim()) e.push("Enter the diesel / petrol bunk name");
     if (/[<>]/.test(dDraft.bunk)) e.push("Bunk name contains invalid characters");
     if (dDraft.date) {
-      if (dDraft.date > today) e.push("Diesel date cannot be in the future");
+      if (!dataEntry.enabled && dDraft.date > today) e.push("Diesel date cannot be in the future");
       else if ((fromDate && dDraft.date < fromDate) || (toDate && dDraft.date > toDate)) e.push("Diesel date must be within the payment From and To dates");
     }
     if (e.length) return setErrors(e);
@@ -278,12 +279,12 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
     const e: string[] = [];
     if (!fromDate || !toDate) e.push("From Date and To Date are required");
     else if (toDate < fromDate) e.push("To Date cannot be before From Date");
-    else if (!(s && fromDate === s.fromDate && toDate === s.toDate)) {
+    else if (!dataEntry.enabled && !(s && fromDate === s.fromDate && toDate === s.toDate)) {
       // same rule as the server; an unchanged period of a payment being corrected is accepted
       if (campFrom && fromDate < campFrom) e.push("From Date cannot be before the campaign start date");
       if (campTo && toDate > campTo) e.push("To Date cannot be after the campaign end date");
     }
-    if (diesel.some((r) => r.date && (r.date > today || r.date < fromDate || r.date > toDate))) e.push("Every diesel date must be within the payment period and not in the future");
+    if (diesel.some((r) => r.date && ((!dataEntry.enabled && r.date > today) || r.date < fromDate || r.date > toDate))) e.push("Every diesel date must be within the payment period and not in the future");
     for (const [label, v] of [["Food", food], ["Salary Advance", advance]] as const) if (amountPaise(v) === null) e.push(`${label} must contain digits only`);
     if (p(dDraft.amount)) e.push("Click + to add the fuel cost entered, or clear it");
     if (!total) e.push("Enter at least one amount");

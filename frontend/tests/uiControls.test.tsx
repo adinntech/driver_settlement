@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import Select from "../src/components/ui/Select";
 import DateInput, { displayDate } from "../src/components/ui/DateInput";
+import { dataEntry } from "../src/utils/dataEntry";
+
+dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
 const noop = () => {};
 

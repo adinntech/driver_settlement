@@ -2,6 +2,9 @@ process.env.NEXT_PUBLIC_ROADSHOW = "on";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ENTRY_MODES, actionsFor, cleanReference, emptyQueueFilters, modeLabel, validatePaymentEntry, finalFormFrom, finalPayload, finalTotals, queueQuery, exportQuery, validateFinalForm, type FinalForm, type SettlementContext } from "../src/utils/settlement";
+import { dataEntry } from "../src/utils/dataEntry";
+
+dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
 const ctx = {
   trackingVehicle: "a".repeat(24), trackupNumber: "TRK-1", pifNumber: "PIF-1", clientName: "Client", projectType: "ROADSHOW", vehicleNo: "MH12AB1234", driverNumber: "DR-1", driverName: "Ravi",

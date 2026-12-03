@@ -3,6 +3,7 @@ import { countDays } from "../utils/days.js";
 import { addDaysYmd, isYmd, todayIst } from "../utils/dates.js";
 import { normalizeIndianPhone } from "../utils/phone.js";
 import { kmAllowanceOf, MAX_EXTRA_KM, parseKmPerDay } from "../utils/kmAllowance.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 /** RSOP "Elements & Billing" dates: [key, label]. All of them must fall within the campaign. */
 export const ELEMENT_DATES = [
@@ -41,7 +42,7 @@ export function validateTracking(projectType: unknown, input: unknown, opts: Tra
   const today = todayIst(opts.now);
   const earliestStart = addDaysYmd(today, -START_DATE_PAST_DAYS);
   const checkStart = (v: unknown, label: string) => {
-    if (!isDate(v) || opts.allowPastStart) return;
+    if (!isDate(v) || opts.allowPastStart || dataEntry.enabled) return;
     if (String(v) > today) errors.push(`${label} cannot be in the future`);
     else if (String(v) < earliestStart) errors.push(`${label} cannot be more than ${START_DATE_PAST_DAYS} days in the past`);
   };
@@ -84,13 +85,13 @@ export function validateTracking(projectType: unknown, input: unknown, opts: Tra
     checkStart(b.startDate, "Start date");
     if (isDate(b.startDate) && isDate(b.endDate) && String(b.endDate) < String(b.startDate))
       errors.push("End date cannot be before start date");
-    if (isDate(b.reportingDate) && isDate(b.startDate) && isDate(b.endDate)) {
+    if (!dataEntry.enabled && isDate(b.reportingDate) && isDate(b.startDate) && isDate(b.endDate)) {
       const reporting = String(b.reportingDate);
       if (reporting < String(b.startDate) || reporting > String(b.endDate))
         errors.push("Reporting date must be within the campaign start and end dates");
     }
     // Elements & Billing dates belong to the campaign: each one lies within the campaign start and end dates.
-    if (isDate(b.startDate) && isDate(b.endDate))
+    if (!dataEntry.enabled && isDate(b.startDate) && isDate(b.endDate))
       for (const [k, label] of ELEMENT_DATES)
         if (isDate(b[k]) && (String(b[k]) < String(b.startDate) || String(b[k]) > String(b.endDate)))
           errors.push(`${label} must be within the campaign start and end dates`);
@@ -138,7 +139,7 @@ export function validateTracking(projectType: unknown, input: unknown, opts: Tra
     req("location", "Location");
     for (const k of ["date", "fromDate", "toDate"])
       if (!isDate(b[k])) errors.push(`${k} must be a valid date (YYYY-MM-DD)`);
-    if (isDate(b.date) && String(b.date) > today) errors.push("Date cannot be in the future");
+    if (!dataEntry.enabled && isDate(b.date) && String(b.date) > today) errors.push("Date cannot be in the future");
     checkStart(b.fromDate, "From date");
     if (isDate(b.fromDate) && isDate(b.toDate) && String(b.toDate) < String(b.fromDate))
       errors.push("To date cannot be before from date");
