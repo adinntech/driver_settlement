@@ -6,7 +6,7 @@ import DriverFormView from "../src/components/DriverFormView";
 import { VEHICLE_TABS, VehicleTabsView, activeTab } from "../src/components/VehicleTabs";
 import type { Driver } from "../src/types/domain";
 import {
-  DRIVER_TYPE_OPTIONS, emptyDriverForm, fromDriver, licenceKey, sanitizeDigits, sanitizeIfsc, sanitizeLicence, sanitizeName, sanitizeSalary,
+  DRIVER_TYPE_OPTIONS, emptyDriverForm, fromDriver, isLockedDetail, licenceKey, sanitizeDigits, sanitizeIfsc, sanitizeLicence, sanitizeName, sanitizeSalary,
   toDriverPayload, validateDriverForm, type DriverFormState,
 } from "../src/utils/driverForm";
 
@@ -144,4 +144,12 @@ test("edit restores every saved value; view shows the complete details", () => {
   for (const v of ["DR-4821", "Murugan K", "Acting Driver", "+91 9876543210", "Anna Nagar", "123456789012", "SBIN0001234", "SBI", "TN07 20110012345", "LMV", "20-May-2030", "licence.pdf", "Active", "RBP"]) assert.ok(view.includes(v), v);
   assert.ok(!view.includes("undefined"));
   assert.equal(fromDriver({}).status, "ACTIVE"); // old / empty records load safely
+});
+
+test("edit: only saved details are locked; blank ones (imported drivers) can be filled and are not required", () => {
+  const saved = fromDriver({ driverName: "SG-KANNAN", salary: 0 });
+  assert.deepEqual([isLockedDetail(saved, "driverName"), isLockedDetail(saved, "mobile"), isLockedDetail(saved, "driverType"), isLockedDetail(saved, "salary")], [true, false, false, false]);
+  const errors = validateDriverForm(saved, saved);
+  assert.ok(!errors.some((m) => /Driver type|Mobile number/.test(m)));
+  assert.ok(validateDriverForm(saved).includes("Mobile number is required"));
 });

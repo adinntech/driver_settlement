@@ -34,12 +34,13 @@ function DriverEditor({ driver }: { driver: Driver | null }) {
   const router = useRouter();
   const toast = useToast();
   const [f, setF] = useState<DriverFormState>(() => (driver ? fromDriver(driver) : emptyDriverForm()));
+  const saved = driver?.codeImport ? fromDriver(driver) : undefined; // only imported drivers have fillable blanks
   const [, setErrors] = useErrorState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const inflight = useRef(false); // blocks double submits
 
   async function save() {
-    const e = validateDriverForm(f);
+    const e = validateDriverForm(f, saved);
     setErrors(e);
     if (e.length) return void window.scrollTo({ top: 0, behavior: "smooth" });
     if (inflight.current) return;
@@ -68,7 +69,7 @@ function DriverEditor({ driver }: { driver: Driver | null }) {
         </div>
       </div>
       <DriverFormView
-        value={f} onChange={setF} driverNumber={driver?.driverNumber ?? null} isEdit={!!driver} busy={busy}
+        value={f} saved={saved} onChange={setF} driverNumber={driver?.driverNumber ?? null} isEdit={!!driver} busy={busy}
         onSave={save} onClose={() => router.push("/rbp/drivers")} onError={(m) => setErrors([m])}
       />
     </>

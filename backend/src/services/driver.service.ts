@@ -20,7 +20,7 @@ const withUrl = (d: any) => ({ ...d, attachment: d.attachment ? { ...d.attachmen
 /** Friendly duplicate messages (the unique indexes are the final guard). */
 async function duplicateCheck(data: DriverData, exceptId?: string) {
   const not = exceptId ? { _id: { $ne: exceptId } } : {};
-  const byMobile: any = await Driver.findOne({ mobileDigits: data.mobileDigits, ...not }).select("driverNumber").lean();
+  const byMobile: any = data.mobileDigits ? await Driver.findOne({ mobileDigits: data.mobileDigits, ...not }).select("driverNumber").lean() : null;
   if (byMobile) throw new AppError(`A driver with mobile number ${data.mobileNumber} already exists (${byMobile.driverNumber})`, 409);
   if (data.licenceKey) {
     const byLic: any = await Driver.findOne({ licenceKey: data.licenceKey, ...not }).select("driverNumber").lean();
@@ -31,12 +31,13 @@ function dupError(e: unknown): AppError | null {
   const kp = (e as { keyPattern?: Record<string, unknown> })?.keyPattern ?? {};
   if (!isDup(e)) return null;
   if ("mobileDigits" in kp) return new AppError("A driver with this mobile number already exists", 409);
+  if ("driverNumber" in kp) return new AppError("A driver with this Driver Number already exists", 409);
   if ("licenceKey" in kp) return new AppError("A driver with this licence number already exists", 409);
   return null;
 }
 
 /**
- * Once a driver is saved its details are locked: only the bank details (and the operational Status / availability, which other
+ * Once a driver is saved its details are locked (on an imported driver a blank one can still be filled in, once): only the bank details (and the operational Status / availability, which other
  * workflows manage) can change. Every other field sent in an update must equal the saved value, or the update is refused.
  */
 export const LOCKED_DRIVER_FIELDS = [
@@ -53,16 +54,27 @@ const asInput = (d: any) => ({
   attachment: d.attachment ? { storage: d.attachment.storage, key: d.attachment.key, name: d.attachment.name, size: d.attachment.size, mimeType: d.attachment.mimeType } : null,
 });
 
+const lockValue = (k: string, x: unknown): unknown => {
+  if (x === undefined || x === null || x === "") return null;
+  if (k === "attachment") return (x as { key?: string }).key ?? null;
+  if (k === "salary") return Number(x) || 0;
+  return x;
+};
+
+/** Only imported drivers have fillable blanks; a salary of 0 is blank. */
+const fillable = (existing: any, k: string) => existing.codeImport === true && !lockValue(k, existing[k]);
+
 /** Labels of locked fields whose value in `next` differs from the saved driver. */
 export function lockedFieldChanges(existing: any, next: DriverData): string[] {
-  const norm = (k: string, x: unknown): unknown => {
-    if (x === undefined || x === null || x === "") return null;
-    if (k === "attachment") return (x as { key?: string }).key ?? null;
-    if (k === "salary") return Number(x) || 0;
-    return x;
-  };
-  return LOCKED_DRIVER_FIELDS.filter(([k]) => norm(k, existing[k]) !== norm(k, (next as any)[k])).map(([, label]) => label);
+  return LOCKED_DRIVER_FIELDS.filter(([k]) => !fillable(existing, k) && lockValue(k, existing[k]) !== lockValue(k, (next as any)[k])).map(([, label]) => label);
 }
+
+/** Query guard for the blanks this update fills, so a simultaneous save cannot replace a value that was just filled in. */
+const stillBlank = (existing: any, next: DriverData) =>
+  Object.fromEntries(
+    LOCKED_DRIVER_FIELDS.filter(([k]) => fillable(existing, k) && lockValue(k, (next as any)[k]))
+      .map(([k]) => [k, { $in: k === "salary" ? [null, 0] : [null, ""] }]),
+  );
 
 const DETAIL_KEYS = ["driverName", "driverType", "address", "mobileNumber", "accountName", "accountNumber", "ifscCode", "bankName", "licenceNumber", "licenceType", "licenceExpiryDate", "salary", "status"] as const;
 
@@ -74,8 +86,9 @@ async function checkAvailability(input: unknown, prev?: any) {
   return r;
 }
 
-export async function createDriver(input: unknown, username: string) {
-  const v = validateDriver(input);
+/** `imported` is set only by the Driver Code import (never from a request): driver type / mobile may be blank and the code is kept. */
+export async function createDriver(input: unknown, username: string, imported?: { driverNumber: string | null }) {
+  const v = validateDriver(input, imported ? ["driverType", "mobileNumber"] : []);
   const rawAv = (input as any)?.availability;
   // a driver created without an availability block (older clients) starts as Available Now
   const av = await checkAvailability(rawAv === undefined || rawAv === null ? { status: "AVAILABLE" } : rawAv);
@@ -85,13 +98,13 @@ export async function createDriver(input: unknown, username: string) {
   const availability = av.data;
   await duplicateCheck(data);
   try {
-    const doc: any = await createWithDriverNumber({
-      exists: async (n) => !!(await Driver.exists({ driverNumber: n })),
-      insert: (driverNumber) =>
-        Driver.create({
-          ...data, status: data.status ?? "ACTIVE", driverNumber, availability: storedDriverAvailability(availability, undefined, username), createdBy: username, updatedBy: username,
-        }),
-    });
+    const insert = (driverNumber: string) =>
+      Driver.create({
+        ...data, ...(imported ? { codeImport: true } : {}), status: data.status ?? "ACTIVE", driverNumber, availability: storedDriverAvailability(availability, undefined, username), createdBy: username, updatedBy: username,
+      });
+    const doc: any = imported?.driverNumber
+      ? await insert(imported.driverNumber)
+      : await createWithDriverNumber({ exists: async (n) => !!(await Driver.exists({ driverNumber: n })), insert });
     const empty = Object.fromEntries(DETAIL_KEYS.map((k) => [k, null]));
     await DriverHistory.create({ driver: doc._id, action: "CREATED", username, changes: diffVehicle(empty, { ...data, status: data.status ?? "ACTIVE" } as any, [...DETAIL_KEYS]) });
     const rows = driverAvailabilityHistory(undefined, availability, true);
@@ -109,7 +122,7 @@ export async function updateDriver(id: string, input: unknown, username: string)
   if (!existing) throw new AppError("Driver not found", 404);
   // Fields left out of the request keep their saved value; fields that are sent are checked against the lock below.
   const body = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const v = validateDriver({ ...asInput(existing), ...body });
+  const v = validateDriver({ ...asInput(existing), ...body }, (["driverType", "mobileNumber"] as const).filter((k) => fillable(existing, k)));
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
   const locked = lockedFieldChanges(existing, v.data);
   if (locked.length)
@@ -132,7 +145,7 @@ export async function updateDriver(id: string, input: unknown, username: string)
   try {
     // availability changes are guarded by its revision: if the scheduler (or another save) changed it meanwhile, nothing is overwritten
     const updated: any = await Driver.findOneAndUpdate(
-      { _id: id, ...(avRows.length ? { "availability.revision": existing.availability?.revision ?? null } : {}) },
+      { _id: id, ...stillBlank(existing, data), ...(avRows.length ? { "availability.revision": existing.availability?.revision ?? null } : {}) },
       { $set: { ...data, licenceNumber: data.licenceNumber, licenceKey: data.licenceKey, updatedBy: username, ...(av.data && avRows.length ? { availability: storedDriverAvailability(av.data as DriverAvailabilityData, existing.availability, username) } : {}) } },
       { returnDocument: "after" },
     ).lean();

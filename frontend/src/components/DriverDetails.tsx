@@ -110,7 +110,7 @@ export default function DriverDetails({ d, history }: { d: Driver; history?: Dri
         <dl className="kv">
           <KV k="Driver No" v={<strong className="num">{d.driverNumber}</strong>} />
           <KV k="Name" v={d.driverName} />
-          <KV k="Driver Type" v={DRIVER_TYPE_LABEL[d.driverType]} />
+          <KV k="Driver Type" v={d.driverType ? DRIVER_TYPE_LABEL[d.driverType] : null} />
           <KV k="Mobile No" v={d.mobileNumber} />
           <KV k="Address" v={d.address} />
           <KV k="Salary" v={formatInr(d.salary)} />

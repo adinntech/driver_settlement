@@ -51,10 +51,10 @@ const driverSchema = new Schema(
   {
     driverNumber: { type: String, required: true }, // DR-1234, generated on the server and never changed
     driverName: { type: String, required: true },
-    driverType: { type: String, enum: DRIVER_TYPES, required: true },
+    driverType: { type: String, enum: [...DRIVER_TYPES, null] }, // required by the form; empty only on imported drivers until filled in
     address: String,
-    mobileNumber: { type: String, required: true }, // "+91 9876543210"
-    mobileDigits: { type: String, required: true }, // 10 national digits, for search and the duplicate check
+    mobileNumber: String, // "+91 9876543210"; empty only on imported drivers until filled in
+    mobileDigits: String, // 10 national digits, for search and the duplicate check
     accountName: String,
     accountNumber: String,
     ifscCode: String,
@@ -67,13 +67,14 @@ const driverSchema = new Schema(
     salary: { type: Number, default: 0 },
     status: { type: String, enum: DRIVER_STATUSES, default: "ACTIVE" },
     availability: { type: availabilitySchema, default: undefined }, // absent on drivers created before this feature
+    codeImport: Boolean, // set only by the Driver Code import: its blank details may be filled in once
     createdBy: { type: String, required: true },
     updatedBy: { type: String, required: true },
   },
   { timestamps: true },
 );
 driverSchema.index({ driverNumber: 1 }, { unique: true });
-driverSchema.index({ mobileDigits: 1 }, { unique: true });
+driverSchema.index({ mobileDigits: 1 }, { unique: true, partialFilterExpression: { mobileDigits: { $type: "string" } } });
 driverSchema.index({ licenceKey: 1 }, { unique: true, partialFilterExpression: { licenceKey: { $type: "string" } } });
 driverSchema.index({ createdAt: -1 });
 driverSchema.index({ driverName: 1 });

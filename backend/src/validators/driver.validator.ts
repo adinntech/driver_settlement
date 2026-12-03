@@ -12,10 +12,10 @@ const NAME = /^\p{L}[\p{L} .'-]*$/u;
 
 export interface DriverData {
   driverName: string;
-  driverType: DriverType;
+  driverType: DriverType | null; // null only when allowed to be blank (see validateDriver)
   address: string | null;
-  mobileNumber: string;
-  mobileDigits: string;
+  mobileNumber: string | null;
+  mobileDigits: string | null;
   accountName: string | null;
   accountNumber: string | null;
   ifscCode: string | null;
@@ -33,7 +33,7 @@ export interface DriverData {
 export const licenceKeyOf = (raw: string): string => raw.toUpperCase().replace(/[\s\-/]/g, "");
 
 /** Validates a driver form. The Driver Number is never read from the input: it is generated (and kept) by the server. */
-export function validateDriver(input: unknown): { errors: string[]; data: DriverData | null } {
+export function validateDriver(input: unknown, mayBeBlank: readonly ("driverType" | "mobileNumber")[] = []): { errors: string[]; data: DriverData | null } {
   const b = (input && typeof input === "object" ? input : {}) as Obj;
   const errors: string[] = [];
   const text = (k: string, label: string, max: number): string | null => {
@@ -56,12 +56,12 @@ export function validateDriver(input: unknown): { errors: string[]; data: Driver
   }
 
   let driverType: DriverType | null = null;
-  if (blank(b.driverType)) errors.push("Driver type is required");
+  if (blank(b.driverType)) { if (!mayBeBlank.includes("driverType")) errors.push("Driver type is required"); }
   else if (!DRIVER_TYPES.includes(b.driverType as DriverType)) errors.push("Driver type must be Company Driver or Acting Driver");
   else driverType = b.driverType as DriverType;
 
   let mobileNumber: string | null = null;
-  if (blank(b.mobileNumber)) errors.push("Mobile number is required");
+  if (blank(b.mobileNumber)) { if (!mayBeBlank.includes("mobileNumber")) errors.push("Mobile number is required"); }
   else {
     mobileNumber = normalizeIndianPhone(b.mobileNumber);
     if (!mobileNumber) errors.push("Mobile number must be a valid 10-digit Indian mobile number (+91)");
@@ -117,11 +117,11 @@ export function validateDriver(input: unknown): { errors: string[]; data: Driver
     else status = b.status as "ACTIVE" | "INACTIVE";
   }
 
-  if (errors.length || !driverName || !driverType || !mobileNumber) return { errors, data: null };
+  if (errors.length || !driverName) return { errors, data: null };
   return {
     errors,
     data: {
-      driverName, driverType, address, mobileNumber, mobileDigits: mobileNumber.replace(/\D/g, "").slice(2), accountName, accountNumber, ifscCode,
+      driverName, driverType, address, mobileNumber, mobileDigits: mobileNumber ? mobileNumber.replace(/\D/g, "").slice(2) : null, accountName, accountNumber, ifscCode,
       bankName, licenceNumber, licenceKey, licenceType, licenceExpiryDate, attachment, salary, ...(status ? { status } : {}),
     },
   };

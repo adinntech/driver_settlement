@@ -38,14 +38,17 @@ export { sanitizePhoneInput };
 const realDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 export const licenceKey = (raw: string): string => raw.toUpperCase().replace(/[\s\-/]/g, "");
 
-/** Mirrors the server rules; the server stays the authority. */
-export function validateDriverForm(f: DriverFormState): string[] {
+/** On Edit of an imported driver a saved detail is locked; one that is still blank can be filled in. */
+export const isLockedDetail = (saved: DriverFormState, k: keyof DriverFormState): boolean => (k === "salary" ? Number(saved.salary) > 0 : !!saved[k]);
+
+/** Mirrors the server rules; the server stays the authority. `saved` is the stored driver on Edit. */
+export function validateDriverForm(f: DriverFormState, saved?: DriverFormState): string[] {
   const e: string[] = [];
   const name = f.driverName.trim();
   if (!name) e.push("Driver name is required");
   else if (name.length < 2 || !/^\p{L}[\p{L} .'-]*$/u.test(name)) e.push("Driver name may contain letters, spaces, dots, apostrophes and hyphens only");
-  if (!f.driverType) e.push("Driver type is required");
-  if (!f.mobile) e.push("Mobile number is required");
+  if (!f.driverType && !(saved && !saved.driverType)) e.push("Driver type is required");
+  if (!f.mobile) { if (!(saved && !saved.mobile)) e.push("Mobile number is required"); }
   else if (!isValidPhone(f.mobile)) e.push("Mobile number must be a valid 10-digit Indian mobile number (+91)");
   if (f.accountNumber && !/^[0-9]{6,20}$/.test(f.accountNumber)) e.push("Account number must be 6 to 20 digits");
   if (f.ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(f.ifscCode.toUpperCase())) e.push("IFSC code is not valid (e.g. SBIN0001234)");
