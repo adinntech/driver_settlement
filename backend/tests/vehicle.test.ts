@@ -22,6 +22,9 @@ import { normalizeVehicleNo } from "../src/utils/vehicleNo.js";
 import { VEHICLE_TYPE_NAMES } from "../src/utils/vehicleTypes.js";
 import { addDays, docStatus, isRealDate, latestExpiry, todayYmd, validateVehicle } from "../src/validators/vehicle.validator.js";
 
+// these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
+(await import("../src/config/dataEntry.js")).dataEntry.enabled = false;
+
 const today = todayYmd();
 const att = (name: string) => ({ storage: "local", key: `driver_settlement/vehicles/2026/123e4567-e89b-12d3-a456-426614174000-${name}`, name, size: 1234, mimeType: "application/pdf" });
 const full = (over: Record<string, unknown> = {}) => ({

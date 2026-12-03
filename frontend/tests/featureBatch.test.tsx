@@ -12,6 +12,9 @@ import { addDaysYmd, earliestStartYmd, startDateError } from "../src/utils/dates
 import { MAX_ADDITIONAL_PHOTOS, validateDeliveryForm } from "../src/utils/delivery";
 import { emptyDriverForm } from "../src/utils/driverForm";
 import { dailyPaymentHref, onRoadBase } from "../src/utils/settlement";
+import { dataEntry } from "../src/utils/dataEntry";
+
+dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
 const noop = () => {};
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");

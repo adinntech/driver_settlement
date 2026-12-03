@@ -17,6 +17,9 @@ import type { Server } from "node:http";
 import mongoose from "mongoose";
 import ExcelJS from "exceljs";
 
+// these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
+(await import("../src/config/dataEntry.js")).dataEntry.enabled = false;
+
 const { config: cfg } = await import("../src/config/index.js");
 cfg.mongoUri = process.env.MONGO_URI!;
 cfg.env = "test";

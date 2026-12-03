@@ -18,6 +18,9 @@ import mongoose from "mongoose";
 import { allocatability, istNowAt, validateAvailability } from "../src/validators/availability.validator.js";
 import { addDays, todayYmd } from "../src/validators/vehicle.validator.js";
 
+// these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
+(await import("../src/config/dataEntry.js")).dataEntry.enabled = false;
+
 const today = todayYmd();
 const d = (n: number) => addDays(today, n);
 const NOW = new Date("2026-11-24T06:30:00Z"); // 24-Nov-2026 12:00 IST

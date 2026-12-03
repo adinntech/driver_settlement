@@ -31,6 +31,7 @@ import { formatDate, formatDateTime, formatInr } from "@/utils/format";
 import { allowanceText, kmText } from "@/utils/kmAllowance";
 import BudgetSuggestionDrawer from "@/components/BudgetSuggestionDrawer";
 import { applySuggestion, type BudgetSuggestion } from "@/utils/budgetSuggestion";
+import { campaignBound } from "@/utils/dataEntry";
 
 export default function BudgetPage() {
   return (
@@ -272,7 +273,7 @@ function BudgetForm({
   // Dates / Sunday halt re-calculate days unless the user typed a manual value.
   const setSchedule = (patch: Partial<Pick<Draft, "onRoadDate" | "completionDate" | "sundayHalt">>) => {
     if (patch.onRoadDate !== undefined && f.completionDate) {
-      const kept = keepInRange(f.completionDate, patch.onRoadDate || context.campaignFrom, context.campaignTo);
+      const kept = keepInRange(f.completionDate, patch.onRoadDate || campaignBound(context.campaignFrom), campaignBound(context.campaignTo));
       setDateNote(kept ? "" : "Completion date was cleared because it is before the new on road date. Pick it again.");
       if (!kept) patch = { ...patch, completionDate: "" };
     } else if (patch.completionDate !== undefined) setDateNote("");

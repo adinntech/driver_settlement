@@ -2,6 +2,7 @@ import { amountPaise } from "./rsa";
 import { countDays } from "./format";
 import { isYmd } from "./dates";
 import type { KmAllowance } from "./kmAllowance";
+import { dataEntry } from "./dataEntry";
 
 // ---------------------------------------------------------------- API types
 export type PaymentCategory = "DAILY" | "FINAL";
@@ -29,13 +30,13 @@ export function validatePaymentEntry(f: PaymentEntryForm, today: string, approve
   if (!f.paymentMode) e.paymentMode = "Choose the payment mode";
   if (!f.paymentDate) e.paymentDate = "Enter the payment date";
   else if (!isYmd(f.paymentDate)) e.paymentDate = "Payment date must be a valid date";
-  else if (f.paymentDate > today) e.paymentDate = "Payment date cannot be in the future";
-  else if (approvedOn && f.paymentDate < approvedOn) e.paymentDate = "Payment date cannot be before the approval date";
+  else if (!dataEntry.enabled && f.paymentDate > today) e.paymentDate = "Payment date cannot be in the future";
+  else if (!dataEntry.enabled && approvedOn && f.paymentDate < approvedOn) e.paymentDate = "Payment date cannot be before the approval date";
   if (f.paymentMode && f.paymentMode !== "CASH" && !f.bankName.trim()) e.bankName = "Enter the mode of payment";
   else if (/[<>]/.test(f.bankName)) e.bankName = "Mode of Payment contains invalid characters";
   if (!f.referenceNumber.trim()) e.referenceNumber = "Enter the reference number of this payment";
   if (f.referenceDate && !isYmd(f.referenceDate)) e.referenceDate = "Reference date must be a valid date";
-  else if (f.referenceDate && f.referenceDate > today) e.referenceDate = "Reference date cannot be in the future";
+  else if (!dataEntry.enabled && f.referenceDate && f.referenceDate > today) e.referenceDate = "Reference date cannot be in the future";
   return e;
 }
 

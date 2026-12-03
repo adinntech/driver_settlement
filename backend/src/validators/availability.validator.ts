@@ -1,4 +1,5 @@
 import { AVAILABILITY_STATUSES, ISSUE_CATEGORIES, ISSUE_STATUSES, PROJECT_TYPES, type AvailabilityStatus } from "../models/Vehicle.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 type Obj = Record<string, unknown>;
 
@@ -192,7 +193,7 @@ export function validateAvailability(
     if (releaseAt && nextAt && nextAt < releaseAt) errors.push("Next available date & time cannot be before the expected release");
     if (pr.startDate && nd && nd < pr.startDate) errors.push("Next available date cannot be before the project start date");
     // A newly entered next-available moment must be in the future; an unchanged (possibly overdue) one stays editable.
-    if (nextAt && nextAt < nowAt && !(prev?.status === "IN_USE" && prev.nextAvailableAt === nextAt))
+    if (!dataEntry.enabled && nextAt && nextAt < nowAt && !(prev?.status === "IN_USE" && prev.nextAvailableAt === nextAt))
       errors.push("Next available date & time cannot be in the past");
     out.project = pr;
     out.expectedReleaseDate = rd;
@@ -227,11 +228,11 @@ export function validateAvailability(
       if (xt !== null && xd === null) errors.push("Expected repair completion date is required when a time is given");
     }
     const reportedAt = joinAt(rpd, rpt);
-    if (reportedAt && reportedAt > nowAt) errors.push("Issue reported date & time cannot be in the future");
+    if (!dataEntry.enabled && reportedAt && reportedAt > nowAt) errors.push("Issue reported date & time cannot be in the future");
     const repairAt = joinAt(xd, xt) ?? (xd ? `${xd}T23:59` : null);
     if (reportedAt && repairAt && repairAt < reportedAt) errors.push("Expected repair completion cannot be before the issue was reported");
     const prevRepair = prev?.issue ? joinAt(prev.issue.expectedRepairDate, prev.issue.expectedRepairTime) : null;
-    if (joinAt(xd, xt) && joinAt(xd, xt)! < nowAt && !(prev?.status === "ISSUE" && prevRepair === joinAt(xd, xt)))
+    if (!dataEntry.enabled && joinAt(xd, xt) && joinAt(xd, xt)! < nowAt && !(prev?.status === "ISSUE" && prevRepair === joinAt(xd, xt)))
       errors.push("Expected repair completion cannot be in the past");
     out.issue = {
       category, description, reportedDate: rpd, reportedTime: rpt, expectedRepairDate: xd, expectedRepairTime: xt,

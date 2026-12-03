@@ -1,5 +1,6 @@
 import { isYmd } from "../utils/dates.js";
 import { cleanText, isTollVehicleClass, type TollVehicleClass } from "../services/toll.service.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 type Obj = Record<string, unknown>;
 
@@ -123,8 +124,9 @@ export function validateBudget(input: unknown, bounds: BudgetDateBounds = {}): {
   if (!isDate(b.completionDate)) errors.push("Completion date must be a valid date (YYYY-MM-DD)");
   if (isDate(b.onRoadDate) && isDate(b.completionDate) && String(b.completionDate) < String(b.onRoadDate))
     errors.push("Completion date cannot be before on road date");
+  // "unchanged" skips the campaign-period rules; data entry mode skips them for every date
   const unchanged = (field: "onRoadDate" | "completionDate", value: string) =>
-    isYmd(bounds.previous?.[field]) && String(bounds.previous?.[field]) === value;
+    dataEntry.enabled || (isYmd(bounds.previous?.[field]) && String(bounds.previous?.[field]) === value);
   if (isDate(b.onRoadDate) && isYmd(bounds.campaignFrom) && !unchanged("onRoadDate", String(b.onRoadDate)) && String(b.onRoadDate) < String(bounds.campaignFrom))
     errors.push("On road date cannot be before the campaign start date");
   if (isDate(b.onRoadDate) && isYmd(bounds.campaignTo) && !unchanged("onRoadDate", String(b.onRoadDate)) && String(b.onRoadDate) > String(bounds.campaignTo))

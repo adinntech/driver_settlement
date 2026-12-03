@@ -1,5 +1,6 @@
 import { istNowAt, istParts, joinAt, realDate, realTime } from "./availability.validator.js";
 import { ALLOWED_MIME, KEY_PATTERN, attachmentUrl, type Attachment } from "../services/storage.service.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 type Obj = Record<string, unknown>;
 const blank = (v: unknown) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
@@ -115,7 +116,7 @@ export function validateAllot(input: unknown, now = new Date()): { errors: strin
     if (ad === null || at === null || !realDate(ad) || !realTime(at)) errors.push("Allotment date & time is invalid");
     else {
       allottedAt = toInstant(ad, at);
-      if (allottedAt.getTime() > now.getTime() + 60_000) errors.push("Allotment date & time cannot be in the future");
+      if (!dataEntry.enabled && allottedAt.getTime() > now.getTime() + 60_000) errors.push("Allotment date & time cannot be in the future");
     }
   }
   const sch = schedule(b, errors, allottedAt);

@@ -6,6 +6,9 @@ import { validateTracking } from "../src/validators/tracking.validator.js";
 import { buildContext } from "../src/services/budget.service.js";
 import { calculateFinal, finalData, validateFinalInput } from "../src/utils/settlement.js";
 
+// these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
+(await import("../src/config/dataEntry.js")).dataEntry.enabled = false;
+
 const NOW = new Date("2026-11-25T06:00:00Z");
 // 2026-11-25 (Wed) .. 2026-12-04 (Fri): 10 calendar days, 1 Sunday (29 Nov)
 const roadshow = (over: Record<string, unknown> = {}) => ({

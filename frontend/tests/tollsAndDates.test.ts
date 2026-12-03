@@ -5,6 +5,9 @@ import { addToll, computeValues, draftFromData, editedTolls, emptyDraft, toPaylo
 import { applyPlaza, canAutoFill, plazaLabel, rateOrigin, sourceLine, type TollSearchResult } from "../src/utils/tolls";
 import { formatEntry } from "../src/utils/historyFormat";
 import { validatePaymentEntry, finalPayload, validateFinalForm, finalFormFrom } from "../src/utils/settlement";
+import { dataEntry } from "../src/utils/dataEntry";
+
+dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
 test("dates: dependent date kept inside the new range, cleared (never moved) outside it", () => {
   assert.equal(keepInRange("2026-12-05", "2026-12-01", "2026-12-10"), "2026-12-05");

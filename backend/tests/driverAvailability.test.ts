@@ -16,6 +16,9 @@ import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
 
+// these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
+(await import("../src/config/dataEntry.js")).dataEntry.enabled = false;
+
 // SAFETY: modules are imported dynamically after the config points at the throw-away test database.
 const { config: cfg } = await import("../src/config/index.js");
 cfg.mongoUri = "mongodb://127.0.0.1:27017/driver_settlement_test_driver_availability";

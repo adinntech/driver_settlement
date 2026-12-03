@@ -21,6 +21,7 @@ import { maskTail, seal } from "../utils/secureField.js";
 import { daysBetween, dailyData, finalData, finalPeriod, recalcMileage, FINAL_EXPENSE_CATEGORIES, DEDUCTION_LABELS, validateDailyInput, validateFinalInput } from "../utils/settlement.js";
 import { notifyRole, notifyUsername } from "./notification.service.js";
 import { checkAdvanceEligibility, listEligibleProjects, projectContext, viewBudget, viewDriver, type EligibleQuery } from "./rsa.service.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 /**
  * Daily vehicle payments and final driver settlements.
@@ -606,8 +607,8 @@ export function validateCompletion(b: CompletionInput, approvedAt: Date | null, 
   if (!YMD.test(paymentDate) || Number.isNaN(Date.parse(paymentDate))) errors.push("Payment date must be a valid date");
   else {
     const todayIst = new Date(now.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
-    if (paymentDate > todayIst) errors.push("Payment date cannot be in the future");
-    if (approvedAt && paymentDate < new Date(approvedAt.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10)) errors.push("Payment date cannot be before the approval date");
+    if (!dataEntry.enabled && paymentDate > todayIst) errors.push("Payment date cannot be in the future");
+    if (!dataEntry.enabled && approvedAt && paymentDate < new Date(approvedAt.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10)) errors.push("Payment date cannot be before the approval date");
   }
   const paymentMode = typeof b.paymentMode === "string" && (ENTRY_PAYMENT_MODES as readonly string[]).includes(b.paymentMode)
     ? b.paymentMode
@@ -619,7 +620,7 @@ export function validateCompletion(b: CompletionInput, approvedAt: Date | null, 
   if (typeof b.referenceDate === "string" && b.referenceDate.trim()) {
     referenceDate = b.referenceDate.trim();
     if (!YMD.test(referenceDate) || Number.isNaN(Date.parse(referenceDate))) errors.push("Reference date must be a valid date");
-    else if (referenceDate > new Date(now.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10)) errors.push("Reference date cannot be in the future");
+    else if (!dataEntry.enabled && referenceDate > new Date(now.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10)) errors.push("Reference date cannot be in the future");
   }
   return { errors, data: { referenceNumber, referenceDate, paymentDate, paymentMode, bankName, transactionDetails, remarks } };
 }

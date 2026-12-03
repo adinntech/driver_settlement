@@ -6,6 +6,9 @@ import {
 } from "../src/utils/vehicleForm";
 import { fileError } from "../src/components/RenewalModal";
 import type { Attachment } from "../src/types/domain";
+import { dataEntry } from "../src/utils/dataEntry";
+
+dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
 const NOW = new Date("2026-11-23T05:00:00Z"); // 23-Nov-2026 IST
 const ok = (over: Partial<VForm> = {}): VForm => ({

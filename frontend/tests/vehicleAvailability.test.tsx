@@ -8,6 +8,9 @@ import {
   issueReasonText, nextAvailableText, toAvailabilityPayload, unlinkProject, validateAvailability, type AvForm, type ProjectChoice,
 } from "../src/utils/vehicleAvailability";
 import { FIELD_LABEL, HISTORY_LABEL, fmtValue } from "../src/utils/vehicleForm";
+import { dataEntry } from "../src/utils/dataEntry";
+
+dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
 const NOW = new Date("2026-11-24T06:30:00Z"); // 24-Nov-2026, 12:00 IST
 const noop = () => {};

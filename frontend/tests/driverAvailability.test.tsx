@@ -14,6 +14,9 @@ import {
 } from "../src/utils/driverAvailability";
 import { emptyDriverForm, fromDriver, toDriverPayload, validateDriverForm } from "../src/utils/driverForm";
 import { applyProject, type ProjectChoice } from "../src/utils/vehicleAvailability";
+import { dataEntry } from "../src/utils/dataEntry";
+
+dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
 const noop = () => {};
 const NOW = new Date("2026-11-24T06:30:00Z"); // 24-Nov-2026 12:00 IST

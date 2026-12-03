@@ -6,6 +6,9 @@ import { validateTracking } from "../src/validators/tracking.validator.js";
 import { validateBudget } from "../src/validators/budget.validator.js";
 import { validateDailyInput, validateFinalInput } from "../src/utils/settlement.js";
 
+// these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
+(await import("../src/config/dataEntry.js")).dataEntry.enabled = false;
+
 const NOW = new Date("2026-11-25T06:00:00Z"); // 11:30 IST
 const roadshow = (over: Record<string, unknown> = {}) => ({
   projectCode: "12345678", billingName: "KFC", stateCode: "33", numberOfVans: 1, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 1 }], sundayHalt: "NO", reportingLocations: ["Chennai"],
