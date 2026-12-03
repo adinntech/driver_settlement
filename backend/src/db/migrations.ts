@@ -11,8 +11,8 @@ const OBSOLETE: [collection: string, index: string][] = [
   ["vehicles", "availability.project.trackupNumber_1"],
 ];
 
-/** Unique indexes that now have to skip records without the field (imported drivers may have no mobile number yet). */
-const NOW_PARTIAL: [collection: string, index: string][] = [["drivers", "mobileDigits_1"]];
+/** Unique indexes that now have to skip records without the field (imported drivers may have no mobile number or Driver Code yet). */
+const NOW_PARTIAL: [collection: string, index: string][] = [["drivers", "mobileDigits_1"], ["drivers", "driverNumber_1"]];
 
 /**
  * Runs on its own connection, BEFORE the application connects: Mongoose builds the new (non-unique) trackupNumber_1 index as

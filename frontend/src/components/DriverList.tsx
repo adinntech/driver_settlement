@@ -22,7 +22,7 @@ export function DriverTable({ items }: { items: Driver[] }) {
         <tbody>
           {items.map((d) => (
             <tr key={d._id}>
-              <td><strong className="num">{d.driverNumber}</strong></td>
+              <td><strong className="num">{d.driverNumber || "—"}</strong></td>
               <td>{d.driverName}</td>
               <td>{verticalLabel(d.availability?.project?.projectType)}</td>
               <td>{d.mobileNumber || "—"}</td>

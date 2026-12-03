@@ -28,6 +28,7 @@ const eventDriver = (d: any) => ({ driverId: String(d._id ?? d.driver), driverNu
 /** Why a driver cannot be assigned right now (null = can be). Only an active driver explicitly confirmed "Available Now" qualifies. */
 export function driverUnavailableReason(d: any, now: Date): string | null {
   if (!d) return "Driver not found";
+  if (!d.driverNumber) return `${d.driverName} has no Driver Code; enter it in Driver Management first`;
   const who = `Driver ${d.driverNumber}`;
   if (d.status !== "ACTIVE") return `${who} is ${String(d.status).toLowerCase()}; only active drivers can be assigned`;
   const a = d.availability;

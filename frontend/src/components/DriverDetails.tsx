@@ -108,7 +108,7 @@ export default function DriverDetails({ d, history }: { d: Driver; history?: Dri
       <div className="card">
         <h3 className="sub">Driver details</h3>
         <dl className="kv">
-          <KV k="Driver No" v={<strong className="num">{d.driverNumber}</strong>} />
+          <KV k="Driver No" v={<strong className="num">{d.driverNumber || "—"}</strong>} />
           <KV k="Name" v={d.driverName} />
           <KV k="Driver Type" v={d.driverType ? DRIVER_TYPE_LABEL[d.driverType] : null} />
           <KV k="Mobile No" v={d.mobileNumber} />

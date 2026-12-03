@@ -49,7 +49,7 @@ const availabilitySchema = new Schema(
 
 const driverSchema = new Schema(
   {
-    driverNumber: { type: String, required: true }, // DR-1234, generated on the server and never changed
+    driverNumber: String, // DR-1234, never changed once set; generated for manual adds, empty on imported drivers without a code until entered
     driverName: { type: String, required: true },
     driverType: { type: String, enum: [...DRIVER_TYPES, null] }, // required by the form; empty only on imported drivers until filled in
     address: String,
@@ -73,7 +73,7 @@ const driverSchema = new Schema(
   },
   { timestamps: true },
 );
-driverSchema.index({ driverNumber: 1 }, { unique: true });
+driverSchema.index({ driverNumber: 1 }, { unique: true, partialFilterExpression: { driverNumber: { $type: "string" } } });
 driverSchema.index({ mobileDigits: 1 }, { unique: true, partialFilterExpression: { mobileDigits: { $type: "string" } } });
 driverSchema.index({ licenceKey: 1 }, { unique: true, partialFilterExpression: { licenceKey: { $type: "string" } } });
 driverSchema.index({ createdAt: -1 });

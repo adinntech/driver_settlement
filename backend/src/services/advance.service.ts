@@ -38,6 +38,7 @@ export async function submitAdvance(driverId: string, input: unknown, username: 
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
   const d: any = await Driver.findById(driverId).select("driverNumber driverName salary").lean();
   if (!d) throw new AppError("Driver not found", 404);
+  if (!d.driverNumber) throw new AppError(`${d.driverName} has no Driver Code; enter it in Driver Management first`, 400);
 
   const existing: any = await DriverAdvance.findOne({ driver: d._id, idempotencyKey: v.data.idempotencyKey }).lean();
   if (existing) {
