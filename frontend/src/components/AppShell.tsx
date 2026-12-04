@@ -38,6 +38,7 @@ export const NAV: Record<RoleKey, { href: string; label: string }[]> = {
     { href: "/rsa/driver-payments", label: "Driver Payments" },
     { href: "/rsa/settlements/completed", label: "Payment Completed" },
     { href: "/rsa/iocl-data", label: "IOCL Data" },
+    { href: "/rsa/monitoring", label: "Monitoring" },
   ],
   RSO: [
     { href: "/rso", label: "Final Settlement Approvals" },
