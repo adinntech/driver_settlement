@@ -7,6 +7,7 @@ import { fileError } from "@/components/RenewalModal";
 import DriverAvailability from "@/components/DriverAvailability";
 import { PhoneInput } from "@/components/ui/Inputs";
 import { uploadAttachment } from "@/services/api";
+import { dataEntry } from "@/utils/dataEntry";
 import {
   DRIVER_TYPE_OPTIONS, isLockedDetail, sanitizeDigits, sanitizeIfsc, sanitizeLicence, sanitizeName, sanitizeSalary, type DriverFormState,
 } from "@/utils/driverForm";
@@ -31,7 +32,8 @@ export default function DriverFormView({
 }) {
   const set = <K extends keyof DriverFormState>(k: K, v: DriverFormState[K]) => onChange({ ...f, [k]: v });
   // A saved driver's details are locked (the server enforces it too): only the bank details and still blank details stay editable.
-  const locked = (k: keyof DriverFormState) => isEdit && (!saved || isLockedDetail(saved, k));
+  const lockable = isEdit && !dataEntry.enabled; // DATA ENTRY MODE: every detail can be corrected
+  const locked = (k: keyof DriverFormState) => lockable && (!saved || isLockedDetail(saved, k));
   const file = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -51,7 +53,7 @@ export default function DriverFormView({
 
   return (
     <div className="card form-card drv-form">
-      {isEdit && (
+      {lockable && (
         <p className="muted drv-lock-note" role="note">
           Driver details are locked after saving. Only the bank details (Account Name, Account No, IFSC Code, Bank Name) can be changed{saved ? "; details that are still blank can be filled in once" : ""}.
         </p>

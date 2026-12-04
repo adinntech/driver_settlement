@@ -130,7 +130,7 @@ export const HISTORY_ACTION_LABEL: Record<string, string> = {
 export const HISTORY_FIELD_LABEL: Record<string, string> = {
   driverName: "Name", driverType: "Driver Type", address: "Address", mobileNumber: "Mobile No", accountName: "Account Name", accountNumber: "Account No",
   ifscCode: "IFSC Code", bankName: "Bank Name", licenceNumber: "Licence No", licenceType: "Licence Type", licenceExpiryDate: "Licence Expiry Date",
-  salary: "Salary", status: "Record Status", availabilityStatus: "Availability Status", availableFrom: "Available From", projectType: "Project Type",
+  salary: "Salary", attachment: "Attachment", status: "Record Status", availabilityStatus: "Availability Status", availableFrom: "Available From", projectType: "Project Type",
   projectName: "Project Name", clientName: "Client / Billing Name", trackupNumber: "Trackup Number", pifNumber: "PIF Number", projectFromDate: "Project From Date",
   projectToDate: "Project To Date", projectRemarks: "Additional Remarks", unavailableReason: "Unavailable Reason", reasonCategory: "Reason Category",
   unavailableFrom: "Unavailable From", expectedAvailableDate: "Expected Available Date", availabilityRemarks: "Additional Remarks",

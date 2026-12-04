@@ -15,6 +15,12 @@ const { config: cfg } = await import("../src/config/index.js");
 cfg.mongoUri = "mongodb://127.0.0.1:27017/driver_settlement_test_driver_code_import";
 const { connectDB } = await import("../src/db/connect.js");
 const { Driver, DriverHistory } = await import("../src/models/Driver.js");
+const { dataEntry } = await import("../src/config/dataEntry.js");
+/** Runs the block under PRODUCTION MODE rules (saved details locked), then restores data entry mode. */
+const production = async (run: () => Promise<unknown>) => {
+  dataEntry.enabled = false;
+  try { await run(); } finally { dataEntry.enabled = true; }
+};
 const { createDriver, updateDriver } = await import("../src/services/driver.service.js");
 const { submitAdvance } = await import("../src/services/advance.service.js");
 const { planDriverCodeClear, clearDriverCodes } = await import("../src/services/driverCodeClear.service.js");
@@ -84,7 +90,7 @@ test("manual add still requires driver type and mobile", async () => {
   await assert.rejects(createDriver({ driverName: "No Details" }, "RBP"), /Driver type is required; Mobile number is required/);
 });
 
-test("edit: blank details can be filled once, then they are locked; duplicates still refused", async () => {
+test("edit (production mode): blank details can be filled once, then they are locked; duplicates still refused", () => production(async () => {
   const d: any = await Driver.findOne({ driverNumber: "DR-3827" }).lean();
   const id = String(d._id);
   const bank: any = await updateDriver(id, { bankName: "Indian Bank" }, "RBP"); // still incomplete
@@ -95,14 +101,14 @@ test("edit: blank details can be filled once, then they are locked; duplicates s
   assert.deepEqual([u.mobileDigits, u.driverType, u.salary, u.driverNumber], ["9000000009", "ACTING_DRIVER", 500, "DR-3827"]);
   for (const over of [{ mobileNumber: "9000000010" }, { mobileNumber: "" }, { driverType: "COMPANY_DRIVER" }, { salary: 600 }])
     await assert.rejects(updateDriver(id, over, "RBP"), /locked after saving|required/);
-});
+}));
 
-test("drivers added normally keep the full lock, blank details included", async () => {
+test("production mode: drivers added normally keep the full lock, blank details included", () => production(async () => {
   const d: any = await Driver.findOne({ driverName: "Saved One" }).lean();
   assert.equal(d.codeImport, undefined);
   for (const over of [{ address: "New address" }, { salary: 100 }, { licenceType: "LMV" }])
     await assert.rejects(updateDriver(String(d._id), over, "RBP"), /locked after saving/);
-});
+}));
 
 test("a missing Driver Code stays blank until entered once; a generated one can be cleared", async () => {
   const m: any = await Driver.findOne({ driverName: "SG-MANIKKAM" }).lean();

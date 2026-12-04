@@ -40,6 +40,7 @@ function dupError(e: unknown): AppError | null {
 /**
  * Once a driver is saved its details are locked (on an imported driver a blank one can still be filled in, once): only the bank details (and the operational Status / availability, which other
  * workflows manage) can change. Every other field sent in an update must equal the saved value, or the update is refused.
+ * (Production mode only: in data entry mode every detail can be edited.)
  */
 export const LOCKED_DRIVER_FIELDS = [
   ["driverName", "Name"], ["driverType", "Driver type"], ["address", "Address"], ["mobileNumber", "Mobile number"],
@@ -139,7 +140,7 @@ export async function updateDriver(id: string, input: unknown, username: string)
   const body = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const v = validateDriver({ ...asInput(existing), ...body }, (["driverType", "mobileNumber"] as const).filter((k) => fillable(existing, k)));
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
-  const locked = lockedFieldChanges(existing, v.data);
+  const locked = dataEntry.enabled ? [] : lockedFieldChanges(existing, v.data); // DATA ENTRY MODE: every detail can be corrected
   if (locked.length)
     throw new AppError(`Driver details are locked after saving; only bank details can be changed. Not allowed: ${locked.join(", ")}`, 403);
   const data = { ...v.data, status: v.data.status ?? existing.status };
@@ -159,6 +160,7 @@ export async function updateDriver(id: string, input: unknown, username: string)
   if (same && !avRows.length && !code) throw new AppError("No changes to save", 400);
   const detailChanges: Change[] = diffVehicle(existing, data as any, [...keys]);
   if (code) detailChanges.push({ field: "driverNumber", from: null, to: code });
+  if ((existing.attachment?.key ?? null) !== (data.attachment?.key ?? null)) detailChanges.push({ field: "attachment", from: existing.attachment?.name ?? null, to: data.attachment?.name ?? null });
   try {
     // availability changes are guarded by its revision: if the scheduler (or another save) changed it meanwhile, nothing is overwritten
     const updated: any = await Driver.findOneAndUpdate(

@@ -305,8 +305,12 @@ test("regression: Driver Management CRUD, Driver Number, Company / Acting type, 
   assert.deepEqual([g.driverNumber, g.driverType, g.salary, g.accountName, g.accountNumber, g.ifscCode, g.bankName, g.status], [d.driverNumber, "ACTING_DRIVER", 450.5, "Advance Driver", "123456789012", "SBIN0001234", "SBI", "ACTIVE"]);
   assert.match(g.driverNumber, /^DR-\d{4,5}$/);
   // the salary is locked in Driver Management once saved, so the revision is applied to the record directly here
-  const locked = await call(`/drivers/${d._id}`, "PUT", { driverName: d.driverName, driverType: "ACTING_DRIVER", mobileNumber: d.mobileNumber, salary: 500 }, t);
-  assert.equal(locked.status, 403, JSON.stringify(locked.body));
+  const { dataEntry } = await import("../src/config/dataEntry.js");
+  dataEntry.enabled = false; // PRODUCTION MODE: the saved salary is locked
+  try {
+    const locked = await call(`/drivers/${d._id}`, "PUT", { driverName: d.driverName, driverType: "ACTING_DRIVER", mobileNumber: d.mobileNumber, salary: 500 }, t);
+    assert.equal(locked.status, 403, JSON.stringify(locked.body));
+  } finally { dataEntry.enabled = true; }
   await mongoose.connection.collection("drivers").updateOne({ _id: new mongoose.Types.ObjectId(String(d._id)) }, { $set: { salary: 500 } });
   const hist = await list(d._id);
   assert.equal(hist.data.total, 2);

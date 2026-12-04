@@ -72,6 +72,19 @@ test("driver form: a saved driver's details are disabled, only bank details stay
   assert.ok(!create.includes("Driver details are locked"));
 });
 
+test("driver form in data entry mode: a saved driver's details are all editable; the Driver No is not an input", () => {
+  const f = { ...emptyDriverForm(), driverName: "Murugan K", mobile: "9876543210", driverType: "COMPANY_DRIVER" as const };
+  dataEntry.enabled = true;
+  try {
+    const edit = renderToStaticMarkup(<DriverFormView value={f} onChange={noop} driverNumber="DR-1234" isEdit onSave={noop} onClose={noop} />);
+    assert.ok(!edit.includes('disabled=""') || !/aria-label="(Name|Address|Licence No|Salary|Browse attachment)"[^>]*disabled=""|disabled=""[^>]*aria-label="(Name|Address|Licence No|Salary|Browse attachment)"/.test(edit));
+    assert.ok(!edit.includes("Driver details are locked"));
+    assert.ok(edit.includes("DR-1234") && !/<input[^>]*aria-label="Driver No"/.test(edit));
+  } finally {
+    dataEntry.enabled = false;
+  }
+});
+
 // ------------------------------------------------------------------ delivery: additional photos
 test("delivery: optional additional photos (max 10, same file rules); picker renders previews and the count", () => {
   const jpg = { name: "a.jpg", type: "image/jpeg", size: 1000 };
