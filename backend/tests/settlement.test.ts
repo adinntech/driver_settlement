@@ -275,6 +275,67 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
     assert.ok(stored.bank.account?.data, "account number is stored encrypted");
   });
 
+  /** The edit form's payload for a saved settlement, as RSO would send it back. */
+  const editBody = (d: any, version: number, over: object = {}) => ({
+    jsNumber: d.jsNumber, location: d.location, estimatedKmPerDay: d.estimatedKmPerDay, fixedMileage: d.fuel.fixedMileage, openingKm: d.fuel.openingKm, closingKm: d.fuel.closingKm,
+    dieselCost: d.fuel.dieselCost, ioclLitres: d.fuel.ioclLitres, ioclKms: d.fuel.ioclKms, estimatedBudget: d.estimate.estimatedBudget, estimatedKm: d.estimate.estimatedKm, estimatedFuel: d.estimate.estimatedFuel,
+    perDaySalary: d.rates.perDaySalary, perDayFood: d.rates.perDayFood, travelPay: d.rates.travelPay, onRoadDays: d.days.onRoadDays, onRoadSundays: d.days.onRoadSundays, suspenseAmount: d.suspenseAmount,
+    expenses: d.expenses.map((e: any) => ({ category: e.category, description: e.description ?? undefined, quantity: e.quantity, cost: e.cost, approved: e.approved })),
+    deductions: d.deductions, reason: "Wrong damage deduction", version, ...over,
+  });
+
+  test("RSO edits a pending final settlement: reason required, recalculated, one new version per edit, older versions kept", async () => {
+    const before = (await api("RSO", "GET", `/settlements/${finalId}`)).body.data;
+    const ctx = await api("RSO", "GET", `/settlements/${finalId}/edit-context`);
+    assert.equal(ctx.status, 200, JSON.stringify(ctx.body));
+    assert.equal(ctx.body.data.context.prefill.suspenseAmount, before.data.suspenseAmount);
+    const send = (body: object, role = "RSO") => api(role, "POST", `/settlements/${finalId}/edit`, body);
+    const deductions = { ...before.data.deductions, vehicleDamage: 100 };
+    for (const reason of [undefined, "", "  ", "x"]) assert.equal((await send(editBody(before.data, 1, { deductions, reason }))).status, 400, `reason ${reason}`);
+    for (const role of ["RBP", "RSA", "RSOM", "RSOP"]) {
+      assert.equal((await send(editBody(before.data, 1, { deductions }), role)).status, 403, role);
+      assert.equal((await api(role, "GET", `/settlements/${finalId}/edit-context`)).status, 403, role);
+    }
+    assert.equal((await send(editBody(before.data, 1))).status, 400, "nothing changed");
+    assert.equal((await send(editBody(before.data, 1, { deductions, version: undefined }))).status, 409, "the edited version must be stated");
+
+    const first = await send(editBody(before.data, 1, { deductions, netAmount: 1, gross: 1, status: "APPROVED" }));
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const one = first.body.data;
+    assert.deepEqual([one.version, one.status, one.submittedBy, one.amount], [2, "PENDING", before.submittedBy, before.amount - 100], "recalculated by the server; status and submitter unchanged");
+    assert.equal(one.data.netAmount, one.amount);
+
+    // two edits of the same version at once: one wins, the other is told to refresh
+    const race = await Promise.all([200, 300].map((v) => send(editBody(one.data, 2, { deductions: { ...deductions, vehicleDamage: v }, reason: `Damage is ${v}` }))));
+    assert.deepEqual(race.map((r) => r.status).sort(), [200, 409], race.map((r) => r.body.message).join(" | "));
+
+    const now = (await api("RSO", "GET", `/settlements/${finalId}`)).body.data;
+    assert.deepEqual(now.versions.map((v: any) => [v.version, v.action, v.role]), [[1, "SUBMITTED", "RBP"], [2, "EDITED", "RSO"], [3, "EDITED", "RSO"]]);
+    assert.deepEqual(now.versions[0].data, before.data, "the original is untouched");
+    assert.deepEqual(now.versions[1].data, one.data);
+    assert.deepEqual(now.versions[2].data, now.data);
+    assert.deepEqual([now.versions[1].username, now.versions[1].reason], ["RSO", "Wrong damage deduction"]);
+    assert.ok(!Number.isNaN(Date.parse(now.versions[1].createdAt)));
+    assert.equal(now.versions[0].amount, before.amount);
+    assert.equal((await api("RSO", "POST", `/settlements/${finalId}/approve`, { version: 2 })).status, 409, "a decision on old figures is refused");
+    // restore the submitted figures, so the rest of the workflow runs on them
+    const back = await send(editBody(now.data, 3, { deductions: before.data.deductions, reason: "Reverting" }));
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.equal(back.body.data.amount, before.amount);
+  });
+
+  test("a rejected final is not editable by RSO (it is corrected and resubmitted as before)", async () => {
+    const d = (await api("RSO", "GET", `/settlements/${finalId}`)).body.data;
+    const { _id, finalLock, createdAt, updatedAt, __v, ...rest }: any = await SettlementPayment.findById(finalId).lean();
+    void [_id, finalLock, createdAt, updatedAt, __v];
+    const [copy]: any[] = await SettlementPayment.create([{ ...rest, paymentNumber: "DSE-EDIT-REJ", idempotencyKey: key() }]);
+    assert.equal((await api("RSO", "POST", `/settlements/${copy._id}/reject`, { reason: "Figures are wrong" })).status, 200);
+    const r = await api("RSO", "POST", `/settlements/${copy._id}/edit`, editBody(d.data, d.version, { reason: "Try anyway" }));
+    assert.equal(r.status, 409);
+    assert.match(r.body.message, /already rejected/);
+    await SettlementPayment.collection.deleteOne({ _id: copy._id }); // keep later counts as they were
+  });
+
   test("the salary PDF exists only after RSO approval; RSOM cannot approve finals", async () => {
     assert.equal((await api("RSO", "GET", `/settlements/${finalId}/salary-pdf`)).status, 409, "no PDF before approval");
     assert.equal((await api("RSOM", "POST", `/settlements/${finalId}/approve`, {})).status, 403, "RSOM cannot approve a final settlement");
@@ -292,6 +353,15 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
     const ok = await api("RSO", "POST", `/settlements/${finalId}/approve`, { comment: "Verified" });
     assert.equal(ok.status, 200);
     assert.equal(ok.body.data.reviewedRole, "RSO");
+    // approval closes editing for good, whatever version or status the request claims
+    for (const body of [{ ...ok.body.data.data, version: ok.body.data.version, reason: "Late change" }, { version: ok.body.data.version + 1, status: "PENDING", reason: "Late change" }]) {
+      const late = await api("RSO", "POST", `/settlements/${finalId}/edit`, body);
+      assert.equal(late.status, 409);
+      assert.match(late.body.message, /already approved/);
+    }
+    assert.equal((await api("RSO", "GET", `/settlements/${finalId}/edit-context`)).status, 409);
+    assert.equal((await api("RSO", "POST", `/settlements/${finalId}/mileage`, { fixedMileage: "9", version: ok.body.data.version })).status, 409);
+    assert.equal((await api("RSO", "POST", `/settlements/${finalId}/reject`, { reason: "Reopen it" })).status, 409);
     const pdf = await api("RSO", "GET", `/settlements/${finalId}/salary-pdf`);
     assert.equal(pdf.status, 200);
     assert.equal(pdf.type, "application/pdf");

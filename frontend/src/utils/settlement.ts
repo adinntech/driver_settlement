@@ -43,12 +43,13 @@ export function validatePaymentEntry(f: PaymentEntryForm, today: string, approve
 }
 
 export interface HistoryEntry { action: string; version: number; fromStatus: string | null; toStatus: string | null; username: string; role: string; comment: string | null; amount: number | null; createdAt: string }
+export interface SettlementVersion { version: number; action: string; username: string; role: string; reason: string | null; amount: number | null; businessOn: string | null; createdAt: string; data: Record<string, unknown> }
 export interface BudgetComparison {
   proposedBudget: number | null; allottedBudget: number | null; previousDailyPayments: number; gross: number | null;
   totalCampaignCost: number | null; difference: number | null; status: "WITHIN" | "EXCEEDED" | "UNAVAILABLE";
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export interface SettlementDetail extends SettlementRow { data: Record<string, any>; history: HistoryEntry[]; budgetComparison?: BudgetComparison | null }
+export interface SettlementDetail extends SettlementRow { data: Record<string, any>; history: HistoryEntry[]; versions?: SettlementVersion[]; budgetComparison?: BudgetComparison | null }
 export interface SettlementPage { items: SettlementRow[]; total: number; page: number; limit: number; summary: Record<string, { count: number; amount: number }> }
 
 /** Every line behind the Suspense Amount, as the server lists it. */
@@ -76,7 +77,7 @@ export interface SettlementOptions {
 // ---------------------------------------------------------------- labels
 export const STATUS_LABEL: Record<SettlementStatus, string> = { PENDING: "Pending Approval", APPROVED: "Approved", REJECTED: "Rejected", COMPLETED: "Paid" };
 export const CATEGORY_SHORT: Record<PaymentCategory, string> = { DAILY: "Daily", FINAL: "Final" };
-export const ACTION_LABEL: Record<string, string> = { CORRECTED: "Corrected", SUBMITTED: "Submitted", RESUBMITTED: "Resubmitted", APPROVED: "Approved", REJECTED: "Rejected", MILEAGE_EDITED: "Mileage edited", EXPORTED: "Exported to accounts", COMPLETED: "Payment completed" };
+export const ACTION_LABEL: Record<string, string> = { CORRECTED: "Corrected", SUBMITTED: "Submitted", RESUBMITTED: "Resubmitted", APPROVED: "Approved", REJECTED: "Rejected", MILEAGE_EDITED: "Mileage edited", EXPORTED: "Exported to accounts", COMPLETED: "Payment completed", EDITED: "Edited" };
 
 export interface QueueFilters { projectType?: string; category: "" | PaymentCategory; status: string; q: string; from: string; to: string; sort: string; dir: "asc" | "desc" }
 export const emptyQueueFilters = (category: "" | PaymentCategory = "", status = ""): QueueFilters => ({ category, status, q: "", from: "", to: "", sort: "submittedAt", dir: "desc" });
@@ -116,6 +117,7 @@ export function actionsFor(role: string, p: Pick<SettlementRow, "status" | "appr
   return {
     canDecide: p.status === "PENDING" && role === p.approver,
     canResubmit: p.status === "REJECTED" && (ENTRY_ROLES as readonly string[]).includes(role),
+    canEdit: p.category === "FINAL" && p.status === "PENDING" && role === "RSO",
     canComplete: p.status === "APPROVED" && role === "RSA",
     canPdf: p.category === "FINAL" && (p.status === "APPROVED" || p.status === "COMPLETED") && (role === "RSO" || role === "RSA"),
   };
@@ -262,6 +264,35 @@ export function finalPayload(f: FinalForm, idempotencyKey: string) {
     expenses: f.expenses.map((x) => ({ category: x.category, description: x.description.trim() || undefined, quantity: x.quantity.trim(), cost: x.cost.trim(), approved: x.approved.trim() || undefined })),
     deductions: { ...Object.fromEntries(DEDUCTION_KEYS.map((k) => [k, f.deductions[k].trim()])), otherRemark: f.otherRemark.trim() || undefined }, idempotencyKey,
   };
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  campaignFrom: "Campaign From", campaignTo: "Campaign To", totalDays: "Total Days", location: "Location", reportingDate: "Reporting Date", jsNumber: "JS No", travelDetails: "Travel Details", estimatedKmPerDay: "Estimated KM Per Day",
+  "fuel.fixedMileage": "Fixed Mileage", "fuel.openingKm": "Opening KM", "fuel.closingKm": "Closing KM", "fuel.resultKm": "Result KM", "fuel.dieselCost": "Fuel Rate", "fuel.ioclLitres": "IOCL Litres", "fuel.ioclKms": "IOCL KMs", "fuel.variationLitres": "Variation in Litres",
+  "estimate.estimatedBudget": "Estimated Budget", "estimate.estimatedKm": "Estimated KM", "estimate.estimatedFuel": "Estimated Fuel",
+  "rates.perDaySalary": "Per Day Salary", "rates.perDayFood": "Per Day Food", "rates.travelPay": "Travel Pay", "rates.travelKm": "Travel KM", "rates.travelRate": "Travel Rate per KM",
+  "days.onRoadDays": "On Road Days", "days.onRoadSundays": "On Road Sundays",
+  "deductions.mileageShort": "Mileage Short Deduction", "deductions.driverChangeTravel": "Driver Change Travel Deduction", "deductions.vehicleDamage": "Vehicle Damage Deduction", "deductions.previousSalary": "Previous Salary Deduction", "deductions.other": "Other Deduction", otherDeductionRemark: "Reason for Deduction",
+  earningsTotal: "Earnings", claimedTotal: "Claimed Expenses", approvedTotal: "Approved Expenses", rejectedTotal: "Rejected Expenses", gross: "Gross", suspenseAmount: "Suspense Amount", totalDeduction: "Total Deduction", netAmount: "Net Amount",
+};
+
+/** The readable fields of one saved final settlement version. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function versionFields(data: any): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [path, label] of Object.entries(FIELD_LABELS)) {
+    const v = path.split(".").reduce((o, k) => o?.[k], data);
+    if (v !== undefined && v !== null && v !== "") out.set(label, String(v));
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  for (const e of (data?.expenses ?? []) as any[]) out.set(`Expense: ${e.label}${e.description ? ` (${e.description})` : ""}`, `${e.quantity} × ${e.cost}, approved ${e.approved}`);
+  return out;
+}
+
+/** What differs between two versions ("-" = not present in that version). */
+export function versionChanges(before: Record<string, unknown>, after: Record<string, unknown>) {
+  const a = versionFields(before), b = versionFields(after);
+  return [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k)).map((field) => ({ field, before: a.get(field) ?? "-", after: b.get(field) ?? "-" }));
 }
 
 /** Live preview of an RSO mileage edit (mirrors recalcMileage in backend/src/utils/settlement.ts; the server saves its own figures). */

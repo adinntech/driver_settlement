@@ -685,6 +685,7 @@ textarea:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px 
 .ds-tl-rejected::before { background: var(--red) !important; }
 .ds-tl-submitted::before, .ds-tl-resubmitted::before { background: var(--warn) !important; }
 .ds-tl-note { color: var(--muted); font-size: 0.875rem; margin-top: 2px; }
+.ds-versions > li { margin-bottom: 10px; }
 .ds-actions { justify-content: flex-end; flex-wrap: wrap; }
 .ds-inline-form { border-top: 1px solid var(--border); padding-top: 14px; display: grid; gap: 10px; }
 .ds-inline-form textarea, .ds-form-sec textarea { width: 100%; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font: inherit; }

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { asVertical } from "../utils/vertical.js";
 import mongoose from "mongoose";
+import { isDeepStrictEqual } from "node:util";
 import type { RoleKey } from "../config/roles.js";
 import { rsaOptions } from "../config/rsaOptions.js";
 import { Budget } from "../models/Budget.js";
@@ -178,9 +179,17 @@ export async function getSettlement(id: string) {
   return {
     ...shape(p), data: p.data,
     budgetComparison: p.category === "FINAL" ? await budgetComparisonFor(p) : null,
+    versions: p.category === "FINAL" ? versionsOf(events) : [],
     history: events.map((e) => ({ action: e.action, version: e.version, fromStatus: e.fromStatus ?? null, toStatus: e.toStatus ?? null, username: e.username, role: e.role, comment: e.comment ?? null, amount: e.amount ?? null, businessOn: e.businessOn ?? null, createdAt: e.createdAt })),
   };
 }
+
+/** Actions that create a version of a payment; each of their events carries that version's full data. */
+const VERSION_ACTIONS = ["SUBMITTED", "RESUBMITTED", "MILEAGE_EDITED", "EDITED"];
+/** The saved versions of a final settlement, oldest first, read from the append-only history (a version's previous data is the one before it). */
+const versionsOf = (events: any[]) =>
+  events.filter((e) => VERSION_ACTIONS.includes(e.action) && e.snapshot)
+    .map((e) => ({ version: e.version, action: e.action, username: e.username, role: e.role, reason: e.comment ?? null, amount: e.amount ?? null, businessOn: e.businessOn ?? null, createdAt: e.createdAt, data: e.snapshot }));
 
 export interface ListQuery { scope?: string; category?: string; status?: string; q?: string; from?: string; to?: string; projectType?: string; page?: number; limit?: number; sort?: string; dir?: string; approvedOn?: string }
 const SORTS: Record<string, string> = { submittedAt: "submittedAt", amount: "amount", paymentNumber: "paymentNumber", fromDate: "fromDate", status: "status", driverName: "driverName", vehicleNo: "vehicleNo" };
@@ -565,6 +574,83 @@ export async function editMileage(id: string, input: { fixedMileage?: unknown; v
   if (!upd) throw new AppError("This settlement was just changed by someone else; refresh and retry", 409);
   const comment = `Mileage ${p.data.fuel.fixedMileage} → ${mileage} km/l · Mileage short ${p.data.deductions.mileageShort} → ${data.deductions.mileageShort} · Net ${p.data.netAmount} → ${data.netAmount}`;
   await logEvent(upd, "MILEAGE_EDITED", user.username, user.role, { fromStatus: "PENDING", comment, snapshot: data });
+  return getSettlement(id);
+}
+
+// ------------------------------------------------------------------------------------------------ RSO: edit a pending final settlement
+
+/** The pending final settlement RSO may edit. An approved (or later) one can never be edited; a rejected one goes back to RBP / RSA. */
+async function editableFinal(id: string, role: RoleKey): Promise<any> {
+  if (role !== "RSO") throw new AppError("Only RSO can edit a final settlement", 403);
+  if (!validId(id)) throw new AppError("Invalid payment id", 400);
+  const p: any = await SettlementPayment.findById(id).lean();
+  if (!p) throw new AppError("Payment not found", 404);
+  if (p.category !== "FINAL") throw new AppError("Only final settlements can be edited", 409);
+  if (p.status !== "PENDING") throw new AppError(`This settlement is already ${p.status.toLowerCase()}; it cannot be edited`, 409);
+  return p;
+}
+
+/** What the edit form needs, built around the settlement's own driver and vehicle (the vehicle may have moved on since). */
+export async function finalEditContext(id: string, user: { role: RoleKey }) {
+  const p = await editableFinal(id, user.role);
+  const tvId = String(p.trackingVehicle);
+  const driver = String(p.driver);
+  const camp = campaignOf(await TrackingProject.findById(p.project).lean());
+  const [suspense, driverChange, daily]: any[] = await Promise.all([
+    suspenseFor(tvId, driver, camp.fromDate),
+    pendingDriverChange(driver, id),
+    SettlementPayment.find({ trackingVehicle: tvId, driver, category: "DAILY", status: { $ne: "REJECTED" } }).select("paymentNumber status fromDate toDate amount data.salaryAdvance data.dieselTotal data.foodAmount").sort({ fromDate: 1 }).lean(),
+  ]);
+  return {
+    payment: await getSettlement(id),
+    context: {
+      trackingVehicle: tvId, trackupNumber: p.trackupNumber, pifNumber: p.pifNumber ?? null, clientName: p.clientName ?? null, projectType: p.projectType,
+      vehicleNo: p.vehicleNo ?? null, driverNumber: p.driverNumber ?? null, driverName: p.driverName ?? null,
+      campaign: { ...camp, jsNumber: p.trackupNumber },
+      bank: shape(p).bank ?? { accountName: null, bankName: null, ifscCode: null, accountMasked: null },
+      existingFinal: null,
+      suspense: { rows: suspense.rows, total: suspense.total },
+      dailyPayments: daily.map((x: any) => ({ paymentNumber: x.paymentNumber, status: x.status, fromDate: x.fromDate, toDate: x.toDate, amount: x.amount, salaryAdvance: x.data?.salaryAdvance ?? 0, diesel: x.data?.dieselTotal ?? 0, food: x.data?.foodAmount ?? 0 })),
+      prefill: { suspenseAmount: suspense.total, driverChangeAmount: driverChange.amount },
+    },
+  };
+}
+
+/**
+ * RSO edits a pending final settlement. Everything is validated and recalculated as on submission; the status, submitter and
+ * approval workflow stay as they are. Each edit is a new version in the history, with the reason; earlier versions are never touched.
+ * The write is conditional on "still pending, still the version that was edited", so neither another edit nor a decision is overwritten.
+ */
+export async function editFinalSettlement(id: string, input: unknown, user: { username: string; role: RoleKey }, on?: Date) {
+  const p = await editableFinal(id, user.role);
+  const b = (input && typeof input === "object" ? input : {}) as { reason?: unknown; version?: unknown };
+  const reason = typeof b.reason === "string" ? b.reason.trim() : "";
+  if (reason.length < 3) throw new AppError("An edit reason is required", 400);
+  if (reason.length > 500 || !SAFE_TEXT.test(reason)) throw new AppError("Edit reason is invalid (max 500 characters)", 400);
+  const stale = "This settlement was changed; refresh before editing";
+  if (Number(b.version) !== p.version) throw new AppError(stale, 409);
+  const camp = campaignOf(await TrackingProject.findById(p.project).lean());
+  const built = buildFinal({ ...b, idempotencyKey: `edit-${id}-${p.version + 1}` }, camp, p.trackupNumber);
+  await withLock(payLock("FINAL", String(p.trackingVehicle), String(p.driver)), async () => {
+    await applyDriverChange(built.data, input, String(p.driver), id);
+    await applySuspense(built.data, String(p.trackingVehicle), String(p.driver), camp.fromDate);
+    if (isDeepStrictEqual(JSON.parse(JSON.stringify(built.data)), JSON.parse(JSON.stringify(p.data)))) throw new AppError("No changes to save", 400);
+    await inTxn(async (session) => {
+      const u: any = await SettlementPayment.findOneAndUpdate(
+        { _id: id, status: "PENDING", version: p.version },
+        { $set: { data: built.data, amount: built.amount, fromDate: built.fromDate, toDate: built.toDate, version: p.version + 1 } },
+        { returnDocument: "after", session },
+      ).lean();
+      if (!u) throw new AppError(stale, 409);
+      try {
+        await logEvent(u, "EDITED", user.username, user.role, { fromStatus: "PENDING", comment: reason, snapshot: built.data, businessOn: on }, session);
+      } catch (e) {
+        // no edit without its history: put the previous figures back (without a transaction nothing else would)
+        if (!session) await SettlementPayment.updateOne({ _id: id, status: "PENDING", version: u.version }, { $set: { data: p.data, amount: p.amount, fromDate: p.fromDate, toDate: p.toDate, version: p.version } });
+        throw e;
+      }
+    });
+  });
   return getSettlement(id);
 }
 
