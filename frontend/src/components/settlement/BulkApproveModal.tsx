@@ -9,12 +9,14 @@ import { request } from "@/services/api";
 import { approveBulk, type BulkApproval } from "@/utils/bulkApproval";
 import { formatInr } from "@/utils/format";
 import type { SettlementRow } from "@/utils/settlement";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 /** `onClose(attempted)`: when approvals were sent the caller reloads the list and summary counts. */
 export default function BulkApproveModal({ rows, onClose }: { rows: SettlementRow[]; onClose: (attempted: boolean) => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<BulkApproval[] | null>(null);
+  const when = useActionDate("Approval");
   const sending = useRef(false); // blocks a double click before the disabled state renders
   const close = () => { if (!sending.current) onClose(!!results); };
   const total = rows.reduce((s, p) => s + Math.round(p.amount * 100), 0) / 100;
@@ -22,9 +24,10 @@ export default function BulkApproveModal({ rows, onClose }: { rows: SettlementRo
 
   async function confirm() {
     if (sending.current || results) return;
+    if (when.error) return toast(when.error, "error");
     sending.current = true;
     setBusy(true);
-    const out = await approveBulk(rows, (path, body) => request(path, "POST", body));
+    const out = await approveBulk(rows, (path, body) => request(path, "POST", body), when.body as Record<string, string>);
     sending.current = false;
     setBusy(false);
     setResults(out);
@@ -68,6 +71,7 @@ export default function BulkApproveModal({ rows, onClose }: { rows: SettlementRo
             </table>
           </TableWrap>
           <p><strong>Total: {formatInr(total)}</strong></p>
+          {when.field}
           <div className="actions-row">
             <button type="button" className="btn btn-outline" disabled={busy} onClick={close}>Cancel</button>
             <button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>{busy ? "Approving…" : "Confirm Approve"}</button>

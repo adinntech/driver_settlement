@@ -17,6 +17,7 @@ import { addDays, todayYmd } from "../validators/vehicle.validator.js";
 import { assertDevOnly, ensureBudget, ensureClearance, ensureDriver, ensurePayment, ensureVehicle, initIndexes, loadActors, Tally } from "./devSeed.js";
 import type { BudgetPlan, DriverSpec, VehicleSpec } from "./devSeed.data.js";
 import { seedSettlements } from "./devSeed.settlements.js";
+import { allottedNow } from "./devSeed.data.js";
 
 const d = (n: number) => addDays(todayYmd(), n);
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
@@ -126,7 +127,7 @@ try {
       const end = String(proj.projectType === "ROADSHOW" ? proj.details.endDate : proj.details.toDate);
       await Vehicle.updateOne({ _id: vehicleDocs[slot]._id }, { type: requiredVehicleType(tv) });
       await allotVehicle({
-        pifNumber: tv.pifNumber, vehicleId: String(vehicleDocs[slot]._id), ...(stage === "VEHICLE_ONLY" ? {} : { driverId: String(driverDocs[slot]._id) }),
+        ...allottedNow(), pifNumber: tv.pifNumber, vehicleId: String(vehicleDocs[slot]._id), ...(stage === "VEHICLE_ONLY" ? {} : { driverId: String(driverDocs[slot]._id) }),
         remarks: "Mock allotment", expectedReleaseDate: end, expectedReleaseTime: "21:00", nextAvailableDate: addDays(end, 1), nextAvailableTime: "09:00",
       }, a.RBP.username);
       t.add("allotments", true);

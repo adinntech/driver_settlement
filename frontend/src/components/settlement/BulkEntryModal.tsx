@@ -12,6 +12,7 @@ import { request } from "@/services/api";
 import { bulkEntryBody, bulkEntryError, bulkEntryTotal, emptyEntry, type BulkEntries, type RowEntry } from "@/utils/bulkEntry";
 import { formatInr } from "@/utils/format";
 import { CATEGORY_SHORT, ENTRY_MODES, cleanReference, type SettlementPage, type SettlementRow } from "@/utils/settlement";
+import { autoDate } from "@/utils/dataEntry";
 
 interface Result { id: string; ok: boolean; message: string }
 
@@ -61,7 +62,7 @@ function Entry({ date, onBusy, onClose }: { date: string; onBusy: (v: boolean) =
   const selected: SettlementRow[] = rows.filter((p) => picked.has(p._id));
   const all = selected.length === rows.length;
   // each selected row's own fields; typed values survive unticking and ticking again
-  const chosen = Object.fromEntries(selected.map((p) => [p._id, entries[p._id] ?? emptyEntry(todayIst())]));
+  const chosen = Object.fromEntries(selected.map((p) => [p._id, entries[p._id] ?? emptyEntry(autoDate(todayIst()))]));
   const toggle = (id: string) => { setPicked((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; }); setError(null); };
 
   async function submit() {

@@ -13,6 +13,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
+import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
 
 // SAFETY: modules are imported dynamically after the config points at the throw-away test database.
 const { config: cfg } = await import("../src/config/index.js");

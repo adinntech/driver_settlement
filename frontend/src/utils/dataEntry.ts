@@ -6,5 +6,8 @@
  */
 export const dataEntry = { enabled: true };
 
+/** A date / time the app would prefill from the clock: blank while data entry mode is on. */
+export const autoDate = (value: string): string => (dataEntry.enabled ? "" : value);
+
 /** A campaign-period bound for a date rule or calendar: dropped while data entry mode is on. */
 export const campaignBound = <T>(bound: T): T | undefined => (dataEntry.enabled ? undefined : bound);

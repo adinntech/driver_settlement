@@ -11,6 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
+import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
 
 // SAFETY: application modules are imported dynamically, only after MONGO_URI points at the throw-away test database. A static
 // import would run before the lines above (ES module imports are hoisted) and config would read the development database

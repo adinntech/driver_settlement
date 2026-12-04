@@ -123,7 +123,7 @@ export async function markRejectionViewed(budgetId: string, version: unknown) {
   return countUnviewedRejections();
 }
 
-export async function createBudget(vehicleId: string, input: unknown, username: string) {
+export async function createBudget(vehicleId: string, input: unknown, username: string, on?: Date) {
   const { vehicle, project, context } = await contextFor(vehicleId);
   const v = validateBudget(input, { campaignFrom: context.campaignFrom, campaignTo: context.campaignTo });
   if (v.errors.length) throw new AppError(v.errors.join("; "), 400);
@@ -151,9 +151,10 @@ export async function createBudget(vehicleId: string, input: unknown, username: 
         total,
         changes: [],
         updatedBy: username,
+        preparedOn: on,
       });
       await TrackingVehicle.updateOne({ _id: vehicle._id }, { budgetStatus: "CREATED" });
-      await recordEvent(budget._id, 1, "CREATED", username, "RBP", { total });
+      await recordEvent(budget._id, 1, "CREATED", username, "RBP", { total, businessOn: on });
       return { context, budget: budget.toObject() };
     } catch (e) {
       if (!isDup(e)) throw e;
@@ -165,7 +166,7 @@ export async function createBudget(vehicleId: string, input: unknown, username: 
   throw new AppError("Could not allocate a budget number", 500);
 }
 
-export async function updateBudget(budgetId: string, input: unknown, username: string) {
+export async function updateBudget(budgetId: string, input: unknown, username: string, on?: Date) {
   if (!validId(budgetId)) throw new AppError("Invalid budget id", 400);
   const existing = await Budget.findById(budgetId);
   if (!existing) throw new AppError("Budget not found", 404);
@@ -202,8 +203,8 @@ export async function updateBudget(budgetId: string, input: unknown, username: s
       ...(correcting ? { rejectedVersion: null, selfRevisedVersion: null } : {}),
     },
     {
-      data: toStored(v.data), total, currentVersion: nextVersion, updatedBy: username,
-      ...(correcting ? { submittedVersion: nextVersion, selfRevisedVersion: nextVersion, submittedBy: username, submittedAt: new Date(), $unset: { resubmissionComment: 1 } } : {}),
+      data: toStored(v.data), total, currentVersion: nextVersion, updatedBy: username, preparedOn: on,
+      ...(correcting ? { submittedVersion: nextVersion, selfRevisedVersion: nextVersion, submittedBy: username, submittedAt: new Date(), submittedOn: on, $unset: { resubmissionComment: 1 } } : {}),
     },
     { new: true },
   );
@@ -215,12 +216,13 @@ export async function updateBudget(budgetId: string, input: unknown, username: s
     total,
     changes,
     updatedBy: username,
+    preparedOn: on,
     ...(revisionReason ? { revisionReason } : {}),
   });
   await recordEvent(budgetId, nextVersion, "UPDATED", username, "RBP", {
-    total, changedFields: changes.map((c) => c.field), ...(revisionReason ? { revisionReason } : {}),
+    total, businessOn: on, changedFields: changes.map((c) => c.field), ...(revisionReason ? { revisionReason } : {}),
   });
-  if (correcting) await announceSelfCorrection(updated.toObject(), username, revisionReason);
+  if (correcting) await announceSelfCorrection(updated.toObject(), username, revisionReason, on);
   return updated.toObject();
 }
 

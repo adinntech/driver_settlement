@@ -10,6 +10,7 @@ import { correctEntry, createHistorical, deleteDraft, listHistorical, submitDraf
 import { listOnRoadVehicles } from "../services/onRoad.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
 import { AppError } from "../utils/AppError.js";
+import { businessAt } from "../utils/businessDate.js";
 
 /**
  * Settlement payments (daily vehicle payments + final driver settlements).
@@ -50,13 +51,13 @@ const tv = (req: Request) => String(req.params.tvId);
 const entry = (req: Request) => String(req.params.entryId);
 router.get("/projects/:tvId/previous-data", ENTRY, wrap(async (req, res) => void ok(res, "Previous data fetched", await listHistorical(tv(req), req.user!.role))));
 router.post("/projects/:tvId/previous-data", RSA_ONLY, wrap(async (req, res) => {
-  const r = await createHistorical(tv(req), req.body ?? {}, req.user!.username, req.user!.role);
+  const r = await createHistorical(tv(req), req.body ?? {}, req.user!.username, req.user!.role, req.body?.submit ? businessAt(req.body, "Submission") : undefined);
   ok(res, r.replay ? "This entry was already saved" : "Previous data saved", r, r.replay ? 200 : 201);
 }));
 router.put("/projects/:tvId/previous-data/:entryId", RSA_ONLY, wrap(async (req, res) => void ok(res, "Draft updated", await updateDraft(tv(req), entry(req), req.body ?? {}, req.user!.username, req.user!.role))));
 router.delete("/projects/:tvId/previous-data/:entryId", RSA_ONLY, wrap(async (req, res) => void ok(res, "Draft deleted", await deleteDraft(tv(req), entry(req), req.user!.role))));
-router.post("/projects/:tvId/previous-data/:entryId/submit", RSA_ONLY, wrap(async (req, res) => void ok(res, "Previous data submitted", await submitDraft(tv(req), entry(req), req.user!.username, req.user!.role))));
-router.post("/projects/:tvId/previous-data/:entryId/corrections", RSA_ONLY, wrap(async (req, res) => void ok(res, "Correction saved", await correctEntry(tv(req), entry(req), req.body ?? {}, req.user!.username, req.user!.role), 201)));
+router.post("/projects/:tvId/previous-data/:entryId/submit", RSA_ONLY, wrap(async (req, res) => void ok(res, "Previous data submitted", await submitDraft(tv(req), entry(req), req.user!.username, req.user!.role, businessAt(req.body, "Submission")))));
+router.post("/projects/:tvId/previous-data/:entryId/corrections", RSA_ONLY, wrap(async (req, res) => void ok(res, "Correction saved", await correctEntry(tv(req), entry(req), req.body ?? {}, req.user!.username, req.user!.role, businessAt(req.body, "Correction")), 201)));
 router.get("/projects/:tvId/budget", ENTRY, wrap(async (req, res) => void ok(res, "Budget fetched", await viewBudget(String(req.params.tvId)))));
 router.get("/projects/:tvId/driver", ENTRY, wrap(async (req, res) => void ok(res, "Driver fetched", await viewDriver(String(req.params.tvId)))));
 router.get("/projects/:tvId/payments-pdf", ENTRY, wrap(async (req, res) => {
@@ -71,7 +72,7 @@ router.get("/projects/:tvId/advance-eligibility", ENTRY, wrap(async (req, res) =
 }));
 for (const [path, category] of [["daily", "DAILY"], ["final", "FINAL"]] as const)
   router.post(`/projects/:tvId/${path}`, ENTRY, wrap(async (req, res) => {
-    const r = await submitSettlement(category, String(req.params.tvId), req.body ?? {}, req.user!.username, req.user!.role as "RBP" | "RSA");
+    const r = await submitSettlement(category, String(req.params.tvId), req.body ?? {}, req.user!.username, req.user!.role as "RBP" | "RSA", undefined, businessAt(req.body, "Submission"));
     ok(res, r.replay ? "Payment was already submitted" : "Payment submitted for approval", r.payment, r.replay ? 200 : 201);
   }));
 
@@ -145,13 +146,13 @@ router.post("/:id/mileage", requireRole("RSO"), wrap(async (req, res) => {
   ok(res, "Mileage updated", await editMileage(String(req.params.id), req.body ?? {}, req.user!));
 }));
 router.post("/:id/resubmit", ENTRY, wrap(async (req, res) => {
-  ok(res, "Payment resubmitted for approval", await resubmitSettlement(String(req.params.id), req.body ?? {}, req.user!.username, req.body?.comment, req.user!.role as "RBP" | "RSA"));
+  ok(res, "Payment resubmitted for approval", await resubmitSettlement(String(req.params.id), req.body ?? {}, req.user!.username, req.body?.comment, req.user!.role as "RBP" | "RSA", undefined, businessAt(req.body, "Resubmission")));
 }));
 router.post("/:id/approve", requireRole("RSOM", "RSO"), wrap(async (req, res) => {
-  ok(res, "Payment approved", await reviewSettlement(String(req.params.id), "APPROVE", req.user!, { comment: req.body?.comment, version: req.body?.version }));
+  ok(res, "Payment approved", await reviewSettlement(String(req.params.id), "APPROVE", req.user!, { comment: req.body?.comment, version: req.body?.version }, undefined, businessAt(req.body, "Approval")));
 }));
 router.post("/:id/reject", requireRole("RSOM", "RSO"), wrap(async (req, res) => {
-  ok(res, "Payment rejected", await reviewSettlement(String(req.params.id), "REJECT", req.user!, { reason: req.body?.reason, version: req.body?.version }));
+  ok(res, "Payment rejected", await reviewSettlement(String(req.params.id), "REJECT", req.user!, { reason: req.body?.reason, version: req.body?.version }, undefined, businessAt(req.body, "Rejection")));
 }));
 router.post("/:id/complete", requireRole("RSA"), wrap(async (req, res) => {
   ok(res, "Payment marked completed", await completeSettlement(String(req.params.id), req.body ?? {}, req.user!.username));

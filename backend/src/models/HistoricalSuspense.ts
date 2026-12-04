@@ -40,6 +40,7 @@ const historicalSchema = new Schema(
     updatedBy: String, // last draft edit
     submittedBy: String,
     submittedAt: Date,
+    submittedOn: Date,
     idempotencyKey: { type: String, required: true, unique: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } },

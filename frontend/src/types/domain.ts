@@ -55,6 +55,8 @@ export interface Stats {
 export type BudgetData = Record<string, unknown>;
 
 export interface Budget {
+  submittedOn?: string | null;
+  reviewedOn?: string | null;
   _id: string;
   budgetNumber: string;
   data: BudgetData;
@@ -313,6 +315,7 @@ export interface DriverHistoryRow {
 
 // ---- driver advance (RBP, View Driver Details)
 export interface DriverAdvanceRow {
+  advanceOn?: string | null;
   _id: string; driver: string; driverNumber: string; driverName: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number;
   calculatedHalfAmount: number; finalAdvanceAmount: number; roundingUnit: number; roundingMethod: string; submittedBy: string; submittedAt: string; createdAt: string;
 }

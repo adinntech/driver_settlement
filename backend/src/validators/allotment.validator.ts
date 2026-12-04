@@ -112,7 +112,8 @@ export function validateAllot(input: unknown, now = new Date()): { errors: strin
   let allottedAt = now;
   const ad = blank(b.allottedDate) ? null : String(b.allottedDate);
   const at = blank(b.allottedTime) ? null : String(b.allottedTime);
-  if (ad !== null || at !== null) {
+  if (dataEntry.enabled && ad === null && at === null) errors.push("Allotment date & time is required");
+  else if (ad !== null || at !== null) {
     if (ad === null || at === null || !realDate(ad) || !realTime(at)) errors.push("Allotment date & time is invalid");
     else {
       allottedAt = toInstant(ad, at);

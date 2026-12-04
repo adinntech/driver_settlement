@@ -117,7 +117,7 @@ test("vehicles sharing a Trackup are allotted, changed and released independentl
   const ids: string[] = [];
   for (const vehicleNo of ["TN02BB0001", "TN02BB0002", "TN02BB0003"])
     ids.push(String((await Vehicle.collection.insertOne({ vehicleNo, type: "Centre Portion Triangle Roof", status: "ACTIVE", revision: 1, availability: { status: "AVAILABLE" } })).insertedId));
-  const schedule = { expectedReleaseDate: day(2), expectedReleaseTime: "20:00", nextAvailableDate: day(3), nextAvailableTime: "09:00" };
+  const schedule = { allottedDate: day(0), allottedTime: "00:00", expectedReleaseDate: day(2), expectedReleaseTime: "20:00", nextAvailableDate: day(3), nextAvailableTime: "09:00" };
 
   const first: any = await allotVehicle({ vehicleId: ids[0], pifNumber: a.pifNumber, ...schedule }, "RBP");
   const second: any = await allotVehicle({ vehicleId: ids[1], pifNumber: b.pifNumber, ...schedule }, "RBP");

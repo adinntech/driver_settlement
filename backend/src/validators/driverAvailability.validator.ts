@@ -107,8 +107,10 @@ export function validateDriverAvailability(
   if (status === "AVAILABLE") {
     let d = date(b, "availableFromDate", "Available from date");
     let t = time(b, "availableFromTime", "Available from time");
-    if (d === null && t === null) { d = nowP.date; t = nowP.time; } // default: now
-    else if ((d === null) !== (t === null)) errors.push("Available from: both date and time are required");
+    if (d === null && t === null) {
+      if (dataEntry.enabled) errors.push("Available from date & time is required");
+      else { d = nowP.date; t = nowP.time; } // default: now
+    } else if ((d === null) !== (t === null)) errors.push("Available from: both date and time are required");
     out.availableFromDate = d;
     out.availableFromTime = t;
   }
@@ -151,10 +153,11 @@ export function validateDriverAvailability(
     if (blank(n.category)) errors.push("Reason category is required");
     else if (!UNAVAILABLE_CATEGORIES.includes(n.category as never)) errors.push(`Reason category must be one of: ${UNAVAILABLE_CATEGORIES.join(", ")}`);
     else category = n.category as string;
-    const fromDate = date(n, "fromDate", "Unavailable from date") ?? (blank(n.fromDate) ? nowP.date : null);
+    const fromDate = date(n, "fromDate", "Unavailable from date") ?? (blank(n.fromDate) && !dataEntry.enabled ? nowP.date : null);
     const expected = date(n, "expectedAvailableDate", "Expected available date");
     if (fromDate && expected && expected < fromDate) errors.push("Expected available date cannot be before the unavailable from date");
-    out.notAvailable = { reason: reason ?? "", category: category ?? "", fromDate: fromDate ?? nowP.date, expectedAvailableDate: expected, remarks: text(n, "remarks", "Additional remarks", 300) };
+    if (dataEntry.enabled && blank(n.fromDate)) errors.push("Unavailable from date is required");
+    out.notAvailable = { reason: reason ?? "", category: category ?? "", fromDate: fromDate ?? (dataEntry.enabled ? "" : nowP.date), expectedAvailableDate: expected, remarks: text(n, "remarks", "Additional remarks", 300) };
   }
 
   return { errors, data: out };

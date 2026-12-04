@@ -39,7 +39,8 @@ export async function listOnRoadVehicles(q: OnRoadQuery) {
         as: "pay",
       },
     },
-    { $sort: { deliveredAt: -1, _id: -1 } },
+    { $addFields: { deliveredSort: { $ifNull: ["$deliveredOn", "$deliveredAt"] } } },
+    { $sort: { deliveredSort: -1, _id: -1 } },
     { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }], total: [{ $count: "n" }] } },
   ];
   const [r]: any[] = await Clearance.aggregate(pipeline);
@@ -53,7 +54,7 @@ export async function listOnRoadVehicles(q: OnRoadQuery) {
       driverNumber: x.driverNumber ?? null, driverName: x.driverName ?? null,
       campaignFromDate: (road(x) ? x.proj?.details?.startDate : x.proj?.details?.fromDate) ?? null,
       campaignToDate: (road(x) ? x.proj?.details?.endDate : x.proj?.details?.toDate) ?? null,
-      deliveredAt: x.deliveredAt ?? null, deliveredBy: x.deliveredBy ?? null,
+      deliveredOn: x.deliveredOn ?? null, deliveredAt: x.deliveredAt ?? null, deliveredBy: x.deliveredBy ?? null,
       dailyPayments: { count: pay?.count ?? 0, pending: pay?.pending ?? 0, rejected: pay?.rejected ?? 0, lastPaidUpTo: pay?.lastTo ?? null },
     };
   });

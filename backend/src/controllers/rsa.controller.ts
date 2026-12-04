@@ -4,6 +4,7 @@ import {
   checkAdvanceEligibility, createPayment, getPayment, listAllPayments, listEligibleProjects, listPayments, paymentSummary, projectContext, viewBudget, viewDriver,
 } from "../services/rsa.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
+import { businessAt } from "../utils/businessDate.js";
 
 const wrap =
   (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -53,7 +54,7 @@ export const payment = wrap(async (req, res) => {
 });
 
 export const create = wrap(async (req, res) => {
-  const r = await createPayment(tv(req), req.body ?? {}, req.user!.username);
+  const r = await createPayment(tv(req), req.body ?? {}, req.user!.username, undefined, businessAt(req.body, "Payment entry"));
   if (r.replay) res.status(200).json(sendResponse(true, "Payment was already saved", r.payment));
   else res.status(201).json(sendResponse(true, "Payment saved successfully", r.payment));
 });

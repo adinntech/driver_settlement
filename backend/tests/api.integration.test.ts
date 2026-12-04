@@ -12,6 +12,7 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
+import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
 const { addDaysYmd: shiftDay, todayIst: todayYmd } = await import("../src/utils/dates.js");
 /** Fixture dates relative to today: campaign start dates must be today or up to 7 days back. */
 const day = (n: number) => shiftDay(todayYmd(), n);

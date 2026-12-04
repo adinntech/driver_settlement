@@ -33,6 +33,7 @@ import {
   DRIVERS, ISSUE_FOR_V04, ISSUE_FOR_V16, PROJECTS, SEED_TAG, VEHICLES,
   type AllotPlan, type BudgetParams, type BudgetPlan, type ClearancePlan, type DriverSpec, type PaymentPlan, type ProjectSpec, type VehiclePlan, type VehicleSpec,
 } from "./devSeed.data.js";
+import { allottedNow } from "./devSeed.data.js";
 
 /**
  * Seeds the 10 development projects through the application's own services, so every validation, calculation, state rule,
@@ -150,7 +151,7 @@ const issueBlock = (i: typeof ISSUE_FOR_V16, reportedDaysAgo: number | null) => 
   status: "ISSUE",
   issue: {
     category: i.category, description: i.description, garage: i.garage, repairRemarks: i.repairRemarks, issueStatus: "IN_REPAIR",
-    ...(reportedDaysAgo === null ? {} : { reportedDate: d(-reportedDaysAgo), reportedTime: "16:20" }),
+    ...(reportedDaysAgo === null ? { reportedDate: allottedNow().allottedDate, reportedTime: allottedNow().allottedTime } : { reportedDate: d(-reportedDaysAgo), reportedTime: "16:20" }),
     expectedRepairDate: d(i.expectedRepairInDays), expectedRepairTime: "18:00",
   },
 });
@@ -252,7 +253,7 @@ async function ensureAllotment(plan: AllotPlan, tv: any, project: any, a: Actors
     const veh = await vehicleOf(plan.vehicle);
     const drv = plan.driver ? await driverOf(plan.driver) : null;
     await allotVehicle({
-      trackupNumber: tv.trackupNumber, pifNumber: tv.pifNumber, vehicleId: String(veh._id), ...(drv ? { driverId: String(drv._id) } : {}),
+      ...allottedNow(), trackupNumber: tv.trackupNumber, pifNumber: tv.pifNumber, vehicleId: String(veh._id), ...(drv ? { driverId: String(drv._id) } : {}),
       remarks: plan.remarks, expectedReleaseDate: end, expectedReleaseTime: "21:00", nextAvailableDate: addDays(end, 1), nextAvailableTime: "09:00",
     }, rbp);
     t.add("allotments", true);

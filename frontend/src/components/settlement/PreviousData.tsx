@@ -12,6 +12,7 @@ import { todayIst } from "@/utils/dates";
 import { formatDate, formatDateTime, formatInr } from "@/utils/format";
 import { newSubmissionKey, sanitizeAmount } from "@/utils/rsa";
 import type { SettlementOptions, SuspenseRecords } from "@/utils/settlement";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 export interface PreviousRecord {
   _id: string; entryId: string; revision: number; status: "DRAFT" | "SUBMITTED"; fromDate: string; toDate: string; paymentDate: string; paymentMode: string;
@@ -74,6 +75,7 @@ export function PreviousDataPanel({ who, total, onSuspense }: { who: Identity; t
   const [confirm, setConfirm] = useState<{ action: "SUBMIT" | "DELETE"; entry: PreviousEntry } | null>(null);
   const [, setError] = useErrorState<string>("");
   const [busy, setBusy] = useState(false);
+  const when = useActionDate("Submission");
   const entries = list.data ?? [];
   const changed = (s?: SuspenseRecords) => {
     if (s) onSuspense(s);
@@ -82,11 +84,12 @@ export function PreviousDataPanel({ who, total, onSuspense }: { who: Identity; t
 
   async function run() {
     if (!confirm) return;
+    if (confirm.action === "SUBMIT" && when.error) return setError(when.error);
     setBusy(true);
     setError("");
     try {
       const path = `${url(who)}/${confirm.entry.entryId}`;
-      const r = confirm.action === "SUBMIT" ? await request<Saved>(`${path}/submit`, "POST", {}) : await request<Partial<Saved>>(path, "DELETE");
+      const r = confirm.action === "SUBMIT" ? await request<Saved>(`${path}/submit`, "POST", { ...when.body }) : await request<Partial<Saved>>(path, "DELETE");
       changed(r.suspense);
     } catch (e) {
       setError((e as Error).message);
@@ -113,7 +116,9 @@ export function PreviousDataPanel({ who, total, onSuspense }: { who: Identity; t
           title={confirm.action === "SUBMIT" ? "Submit previous data?" : "Delete draft?"}
           message={confirm.action === "SUBMIT" ? "This records a completed Daily Payment, adds it to the Suspense Amount, and can then only be changed by a recorded correction." : "This draft is removed. It has not counted towards any amount."}
           confirmLabel={confirm.action === "SUBMIT" ? "Submit" : "Delete"} busy={busy} onConfirm={run} onCancel={() => setConfirm(null)}
-        />
+        >
+          {confirm.action === "SUBMIT" && when.field}
+        </ConfirmDialog>
       )}
     </>
   );
@@ -138,16 +143,18 @@ export function PreviousDataForm({ who, mode, entry, onSaved, onCancel }: { who:
   const [, setError] = useErrorState<string>("");
   const [busy, setBusy] = useState(false);
   const key = useRef(newSubmissionKey()); // the same key on retry, so one entry is never saved twice
+  const when = useActionDate(mode === "CORRECT" ? "Correction" : "Submission");
   const set = (k: keyof typeof f, v: string) => setF((s) => ({ ...s, [k]: v }));
   const row = (i: number, patch: Partial<Expense>) => setExpenses((l) => l.map((x, n) => (n === i ? { ...x, ...patch } : x)));
   const today = todayIst();
   const options = opts.data?.dailyExpenseOptions ?? [];
 
   async function save(submit: boolean) {
+    if (submit && mode !== "EDIT" && when.error) return setError(when.error);
     setBusy(true);
     setError("");
     const { salaryAdvance, diesel, food, reason, ...rest } = f;
-    const body = { ...rest, cashInHand, salaryAdvance, foodAmount: food, dieselEntries: diesel ? [{ amount: diesel }] : [], expenses, idempotencyKey: key.current };
+    const body = { ...rest, ...(submit && mode !== "EDIT" ? when.body : {}), cashInHand, salaryAdvance, foodAmount: food, dieselEntries: diesel ? [{ amount: diesel }] : [], expenses, idempotencyKey: key.current };
     try {
       const r = mode === "CORRECT"
         ? await request<Saved>(`${url(who)}/${entry!.entryId}/corrections`, "POST", { ...body, reason, revision: old!.revision })
@@ -212,6 +219,7 @@ export function PreviousDataForm({ who, mode, entry, onSaved, onCancel }: { who:
         </div>
       ))}
       <button type="button" className="btn btn-outline btn-sm" onClick={() => setExpenses((l) => [...l, { optionKey: "", description: "", amount: "" }])}>+ Add expense</button>
+      {mode !== "EDIT" && when.field}
       <p className="muted">Enter the values exactly as on the original record. Submit records a completed Daily Payment at once. A draft can be edited or deleted; a submitted entry changes only through a recorded correction.</p>
       <div className="actions-row">
         <button type="button" className="btn btn-outline" onClick={onCancel} disabled={busy}>Cancel</button>

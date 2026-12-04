@@ -21,8 +21,8 @@ export default function RbpApprovalPanel({ budget }: { budget: Budget; onChanged
         <div>
           <h3 className="sub">Approval status</h3>
           <ApprovalBadge status={status} />{" "}
-          {status === "PENDING" && <span className="muted">V{budget.submittedVersion} submitted {formatDateTime(budget.submittedAt)} by {budget.submittedBy}</span>}
-          {status === "APPROVED" && <span className="muted">V{budget.approvedVersion} approved by {budget.reviewedBy} on {formatDateTime(budget.reviewedAt)}</span>}
+          {status === "PENDING" && <span className="muted">V{budget.submittedVersion} submitted {formatDateTime(budget.submittedOn ?? budget.submittedAt)} by {budget.submittedBy}</span>}
+          {status === "APPROVED" && <span className="muted">V{budget.approvedVersion} approved by {budget.reviewedBy} on {formatDateTime(budget.reviewedOn ?? budget.reviewedAt)}</span>}
         </div>
       </div>
       {status === "DRAFT" && <p className="muted">Saved as a draft. Use Edit Budget, then Save &amp; Submit for Approval to send it to RSOM.</p>}

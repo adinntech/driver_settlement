@@ -69,6 +69,8 @@ const paymentSchema = new Schema(
     submittedBy: { type: String, required: true },
     submittedRole: { type: String, enum: ["RBP", "RSA"], default: "RBP" }, // Driver Payments is shared by RBP and RSA: one record, either role may enter it
     submittedAt: { type: Date, required: true },
+    submittedOn: Date, // business date & time (submittedAt / reviewedAt stay system time)
+    reviewedOn: Date,
     reviewedBy: String,
     reviewedRole: String,
     reviewedAt: Date,
@@ -110,6 +112,7 @@ const eventSchema = new Schema(
     username: { type: String, required: true },
     role: { type: String, required: true },
     comment: String,
+    businessOn: Date, // business date & time typed for the action (createdAt stays the server's)
     amount: Number,
     snapshot: Schema.Types.Mixed, // the full form data of this version (SUBMITTED / RESUBMITTED)
   },

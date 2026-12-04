@@ -16,6 +16,7 @@ import { statusOf } from "@/utils/budgetDescribe";
 import { formatDate, formatDateTime, formatInr } from "@/utils/format";
 
 interface Row {
+  submittedOn?: string | null;
   budgetId: string;
   status: string;
   trackupNumber: string;
@@ -143,7 +144,7 @@ function Dashboard() {
                       <td>V{r.version}</td>
                       <td><strong>{formatInr(r.total)}</strong></td>
                       <td>{r.submittedBy}</td>
-                      <td>{formatDateTime(r.submittedAt)}</td>
+                      <td>{formatDateTime(r.submittedOn ?? r.submittedAt)}</td>
                       <td><ApprovalBadge status={statusOf(r.status)} /></td>
                       <td>
                         <Link href={`/rsom/review?budget=${r.budgetId}`} className="btn btn-outline btn-sm">

@@ -14,6 +14,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
+import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
 
 const { addDaysYmd, todayIst } = await import("../src/utils/dates.js");
 const day = (n: number) => addDaysYmd(todayIst(), n);

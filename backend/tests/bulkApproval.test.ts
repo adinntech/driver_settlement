@@ -17,6 +17,7 @@ import path from "node:path";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
 import { approveBulk } from "../../frontend/src/utils/bulkApproval.js";
+import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
 
 const { config: cfg } = await import("../src/config/index.js");
 cfg.mongoUri = process.env.MONGO_URI!;

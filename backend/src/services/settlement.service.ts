@@ -22,6 +22,7 @@ import { daysBetween, dailyData, finalData, finalPeriod, recalcMileage, FINAL_EX
 import { notifyRole, notifyUsername } from "./notification.service.js";
 import { checkAdvanceEligibility, listEligibleProjects, projectContext, viewBudget, viewDriver, type EligibleQuery } from "./rsa.service.js";
 import { dataEntry } from "../config/dataEntry.js";
+import { businessRange } from "../utils/businessDate.js";
 
 /**
  * Daily vehicle payments and final driver settlements.
@@ -76,10 +77,10 @@ async function nextNumber(category: PaymentCategory, now: Date, session?: mongoo
   return `${prefix}-${String(c.seq).padStart(6, "0")}/${fy}`;
 }
 
-async function logEvent(p: any, action: string, username: string, role: string, extra: { fromStatus?: string; comment?: string; snapshot?: unknown } = {}, session?: mongoose.ClientSession) {
+async function logEvent(p: any, action: string, username: string, role: string, extra: { fromStatus?: string; comment?: string; snapshot?: unknown; businessOn?: Date } = {}, session?: mongoose.ClientSession) {
   await SettlementPaymentEvent.create([{
     payment: p._id, paymentNumber: p.paymentNumber, category: p.category, version: p.version, action, fromStatus: extra.fromStatus, toStatus: p.status,
-    username, role, comment: extra.comment, amount: p.amount, snapshot: extra.snapshot,
+    username, role, comment: extra.comment, amount: p.amount, snapshot: extra.snapshot, businessOn: extra.businessOn,
   }], { session });
 }
 
@@ -115,10 +116,10 @@ export async function settlementContext(tvId: string) {
   const days = Number(bd.numberOfDays) || camp.totalDays || 0;
   const driverChange = await pendingDriverChange(ctx._raw.driver);
   const [advances, dailyAdvances, existingFinal, rsaEntries, suspense]: any[] = await Promise.all([
-    DriverAdvance.find({ driver: ctx._raw.driver, submittedAt: { $gte: new Date(`${camp.fromDate ?? "1970-01-01"}T00:00:00+05:30`) } }).select("finalAdvanceAmount workingDays submittedAt submittedBy").sort({ submittedAt: 1 }).lean(),
+    DriverAdvance.find({ driver: ctx._raw.driver, ...businessRange("advanceOn", "submittedAt", { $gte: new Date(`${camp.fromDate ?? "1970-01-01"}T00:00:00+05:30`) }) }).select("finalAdvanceAmount workingDays advanceOn submittedAt submittedBy").sort({ submittedAt: 1 }).lean(),
     SettlementPayment.find({ trackingVehicle: tvId, driver: ctx._raw.driver, category: "DAILY", status: { $ne: "REJECTED" } }).select("paymentNumber status fromDate toDate amount submittedAt completion data.salaryAdvance data.dieselTotal data.foodAmount data.cashInHand data.dieselEntries").sort({ fromDate: 1 }).lean(),
     SettlementPayment.findOne({ category: "FINAL", trackingVehicle: tvId, driver: ctx._raw.driver }).sort({ submittedAt: -1 }).select("paymentNumber status").lean(),
-    RsaPayment.find({ trackingVehicle: tvId }).select("paymentNumber entryDateTime totalPayable cashInHand dieselEntries").sort({ entryDateTime: -1 }).limit(100).lean(),
+    RsaPayment.find({ trackingVehicle: tvId }).select("paymentNumber entryOn entryDateTime totalPayable cashInHand dieselEntries").sort({ entryDateTime: -1 }).limit(100).lean(),
     suspenseFor(tvId, ctx._raw.driver, camp.fromDate),
   ]);
   return {
@@ -129,7 +130,7 @@ export async function settlementContext(tvId: string) {
     existingFinal: existingFinal ? { paymentNumber: existingFinal.paymentNumber, status: existingFinal.status } : null,
     suspense: { rows: suspense.rows, total: suspense.total }, // every line behind prefill.suspenseAmount
     // the driver advances and the on-road report (existing payment records of this driver on this vehicle)
-    advances: advances.map((a: any) => ({ source: "Driver Advance", date: a.submittedAt, amount: a.finalAdvanceAmount ?? 0, note: `${a.workingDays} working days · ${a.submittedBy}` })),
+    advances: advances.map((a: any) => ({ source: "Driver Advance", date: a.advanceOn ?? a.submittedAt, amount: a.finalAdvanceAmount ?? 0, note: `${a.workingDays} working days · ${a.submittedBy}` })),
     // previous payments of this project vehicle: daily settlements (any status but rejected) and the RSA payment entries
     previousPayments: [
       ...dailyAdvances.map((p: any) => ({
@@ -139,7 +140,7 @@ export async function settlementContext(tvId: string) {
         referenceNumber: p.completion?.referenceNumber ?? null,
       })),
       ...rsaEntries.map((p: any) => ({
-        source: "RSA", paymentNumber: p.paymentNumber, status: "ENTERED", date: new Date(new Date(p.entryDateTime).getTime() + 5.5 * 3600_000).toISOString().slice(0, 10), amount: p.totalPayable,
+        source: "RSA", paymentNumber: p.paymentNumber, status: "ENTERED", date: new Date(new Date(p.entryOn ?? p.entryDateTime).getTime() + 5.5 * 3600_000).toISOString().slice(0, 10), amount: p.totalPayable,
         mode: p.cashInHand ? "Cash" : [...new Set((p.dieselEntries ?? []).map((x: any) => x.mode).filter(Boolean))].join(", ") || "ePayment",
         bankName: (p.dieselEntries ?? []).map((x: any) => x.reference).filter(Boolean).join(", ") || null,
       })),
@@ -163,7 +164,7 @@ const shape = (p: any) => ({
   trackingVehicle: String(p.trackingVehicle), trackupNumber: p.trackupNumber, pifNumber: p.pifNumber ?? null, jsNumber: p.jsNumber ?? null, clientName: p.clientName ?? null, projectType: p.projectType,
   vehicleNo: p.vehicleNo ?? null, driverNumber: p.driverNumber ?? null, driverName: p.driverName ?? null, fromDate: p.fromDate, toDate: p.toDate, amount: p.amount,
   bank: p.bank ? { accountName: p.bank.accountName ?? null, bankName: p.bank.bankName ?? null, ifscCode: p.bank.ifscCode ?? null, accountMasked: p.bank.accountMasked ?? null } : null,
-  submittedBy: p.submittedBy, submittedRole: p.submittedRole ?? "RBP", submittedAt: p.submittedAt, reviewedBy: p.reviewedBy ?? null, reviewedRole: p.reviewedRole ?? null, reviewedAt: p.reviewedAt ?? null,
+  submittedBy: p.submittedBy, submittedRole: p.submittedRole ?? "RBP", submittedOn: p.submittedOn ?? null, reviewedOn: p.reviewedOn ?? null, submittedAt: p.submittedAt, reviewedBy: p.reviewedBy ?? null, reviewedRole: p.reviewedRole ?? null, reviewedAt: p.reviewedAt ?? null,
   rejectionReason: p.rejectionReason ?? null, previousData: !!p.previousDataEntry, approver: APPROVER[p.category as PaymentCategory], exportedAt: p.exportedAt ?? null, exportCount: p.exportCount ?? 0,
   completion: p.completion ? { referenceNumber: p.completion.referenceNumber, referenceDate: p.completion.referenceDate ?? null, paymentDate: p.completion.paymentDate, paymentMode: p.completion.paymentMode, bankName: p.completion.bankName ?? null, transactionMasked: p.completion.transactionMasked ?? null, remarks: p.completion.remarks ?? null, completedBy: p.completion.completedBy, completedAt: p.completion.completedAt } : null,
 });
@@ -177,7 +178,7 @@ export async function getSettlement(id: string) {
   return {
     ...shape(p), data: p.data,
     budgetComparison: p.category === "FINAL" ? await budgetComparisonFor(p) : null,
-    history: events.map((e) => ({ action: e.action, version: e.version, fromStatus: e.fromStatus ?? null, toStatus: e.toStatus ?? null, username: e.username, role: e.role, comment: e.comment ?? null, amount: e.amount ?? null, createdAt: e.createdAt })),
+    history: events.map((e) => ({ action: e.action, version: e.version, fromStatus: e.fromStatus ?? null, toStatus: e.toStatus ?? null, username: e.username, role: e.role, comment: e.comment ?? null, amount: e.amount ?? null, businessOn: e.businessOn ?? null, createdAt: e.createdAt })),
   };
 }
 
@@ -209,7 +210,7 @@ export function listFilter(q: ListQuery, role: RoleKey) {
   if (q.to && YMD.test(q.to)) and.push({ fromDate: { $lte: q.to } });
   if (q.approvedOn && YMD.test(q.approvedOn)) { // the IST day of approval (Bulk Entry)
     const start = new Date(`${q.approvedOn}T00:00:00+05:30`);
-    if (!Number.isNaN(start.getTime())) and.push({ reviewedAt: { $gte: start, $lt: new Date(start.getTime() + 86_400_000) } });
+    if (!Number.isNaN(start.getTime())) and.push(businessRange("reviewedOn", "reviewedAt", { $gte: start, $lt: new Date(start.getTime() + 86_400_000) }));
   }
   return { $and: and };
 }
@@ -280,7 +281,7 @@ export async function recordPreviousData(h: any, username: string, now = new Dat
   const [doc]: any[] = await SettlementPayment.create([{
     ...refs, bank: undefined, allotment: h.allotment, vehicle: h.vehicle, driver: h.driver, vehicleNo: h.vehicleNo, driverNumber: h.driverNumber, driverName: h.driverName,
     paymentNumber: await nextNumber("DAILY", now), category: "DAILY", status: "COMPLETED", version: h.revision, jsNumber: h.trackupNumber,
-    fromDate: h.fromDate, toDate: h.toDate, amount: h.amount, data, completion, submittedBy: username, submittedRole: "RSA", submittedAt: now,
+    fromDate: h.fromDate, toDate: h.toDate, amount: h.amount, data, completion, submittedBy: username, submittedRole: "RSA", submittedAt: now, submittedOn: h.submittedOn ?? undefined,
     idempotencyKey: `previous:${h.entryId}`, previousDataEntry: h.entryId,
   }]);
   await logEvent(doc, "COMPLETED", username, "RSA", { comment: note, snapshot: data });
@@ -389,7 +390,7 @@ async function applySuspense(data: any, trackingVehicle: string, driver: string,
 /** Finals of one driver are saved one at a time (on any project), so two cannot recover the same driver change. */
 const payLock = (category: PaymentCategory, tvId: string, driver: string) => (category === "FINAL" ? `FINAL:${driver}` : `DAILY:${tvId}:${driver}`);
 
-export async function submitSettlement(category: PaymentCategory, tvId: string, input: unknown, username: string, role: EntryRole | Date = "RBP", now = new Date()) {
+export async function submitSettlement(category: PaymentCategory, tvId: string, input: unknown, username: string, role: EntryRole | Date = "RBP", now = new Date(), on?: Date) {
   if (role instanceof Date) [now, role] = [role, "RBP"]; // older call shape (username, now)
   if (category !== "DAILY" && category !== "FINAL") throw new AppError("Unknown payment category", 400);
   if (!ENTRY_ROLES.includes(role)) throw new AppError("Only RBP or RSA can enter driver payments", 403);
@@ -421,9 +422,9 @@ export async function submitSettlement(category: PaymentCategory, tvId: string, 
       const [doc]: any[] = await SettlementPayment.create([{
         ...refs, paymentNumber: await nextNumber(category, now, session), category, status: "PENDING", version: 1,
         jsNumber: ctx.trackupNumber,
-        fromDate: built.fromDate, toDate: built.toDate, amount: built.amount, data: built.data, submittedBy: username, submittedRole: entryRole, submittedAt: now, idempotencyKey: built.key, finalLock,
+        fromDate: built.fromDate, toDate: built.toDate, amount: built.amount, data: built.data, submittedBy: username, submittedRole: entryRole, submittedAt: now, submittedOn: on, idempotencyKey: built.key, finalLock,
       }], { session });
-      await logEvent(doc, "SUBMITTED", username, entryRole, { snapshot: built.data }, session);
+      await logEvent(doc, "SUBMITTED", username, entryRole, { snapshot: built.data, businessOn: on }, session);
       return doc.toObject();
     });
     });
@@ -442,7 +443,7 @@ export async function submitSettlement(category: PaymentCategory, tvId: string, 
 }
 
 /** RBP corrects a rejected entry: a new version is created (the old one stays in the history) and it goes back for approval. */
-export async function resubmitSettlement(id: string, input: unknown, username: string, comment: unknown, role: EntryRole | Date = "RBP", now = new Date()) {
+export async function resubmitSettlement(id: string, input: unknown, username: string, comment: unknown, role: EntryRole | Date = "RBP", now = new Date(), on?: Date) {
   if (role instanceof Date) [now, role] = [role, "RBP"];
   if (!ENTRY_ROLES.includes(role)) throw new AppError("Only RBP or RSA can correct driver payments", 403);
   const entryRole = role;
@@ -469,13 +470,13 @@ export async function resubmitSettlement(id: string, input: unknown, username: s
       const u: any = await SettlementPayment.findOneAndUpdate(
         { _id: id, status: "REJECTED", version: p.version },
         {
-          $set: { status: "PENDING", version: p.version + 1, data: built.data, amount: built.amount, fromDate: built.fromDate, toDate: built.toDate, submittedBy: username, submittedRole: entryRole, submittedAt: now, ...(p.category === "FINAL" ? { finalLock: `${p.allotment}:${p.driver}` } : {}) },
-          $unset: { reviewedBy: 1, reviewedRole: 1, reviewedAt: 1, rejectionReason: 1 },
+          $set: { status: "PENDING", version: p.version + 1, data: built.data, amount: built.amount, fromDate: built.fromDate, toDate: built.toDate, submittedBy: username, submittedRole: entryRole, submittedAt: now, submittedOn: on, ...(p.category === "FINAL" ? { finalLock: `${p.allotment}:${p.driver}` } : {}) },
+          $unset: { reviewedOn: 1, reviewedBy: 1, reviewedRole: 1, reviewedAt: 1, rejectionReason: 1 },
         },
         { returnDocument: "after", session },
       ).lean();
       if (!u) throw new AppError("This payment was just changed by someone else; refresh and retry", 409);
-      await logEvent(u, "RESUBMITTED", username, entryRole, { fromStatus: "REJECTED", comment: note || undefined, snapshot: built.data }, session);
+      await logEvent(u, "RESUBMITTED", username, entryRole, { fromStatus: "REJECTED", comment: note || undefined, snapshot: built.data, businessOn: on }, session);
       return u;
     });
     });
@@ -492,7 +493,7 @@ export async function resubmitSettlement(id: string, input: unknown, username: s
 
 // ------------------------------------------------------------------------------------------------ approve / reject
 
-export async function reviewSettlement(id: string, decision: "APPROVE" | "REJECT", user: { username: string; role: RoleKey }, input: { reason?: unknown; comment?: unknown; version?: unknown }, now = new Date()) {
+export async function reviewSettlement(id: string, decision: "APPROVE" | "REJECT", user: { username: string; role: RoleKey }, input: { reason?: unknown; comment?: unknown; version?: unknown }, now = new Date(), on?: Date) {
   if (!validId(id)) throw new AppError("Invalid payment id", 400);
   const p: any = await SettlementPayment.findById(id).lean();
   if (!p) throw new AppError("Payment not found", 404);
@@ -510,13 +511,13 @@ export async function reviewSettlement(id: string, decision: "APPROVE" | "REJECT
     const u: any = await SettlementPayment.findOneAndUpdate(
       { _id: id, status: "PENDING", version: p.version },
       {
-        $set: { status, reviewedBy: user.username, reviewedRole: user.role, reviewedAt: now, ...(decision === "REJECT" ? { rejectionReason: reason } : {}) },
+        $set: { status, reviewedBy: user.username, reviewedRole: user.role, reviewedAt: now, reviewedOn: on, ...(decision === "REJECT" ? { rejectionReason: reason } : {}) },
         ...(decision === "REJECT" ? { $unset: { finalLock: 1 } } : {}), // a rejected final no longer blocks a corrected or new one
       },
       { returnDocument: "after", session },
     ).lean();
     if (!u) throw new AppError("This payment was just decided by someone else; refresh to see its status", 409);
-    await logEvent(u, status, user.username, user.role, { fromStatus: "PENDING", comment: (decision === "REJECT" ? reason : comment) || undefined }, session);
+    await logEvent(u, status, user.username, user.role, { fromStatus: "PENDING", comment: (decision === "REJECT" ? reason : comment) || undefined, businessOn: on }, session);
     return u;
   });
   await notifyUsername(p.submittedBy, {

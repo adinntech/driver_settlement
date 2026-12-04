@@ -27,7 +27,7 @@ test("the total adds different row amounts exactly", () => {
 
 test("each reason maps to the individual form's fields", () => {
   const body = (reason: string) => bulkBody({ reason, amount: "500", date, description: "Parking" }, "key-12345") as Record<string, unknown>;
-  assert.deepEqual(body("Fuel").dieselEntries, [{ amount: "500" }]);
+  assert.deepEqual(body("Fuel").dieselEntries, [{ amount: "500", date }]);
   assert.equal(body("Food").foodAmount, "500");
   for (const r of ["Toll", "Travel", "Permit", "Service"]) assert.deepEqual(body(r).expenses, [{ optionKey: r.toUpperCase(), amount: "500" }]);
   assert.deepEqual(body("Others").expenses, [{ optionKey: "OTHERS", amount: "500", description: "Parking" }]);
@@ -44,7 +44,7 @@ test("one request per vehicle with its own reason, amount and key; a failure doe
     return { paymentNumber: "DVP-1" };
   });
   assert.deepEqual(calls, ["a", "b", "c"].map((x) => [`/settlements/projects/${x}/daily`, `bulk-batch1-${x}`]));
-  assert.deepEqual([bodies[0].dieselEntries, bodies[1].expenses, bodies[2].foodAmount], [[{ amount: "100" }], [{ optionKey: "TOLL", amount: "500" }], "250"]);
+  assert.deepEqual([bodies[0].dieselEntries, bodies[1].expenses, bodies[2].foodAmount], [[{ amount: "100", date }], [{ optionKey: "TOLL", amount: "500" }], "250"]);
   assert.deepEqual(out.map((r) => r.ok), [true, false, true]);
   assert.match(out[1].message, /already covers/);
 });

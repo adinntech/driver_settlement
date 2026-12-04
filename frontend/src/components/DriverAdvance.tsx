@@ -9,6 +9,7 @@ import { request } from "@/services/api";
 import type { Driver, DriverAdvanceRow } from "@/types/domain";
 import { advancePreview, money, newSubmissionKey, ROUNDING_TEXT, sanitizeWorkingDays, toAdvancePayload, validateAdvance } from "@/utils/driverAdvance";
 import { formatDateTime } from "@/utils/format";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 const KV = ({ k, v }: { k: string; v: React.ReactNode }) => (
   <div>
@@ -53,8 +54,8 @@ export function AdvanceForm({
 
 /** Confirmation summary shown before anything is saved. */
 export function AdvanceConfirm({
-  driver, days, salary, busy, onBack, onConfirm,
-}: { driver: Pick<Driver, "driverNumber" | "driverName">; days: string; salary: number; busy?: boolean; onBack: () => void; onConfirm: () => void }) {
+  driver, days, salary, busy, onBack, onConfirm, children,
+}: { driver: Pick<Driver, "driverNumber" | "driverName">; days: string; salary: number; busy?: boolean; onBack: () => void; onConfirm: () => void; children?: React.ReactNode }) {
   const p = advancePreview(days, salary);
   if (!p) return null;
   return (
@@ -68,6 +69,7 @@ export function AdvanceConfirm({
         <KV k="Final Advance Amount" v={<strong>{money(p.advance)}</strong>} />
       </dl>
       <p className="muted">The amounts are recalculated and saved by the server.</p>
+      {children}
       <div className="actions-row">
         <button className="btn btn-outline" onClick={onBack} disabled={busy}>Back</button>
         <button className="btn btn-primary" onClick={onConfirm} disabled={busy}>{busy ? "Submitting…" : "Confirm & Submit"}</button>
@@ -95,7 +97,7 @@ export function AdvanceHistoryTable({
               <tbody>
                 {items.map((a) => (
                   <tr key={a._id}>
-                    <td>{formatDateTime(a.submittedAt)}</td>
+                    <td>{formatDateTime(a.advanceOn ?? a.submittedAt)}</td>
                     <td>{a.workingDays}</td>
                     <td>{money(a.perDaySalary)}</td>
                     <td>{money(a.eligibleAdvanceAmount)}</td>
@@ -126,7 +128,7 @@ export function AdvanceDetail({ a, onClose }: { a: DriverAdvanceRow; onClose: ()
       <dl className="kv allot-proj" data-section="advance-detail">
         <KV k="Driver Number" v={a.driverNumber} />
         <KV k="Driver Name" v={a.driverName} />
-        <KV k="Submitted" v={formatDateTime(a.submittedAt)} />
+        <KV k="Submitted" v={formatDateTime(a.advanceOn ?? a.submittedAt)} />
         <KV k="Submitted By" v={a.submittedBy} />
         <KV k="Overall Working Days" v={a.workingDays} />
         <KV k="Per Day Salary (used)" v={money(a.perDaySalary)} />
@@ -154,17 +156,20 @@ export default function DriverAdvancePanel({ driver }: { driver: Driver }) {
   const [view, setView] = useState<DriverAdvanceRow | null>(null);
   const key = useRef(newSubmissionKey()); // same key for every click / retry of one form session
   const inflight = useRef(false);
+  const when = useActionDate("Advance");
   const hist = useApi<Page>(`/drivers/${driver._id}/advances?page=${page}&limit=10`);
 
   async function submit() {
     if (inflight.current) return; // double-click guard
+    if (when.error) return setError(when.error);
     inflight.current = true;
     setBusy(true);
     try {
-      await request(`/drivers/${driver._id}/advances`, "POST", toAdvancePayload(days, key.current));
+      await request(`/drivers/${driver._id}/advances`, "POST", { ...toAdvancePayload(days, key.current), ...when.body });
       toast("Advance submitted successfully");
       key.current = newSubmissionKey(); // the next advance is a new submission
       setDays("");
+      when.reset();
       setConfirm(false);
       setOpen(false);
       setError(null);
@@ -188,7 +193,7 @@ export default function DriverAdvancePanel({ driver }: { driver: Driver }) {
         <AdvanceForm salary={driver.salary} days={days} onDays={setDays} busy={busy}
           onSubmit={() => { if (!validateAdvance(days, driver.salary)) { setError(null); setConfirm(true); } }} />
       )}
-      {confirm && <AdvanceConfirm driver={driver} days={days} salary={driver.salary} busy={busy} onBack={() => setConfirm(false)} onConfirm={submit} />}
+      {confirm && <AdvanceConfirm driver={driver} days={days} salary={driver.salary} busy={busy} onBack={() => setConfirm(false)} onConfirm={submit}>{when.field}</AdvanceConfirm>}
       {hist.loading ? (
         <Skeleton rows={3} />
       ) : hist.error || !hist.data ? (

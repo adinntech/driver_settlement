@@ -43,6 +43,7 @@ export function validateDailyInput(input: unknown, bounds: DailyDateBounds = {})
   if (isDate(b.fromDate) && isDate(b.toDate) && b.toDate >= b.fromDate && daysBetween(b.fromDate, b.toDate) > 62) errors.push("A daily payment can cover at most 62 days");
   const v = validatePaymentInput(b);
   errors.push(...v.errors);
+  if (dataEntry.enabled && v.data?.diesel.some((x) => !x.date)) errors.push("Every diesel entry needs its date");
   if (errors.length || !v.data) return { errors, data: null };
   return { errors, data: { ...v.data, fromDate: b.fromDate as string, toDate: b.toDate as string } };
 }
@@ -51,7 +52,7 @@ export function dailyData(d: DailyInput) {
   const t = calculatePayable(d);
   return {
     paymentFor: d.paymentFor, fromDate: d.fromDate, toDate: d.toDate, cashInHand: d.cashInHand,
-    dieselEntries: d.diesel.map((x) => ({ amount: rupees(x.amountPaise), mode: x.mode, reference: x.reference })),
+    dieselEntries: d.diesel.map((x) => ({ amount: rupees(x.amountPaise), mode: x.mode, reference: x.reference, ...(x.date ? { date: x.date } : {}) })),
     foodAmount: rupees(d.foodPaise), salaryAdvance: rupees(d.salaryAdvancePaise),
     expenses: d.expenses.map((e) => ({ optionKey: e.optionKey, optionLabel: e.optionLabel, description: e.description, amount: rupees(e.amountPaise), deduct: e.deduct, isDefault: e.isDefault })),
     dieselTotal: rupees(t.dieselP), expenseTotal: rupees(t.expenseAddP), deductTotal: rupees(t.expenseDeductP),

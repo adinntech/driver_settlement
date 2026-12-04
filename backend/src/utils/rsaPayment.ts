@@ -1,4 +1,5 @@
 import { DESCRIPTION_REQUIRED, DIESEL_PAYMENT_MODES, EXPENSE_OPTIONS, PAYMENT_FOR } from "../config/rsaOptions.js";
+import { isYmd } from "./dates.js";
 
 type Obj = Record<string, unknown>;
 const blank = (v: unknown) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
@@ -28,7 +29,7 @@ export function parseAmountPaise(raw: unknown): { paise: number | null; error: s
 }
 export const rupees = (p: number) => p / 100;
 
-export interface DieselIn { amountPaise: number; mode: string | null; reference: string | null }
+export interface DieselIn { amountPaise: number; mode: string | null; reference: string | null; date?: string }
 export interface ExpenseIn { optionKey: string; optionLabel: string; description: string | null; amountPaise: number; deduct: boolean; isDefault: boolean }
 export interface PaymentInput {
   paymentFor: (typeof PAYMENT_FOR)[number] | null;
@@ -101,7 +102,8 @@ export function validatePaymentInput(input: unknown): { errors: string[]; data: 
           if (!DIESEL_PAYMENT_MODES.includes(e.mode as string)) errors.push(`Diesel entry ${i + 1} payment mode is not valid`);
           else mode = e.mode as string;
         }
-        diesel.push({ amountPaise: amt, mode, reference: text(e.reference, `Diesel entry ${i + 1} reference`, 120) });
+        diesel.push({ amountPaise: amt, mode, reference: text(e.reference, `Diesel entry ${i + 1} reference`, 120), ...(isYmd(e.date) ? { date: e.date } : {}) });
+        if (!blank(e.date) && !isYmd(e.date)) errors.push(`Diesel entry ${i + 1} date is invalid`);
       });
     }
   }

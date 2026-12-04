@@ -13,6 +13,8 @@ import {
   PAYMENT_FOR_LABEL, amountPaise, dash, emptyDieselDraft, emptyExpenseDraft, emptyPaymentForm, money, newSubmissionKey, overlapWarnings, rowId, sanitizeAmount, toPaymentPayload,
   totals, validateDieselDraft, validateExpenseDraft, validatePaymentForm, type DieselDraft, type ExpenseDraft, type ExpenseRow, type PaymentForm, type RsaContext, type RsaOptions, type RsaPaymentRow,
 } from "@/utils/rsa";
+import { useActionDate } from "@/components/ui/ActionDate";
+import { dataEntry } from "@/utils/dataEntry";
 
 const KV = ({ k, v }: { k: string; v: ReactNode }) => (
   <div>
@@ -96,13 +98,13 @@ export function PaymentHistoryTable({
                   return (
                     <Fragment key={p._id}>
                       <tr className={isOpen ? "rsa-row-open" : undefined}>
-                        <td>{formatDateTime(p.entryDateTime).split(",")[0]}</td>
+                        <td>{formatDateTime(p.entryOn ?? p.entryDateTime).split(",")[0]}</td>
                         <td><strong className="num">{p.paymentNumber}</strong></td>
                         <td>{money(Math.round(p.totalPayable * 100))}</td>
                         <td>{dash(p.mode)}</td>
                         <td>{dash(p.bankName)}</td>
                         <td>{dash(p.chequeNo)}</td>
-                        <td>{formatDateTime(p.entryDateTime)}</td>
+                        <td>{formatDateTime(p.entryOn ?? p.entryDateTime)}</td>
                         <td>{p.createdBy}</td>
                         <td>{p.paymentStatus === "ENTERED" ? "Entered" : dash(p.paymentStatus)}</td>
                         <td>
@@ -189,7 +191,7 @@ export function PaymentFormPanel({
         <label>To Date</label>
         <div className="rsa-ro" data-field="to-date">{ctx.campaignToDate ? formatDate(ctx.campaignToDate) : "—"}</div>
         <label>Entry Date &amp; Time</label>
-        <div className="rsa-ro" data-field="entry-time">{formatDateTime(ctx.entryDateTime)} <small className="muted">(recorded by the server on save)</small></div>
+        <div className="rsa-ro" data-field="entry-time">{dataEntry.enabled ? "Entered when you confirm the payment" : <>{formatDateTime(ctx.entryDateTime)} <small className="muted">(recorded by the server on save)</small></>}</div>
         <label>Cash In Hand</label>
         <label className="rsa-check"><input type="checkbox" checked={form.cashInHand} onChange={(e) => set("cashInHand", e.target.checked)} aria-label="Cash In Hand" /> Cash In Hand</label>
       </div>
@@ -308,7 +310,7 @@ interface DriverView {
   driverNumber: string; driverName: string; driverType: string; mobileNumber: string; perDaySalary: number;
   bank: { accountName: string | null; bankName: string | null; accountNumberMasked: string | null; ifscCode: string | null };
   availability: { status: string | null; projectName: string | null; trackupNumber: string | null; projectFrom: string | null; projectTo: string | null } | null;
-  advances: { _id: string; submittedAt: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number; finalAdvanceAmount: number; submittedBy: string }[];
+  advances: { _id: string; advanceOn?: string | null; submittedAt: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number; finalAdvanceAmount: number; submittedBy: string }[];
   allotment: { vehicleNo: string | null; trackupNumber: string; allottedAt: string | null; driverAssignedAt: string | null; driverAssignedBy: string | null; driverActive: boolean; driverReleasedAt: string | null };
 }
 const AV: Record<string, string> = { AVAILABLE: "Available Now", IN_USE: "In Use – Another Project", NOT_AVAILABLE: "Not Available" };
@@ -338,7 +340,7 @@ export function DriverBody({ d }: { d: DriverView }) {
       {d.advances.length === 0 ? <p className="muted">No advances yet.</p> : (
         <table className="table">
           <thead><tr><th>Date &amp; Time</th><th>Working Days</th><th>Per Day Salary</th><th>Eligible</th><th>Advance</th><th>By</th></tr></thead>
-          <tbody>{d.advances.map((a) => <tr key={a._id}><td>{formatDateTime(a.submittedAt)}</td><td>{a.workingDays}</td><td>{money(Math.round(a.perDaySalary * 100))}</td><td>{money(Math.round(a.eligibleAdvanceAmount * 100))}</td><td>{money(Math.round(a.finalAdvanceAmount * 100))}</td><td>{a.submittedBy}</td></tr>)}</tbody>
+          <tbody>{d.advances.map((a) => <tr key={a._id}><td>{formatDateTime(a.advanceOn ?? a.submittedAt)}</td><td>{a.workingDays}</td><td>{money(Math.round(a.perDaySalary * 100))}</td><td>{money(Math.round(a.eligibleAdvanceAmount * 100))}</td><td>{money(Math.round(a.finalAdvanceAmount * 100))}</td><td>{a.submittedBy}</td></tr>)}</tbody>
         </table>
       )}
       <p className="muted">Read-only. RSA cannot edit driver records.</p>
@@ -408,7 +410,7 @@ export function PaymentDetailBody({ p }: { p: RsaPaymentRow }) {
   return (
     <div className="rsa-detail" data-section="payment-detail-body">
       <dl className="kv" data-section="payment-detail">
-        <KV k="Payment Number" v={p.paymentNumber} /><KV k="Entry Date & Time" v={formatDateTime(p.entryDateTime)} /><KV k="Created By" v={p.createdBy} />
+        <KV k="Payment Number" v={p.paymentNumber} /><KV k="Entry Date & Time" v={formatDateTime(p.entryOn ?? p.entryDateTime)} /><KV k="Created By" v={p.createdBy} />
         <KV k="Trackup Number" v={p.trackupNumber} /><KV k="PIF Number" v={p.pifNumber} /><KV k="Bill Number" v={p.billNumber} /><KV k="Client / Billing Name" v={p.clientName} />
         <KV k="Campaign Period" v={p.campaignFromDate ? `${formatDate(p.campaignFromDate)} – ${p.campaignToDate ? formatDate(p.campaignToDate) : "…"}` : null} /><KV k="Vehicle" v={p.vehicleNo} /><KV k="Driver" v={[p.driverNumber, p.driverName].filter(Boolean).join(" · ")} />
         <KV k="Payment For" v={PAYMENT_FOR_LABEL[p.paymentFor] ?? p.paymentFor} /><KV k="Cash In Hand" v={p.cashInHand ? "Yes" : "No"} />
@@ -485,6 +487,7 @@ export default function RsaPaymentScreen({ tvId, onClose, onSaved }: { tvId: str
   const [historyOpen, setHistoryOpen] = useState(false);
   const key = useRef(newSubmissionKey()); // one key per form session: double-click / retry can only ever save once
   const inflight = useRef(false);
+  const when = useActionDate("Payment entry");
 
   if (ctx.loading || opts.loading) return <Skeleton rows={8} />;
   if (ctx.error || !ctx.data) return <ErrorState message={ctx.error ?? "Project not found"} onRetry={ctx.reload} />;
@@ -498,11 +501,12 @@ export default function RsaPaymentScreen({ tvId, onClose, onSaved }: { tvId: str
     if (!e.length) setConfirm(true);
   }
   async function save() {
+    if (when.error) return setErrors([when.error]);
     if (inflight.current) return;
     inflight.current = true;
     setBusy(true);
     try {
-      const saved = await request<RsaPaymentRow>(`/rsa/projects/${tvId}/payments`, "POST", toPaymentPayload(form, c.paymentFor, key.current));
+      const saved = await request<RsaPaymentRow>(`/rsa/projects/${tvId}/payments`, "POST", { ...toPaymentPayload(form, c.paymentFor, key.current), ...when.body });
       toast(`Payment ${saved.paymentNumber} saved`);
       if (onSaved) {
         onSaved();
@@ -510,6 +514,7 @@ export default function RsaPaymentScreen({ tvId, onClose, onSaved }: { tvId: str
       }
       key.current = newSubmissionKey(); // the next entry is a new submission
       setForm(emptyPaymentForm());
+      when.reset();
       setConfirm(false);
       setErrors([]);
       setPage(1);
@@ -544,7 +549,8 @@ export default function RsaPaymentScreen({ tvId, onClose, onSaved }: { tvId: str
             <KV k="Fuel Cost" v={money(t.diesel)} /><KV k="Food Allowance" v={money(amountPaise(form.foodAmount) ?? 0)} /><KV k="Salary Advance" v={money(amountPaise(form.salaryAdvance) ?? 0)} />
             <KV k="Expenses (net)" v={money(t.expenseNet)} /><KV k="Total Payable" v={<strong>{money(t.total)}</strong>} />
           </dl>
-          <p className="muted">The payment number, entry time and amounts are recorded by the server. Saving an entry does not mean the bank transfer is done.</p>
+          {when.field}
+          <p className="muted">The payment number, system time and amounts are recorded by the server. Saving an entry does not mean the bank transfer is done.</p>
           <div className="actions-row">
             <button className="btn btn-outline" onClick={() => setConfirm(false)} disabled={busy}>Back</button>
             <button className="btn btn-primary" onClick={save} disabled={busy}>{busy ? "Saving…" : "Confirm & Save"}</button>

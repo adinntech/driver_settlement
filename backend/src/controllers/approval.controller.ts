@@ -4,6 +4,7 @@ import {
 } from "../services/approval.service.js";
 import { listNotifications, markAllRead, markRead } from "../services/notification.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
+import { businessAt } from "../utils/businessDate.js";
 
 const wrap =
   (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -32,19 +33,19 @@ export const detail = wrap(async (req, res) => {
 });
 
 export const approve = wrap(async (req, res) => {
-  const data = await approveBudget(String(req.params.id), req.body?.version, req.user!.username);
+  const data = await approveBudget(String(req.params.id), req.body?.version, req.user!.username, businessAt(req.body, "Approval"));
   res.status(200).json(sendResponse(true, "Budget approved successfully", data));
 });
 
 export const reject = wrap(async (req, res) => {
   const { version, reason, fields } = req.body ?? {};
-  const data = await rejectBudget(String(req.params.id), { version, reason, fields }, req.user!.username);
+  const data = await rejectBudget(String(req.params.id), { version, reason, fields }, req.user!.username, businessAt(req.body, "Rejection"));
   res.status(200).json(sendResponse(true, "Budget rejected successfully", data));
 });
 
 // ---- RBP
 export const submit = wrap(async (req, res) => {
-  const data = await submitBudget(String(req.params.id), req.user!.username, req.body?.comment);
+  const data = await submitBudget(String(req.params.id), req.user!.username, req.body?.comment, businessAt(req.body, "Submission"));
   res.status(200).json(sendResponse(true, "Budget submitted for approval", data));
 });
 

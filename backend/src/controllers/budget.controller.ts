@@ -9,6 +9,7 @@ import {
   updateBudget,
 } from "../services/budget.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
+import { businessAt } from "../utils/businessDate.js";
 
 const wrap =
   (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -31,12 +32,12 @@ export const rejectionViewed = wrap(async (req, res) => {
 
 export const create = wrap(async (req, res) => {
   const { vehicleId, ...rest } = req.body ?? {};
-  const data = await createBudget(String(vehicleId ?? ""), rest, req.user!.username);
+  const data = await createBudget(String(vehicleId ?? ""), rest, req.user!.username, businessAt(rest, "Budget"));
   res.status(201).json(sendResponse(true, "Budget created successfully", data));
 });
 
 export const update = wrap(async (req, res) => {
-  const data = await updateBudget(String(req.params.id), req.body ?? {}, req.user!.username);
+  const data = await updateBudget(String(req.params.id), req.body ?? {}, req.user!.username, businessAt(req.body, "Budget revision"));
   res.status(200).json(sendResponse(true, "Budget updated successfully", data));
 });
 

@@ -14,6 +14,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
+import "./dataEntryUser.js";
+import { typeDates } from "./dataEntryUser.js"; // DATA ENTRY MODE stays on
 
 // SAFETY: modules are imported dynamically after the config points at the throw-away test database.
 const { config: cfg } = await import("../src/config/index.js");
@@ -184,7 +186,7 @@ test("access: driver endpoints are RBP only", async () => {
 
 // ================================================================== validators (pure)
 test("validators: driverId optional and must be an id; assign / change inputs", () => {
-  const base = { vehicleId: "a".repeat(24), trackupNumber: "T-1", ...sched() };
+  const base = typeDates("/api/vehicle-allotments", { vehicleId: "a".repeat(24), trackupNumber: "T-1", ...sched() });
   assert.equal(validateAllot(base).data?.driverId, null); // vehicle only
   assert.equal(validateAllot({ ...base, driverId: "" }).data?.driverId, null);
   assert.equal(validateAllot({ ...base, driverId: "b".repeat(24) }).data?.driverId, "b".repeat(24));

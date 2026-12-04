@@ -10,6 +10,7 @@ import { AppError } from "../utils/AppError.js";
 import { maskTail, unseal } from "../utils/secureField.js";
 import { verticalLabel } from "../utils/vertical.js";
 import { projectContext } from "./rsa.service.js";
+import { businessRange } from "../utils/businessDate.js";
 
 /**
  * Suspense records of one driver on one project vehicle, and their "Payment Details" PDF. The rule: an approved or paid Daily
@@ -33,7 +34,7 @@ export function paymentGroups(advances: any[], payments: any[]): DetailGroup[] {
     if (lines.length) groups.push({ date, lines, paise: lines.reduce((s, l) => s + l.paise, 0) });
   };
   for (const a of advances) {
-    const date = ist(a.submittedAt);
+    const date = ist(a.advanceOn ?? a.submittedAt);
     add(date, [{ source: "Driver Advance", date, description: `Driver Advance (${a.workingDays} working days)`, paise: paiseOf(a.finalAdvanceAmount), mode: "", paymentDate: "", refDate: "", refNo: "", bank: "" }]);
   }
   for (const p of payments) {
@@ -117,7 +118,7 @@ export function renderPaymentDetails(head: { vertical?: string; client: string; 
 /** The one lookup: records of this driver on this project vehicle only (any allotment of it), each payment once. */
 export async function suspenseFor(trackingVehicle: string, driver: string, campaignFrom: string | null) {
   const [advances, payments, previous]: any[] = await Promise.all([
-    DriverAdvance.find({ driver, submittedAt: { $gte: new Date(`${campaignFrom ?? "1970-01-01"}T00:00:00+05:30`) } }).sort({ submittedAt: 1 }).lean(),
+    DriverAdvance.find({ driver, ...businessRange("advanceOn", "submittedAt", { $gte: new Date(`${campaignFrom ?? "1970-01-01"}T00:00:00+05:30`) }) }).sort({ submittedAt: 1 }).lean(),
     SettlementPayment.find({ trackingVehicle, driver, category: "DAILY", status: { $in: ["APPROVED", "COMPLETED"] }, "completion.referenceNumber": /\S/ }).sort({ fromDate: 1 }).lean(),
     countedHistorical(trackingVehicle, driver), // Previous Data (latest submitted revision of each entry), counted once
   ]);

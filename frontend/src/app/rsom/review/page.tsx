@@ -16,6 +16,7 @@ import type { Activity, Budget, BudgetContext, BudgetEvent, BudgetVersion, Detai
 import { describeBudget, fieldLabel, rejectableFields, show, statusOf } from "@/utils/budgetDescribe";
 import { formatDate, formatDateTime, formatInr, labelize } from "@/utils/format";
 import { allowanceText, kmText } from "@/utils/kmAllowance";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 interface Review {
   context: BudgetContext;
@@ -71,15 +72,17 @@ function Body({ data, reload }: { data: Review; reload: () => void }) {
   const [busy, setBusy] = useState(false);
   const [, setError] = useErrorState<string>("");
   const inflight = useRef(false);
+  const when = useActionDate("Approval");
   const rejected = new Map(status === "REJECTED" && budget.rejection ? budget.rejection.fields.map((f) => [f.field, f.comment]) : []);
 
   async function approve() {
+    if (when.error) return setError(when.error);
     if (inflight.current) return;
     inflight.current = true;
     setBusy(true);
     setError("");
     try {
-      await request(`/approvals/${budget._id}/approve`, "POST", { version: budget.currentVersion });
+      await request(`/approvals/${budget._id}/approve`, "POST", { version: budget.currentVersion, ...when.body });
       toast("Budget approved. RBP has been notified.");
       setConfirm(false);
       inflight.current = false;
@@ -196,7 +199,7 @@ function Body({ data, reload }: { data: Review; reload: () => void }) {
         <div className="page-head tight">
           <div>
             <h3 className="sub">Budget · V{budget.currentVersion}</h3>
-            <p className="muted">Submitted {formatDateTime(budget.submittedAt)} by {budget.submittedBy} · read-only</p>
+            <p className="muted">Submitted {formatDateTime(budget.submittedOn ?? budget.submittedAt)} by {budget.submittedBy} · read-only</p>
           </div>
           <div className="total"><small>Total Budget</small><strong>{formatInr(budget.total)}</strong></div>
         </div>
@@ -234,8 +237,8 @@ function Body({ data, reload }: { data: Review; reload: () => void }) {
           </>
         ) : (
           <span className="muted">
-            {status === "APPROVED" && `Approved V${budget.approvedVersion} by ${budget.reviewedBy} on ${formatDateTime(budget.reviewedAt)}.`}
-            {status === "REJECTED" && `Rejected V${budget.rejectedVersion} by ${budget.reviewedBy} on ${formatDateTime(budget.reviewedAt)}. Waiting for RBP to correct and resubmit.`}
+            {status === "APPROVED" && `Approved V${budget.approvedVersion} by ${budget.reviewedBy} on ${formatDateTime(budget.reviewedOn ?? budget.reviewedAt)}.`}
+            {status === "REJECTED" && `Rejected V${budget.rejectedVersion} by ${budget.reviewedBy} on ${formatDateTime(budget.reviewedOn ?? budget.reviewedAt)}. Waiting for RBP to correct and resubmit.`}
           </span>
         )}
       </div>
@@ -248,7 +251,9 @@ function Body({ data, reload }: { data: Review; reload: () => void }) {
           busy={busy}
           onConfirm={approve}
           onCancel={() => setConfirm(false)}
-        />
+        >
+          {when.field}
+        </ConfirmDialog>
       )}
       {rejecting && (
         <RejectModal
@@ -271,6 +276,7 @@ function RejectModal({ budget, onClose, onDone }: { budget: Budget; onClose: () 
   const [picked, setPicked] = useState<Record<string, string>>({}); // field -> comment
   const [, setErrors] = useErrorState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const when = useActionDate("Rejection");
   const inflight = useRef(false);
 
   const toggle = (k: string) =>
@@ -286,6 +292,7 @@ function RejectModal({ budget, onClose, onDone }: { budget: Budget; onClose: () 
     const keys = Object.keys(picked);
     if (keys.length === 0) e.push("Select at least one field that needs correction");
     for (const k of keys) if (!picked[k].trim()) e.push(`Enter a comment for ${fieldLabel(k)}`);
+    if (when.error) e.push(when.error);
     setErrors(e);
     if (e.length || inflight.current) return;
     inflight.current = true;
@@ -293,6 +300,7 @@ function RejectModal({ budget, onClose, onDone }: { budget: Budget; onClose: () 
     try {
       await request(`/approvals/${budget._id}/reject`, "POST", {
         version: budget.currentVersion,
+        ...when.body,
         reason: reason.trim() || undefined,
         fields: keys.map((k) => ({ field: k, comment: picked[k].trim() })),
       });
@@ -310,6 +318,7 @@ function RejectModal({ budget, onClose, onDone }: { budget: Budget; onClose: () 
         <span>Rejection reason (optional)</span>
         <textarea rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Explain why this budget is rejected" />
       </label>
+      {when.field}
       <h4 className="sub reject-sub">Fields that need correction *</h4>
       <div className="reject-fields">
         {options.map((o) => (

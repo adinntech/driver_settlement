@@ -25,14 +25,14 @@ export function validateAdvanceInput(input: unknown): { errors: string[]; data: 
 const view = (a: any) => ({
   _id: String(a._id), driver: String(a.driver), driverNumber: a.driverNumber, driverName: a.driverName, workingDays: a.workingDays, perDaySalary: a.perDaySalary,
   eligibleAdvanceAmount: a.eligibleAdvanceAmount, calculatedHalfAmount: a.calculatedHalfAmount, finalAdvanceAmount: a.finalAdvanceAmount, roundingUnit: a.roundingUnit,
-  roundingMethod: a.roundingMethod, submittedBy: a.submittedBy, submittedAt: a.submittedAt, createdAt: a.createdAt, idempotencyKey: a.idempotencyKey,
+  roundingMethod: a.roundingMethod, submittedBy: a.submittedBy, advanceOn: a.advanceOn ?? null, submittedAt: a.submittedAt, createdAt: a.createdAt, idempotencyKey: a.idempotencyKey,
 });
 
 /**
  * Submits an advance for a driver. The driver's saved salary is read here and the whole calculation is done again on the server,
  * so a tampered request cannot change any amount. The same idempotency key returns the already saved advance instead of a second one.
  */
-export async function submitAdvance(driverId: string, input: unknown, username: string, now = new Date()): Promise<{ advance: ReturnType<typeof view>; replay: boolean }> {
+export async function submitAdvance(driverId: string, input: unknown, username: string, now = new Date(), on?: Date): Promise<{ advance: ReturnType<typeof view>; replay: boolean }> {
   if (!validId(driverId)) throw new AppError("Invalid driver id", 400);
   const v = validateAdvanceInput(input);
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
@@ -54,7 +54,7 @@ export async function submitAdvance(driverId: string, input: unknown, username: 
     const doc: any = await DriverAdvance.create({
       driver: d._id, driverNumber: d.driverNumber, driverName: d.driverName, workingDays: c.workingDays, perDaySalary: c.perDaySalary,
       eligibleAdvanceAmount: c.eligibleAdvanceAmount, calculatedHalfAmount: c.calculatedHalfAmount, finalAdvanceAmount: c.finalAdvanceAmount,
-      roundingUnit: ROUNDING_UNIT, roundingMethod: ROUNDING_METHOD, submittedBy: username, submittedAt: now, idempotencyKey: v.data.idempotencyKey,
+      roundingUnit: ROUNDING_UNIT, roundingMethod: ROUNDING_METHOD, submittedBy: username, submittedAt: now, advanceOn: on, idempotencyKey: v.data.idempotencyKey,
     });
     return { advance: view(doc.toObject()), replay: false };
   } catch (e) {

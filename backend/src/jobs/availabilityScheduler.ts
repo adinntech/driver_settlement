@@ -1,5 +1,6 @@
 import { releaseDueVehicles } from "../services/availability.service.js";
 import { releaseDueDrivers } from "../services/driverAvailability.service.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 /**
  * Runs inside the existing backend process (no extra container / port): every minute, and once immediately at start-up so
@@ -9,6 +10,7 @@ import { releaseDueDrivers } from "../services/driverAvailability.service.js";
 let running = false;
 
 export async function runAvailabilityJob(now = new Date()): Promise<{ released: number; skipped: number } | null> {
+  if (dataEntry.enabled) return null; // data entry mode: releases are typed in by hand
   if (running) return null; // never overlap two runs of this process
   running = true;
   try {
@@ -36,6 +38,7 @@ export async function runAvailabilityJob(now = new Date()): Promise<{ released: 
 let driversRunning = false;
 
 export async function runDriverAvailabilityJob(now = new Date()): Promise<{ released: number; skipped: number } | null> {
+  if (dataEntry.enabled) return null; // data entry mode: releases are typed in by hand
   if (driversRunning) return null;
   driversRunning = true;
   try {

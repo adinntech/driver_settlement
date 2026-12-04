@@ -19,6 +19,7 @@ import {
 import { driverAvailabilityHistory } from "./driverAvailability.service.js";
 import { attachmentUrl } from "./storage.service.js";
 import { AppError } from "../utils/AppError.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 const validId = (id: string) => /^[a-f0-9]{24}$/i.test(id);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -273,7 +274,7 @@ export async function allotVehicle(input: unknown, username: string, now = new D
   let a: any;
   try {
     a = await VehicleAllotment.create({
-      _id: allotmentId, ...(drv ? driverFields(drv, username, now) : {}),
+      _id: allotmentId, ...(drv ? driverFields(drv, username, dataEntry.enabled ? d.allottedAt : now) : {}),
       vehicle: veh._id, vehicleNo: veh.vehicleNo, vehicleMake: veh.make, vehicleModel: veh.model,
       project: p.trackingProject, trackingVehicle: p.trackingVehicle, budget: p.budget, budgetVersion: p.budgetVersion,
       trackupNumber: p.trackupNumber, pifNumber: p.pifNumber, billNumber: p.billNumber ?? undefined, clientName: p.clientName,
@@ -298,7 +299,7 @@ export async function allotVehicle(input: unknown, username: string, now = new D
   if (drv) {
     await logAllotment(a._id, "DRIVER_ASSIGNED", username, {
       driverId: String(drv._id), driverNumber: drv.driverNumber, driverName: drv.driverName, driverType: drv.driverType, mobileNumber: drv.mobileNumber,
-      vehicleNo: veh.vehicleNo, trackupNumber: p.trackupNumber, assignedAt: now, later: false,
+      vehicleNo: veh.vehicleNo, trackupNumber: p.trackupNumber, assignedAt: dataEntry.enabled ? d.allottedAt : now, later: false,
     });
     const drows = driverAvailabilityHistory(drv.availability, drvBlock).map((r) => ({
       ...r, driver: drv._id, username, reason: `Allotted with vehicle ${veh.vehicleNo} to ${p.projectName} (${p.trackupNumber}, ${p.pifNumber})`,
@@ -315,7 +316,8 @@ export async function allotVehicle(input: unknown, username: string, now = new D
  * a safe order with compensation: the original allotment and vehicle are only given up after validation, and every failure
  * after that point puts them back exactly as they were.
  */
-export async function changeVehicle(id: string, input: unknown, username: string, now = new Date()) {
+export async function changeVehicle(id: string, input: unknown, username: string, now = new Date(), on?: Date) {
+  const when = on ?? now; // business date & time of the change
   if (!validId(id)) throw new AppError("Invalid allotment id", 400);
   const v = validateChange(input);
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
@@ -351,7 +353,7 @@ export async function changeVehicle(id: string, input: unknown, username: string
     VehicleAllotment.updateOne({ _id: old._id }, { $set: { status: "ACTIVE", updatedBy: old.updatedBy, ...(old.activeDriver ? { activeDriver: old.activeDriver } : {}) }, $unset: { replacedBy: 1 } });
 
   // 2) the original vehicle is released (its hold would otherwise block the replacement on the same PIF)
-  const freed = await freeVehicle(oldVeh._id, old.pifNumber, username, now);
+  const freed = await freeVehicle(oldVeh._id, old.pifNumber, username, when);
   if (!freed) {
     await undoAllotment();
     throw new AppError("The current vehicle changed while replacing it; nothing was changed, please retry", 409);
@@ -375,9 +377,9 @@ export async function changeVehicle(id: string, input: unknown, username: string
       trackupNumber: old.trackupNumber, pifNumber: old.pifNumber, billNumber: old.billNumber, clientName: old.clientName,
       projectType: old.projectType, projectName: old.projectName, projectStart: old.projectStart, projectEnd: old.projectEnd,
       requestedVehicleType: old.requestedVehicleType,
-      allottedAt: now, expectedReleaseAt: old.expectedReleaseAt, nextAvailableAt: old.nextAvailableAt, remarks: old.remarks,
+      allottedAt: when, expectedReleaseAt: old.expectedReleaseAt, nextAvailableAt: old.nextAvailableAt, remarks: old.remarks,
       status: "ACTIVE", source: "ALLOTMENT", previousAllotment: old._id, changedFromVehicleNo: old.vehicleNo, changeReason: d.reason,
-      changeRemarks: d.remarks ?? undefined, changeAttachments: d.attachments, changedAt: now, createdBy: username, updatedBy: username,
+      changeRemarks: d.remarks ?? undefined, changeAttachments: d.attachments, changedAt: when, createdBy: username, updatedBy: username,
       // the driver stays with the project vehicle: carried over to the replacement allotment
       ...(old.driver ? {
         driver: old.driver, driverNumber: old.driverNumber, driverName: old.driverName, driverType: old.driverType, driverMobile: old.driverMobile,
@@ -399,11 +401,11 @@ export async function changeVehicle(id: string, input: unknown, username: string
     });
 
   // 5) immutable records
-  const detail = { fromVehicleNo: old.vehicleNo, toVehicleNo: repl.vehicleNo, reason: d.reason, remarks: d.remarks, attachments: d.attachments, changedAt: now };
+  const detail = { fromVehicleNo: old.vehicleNo, toVehicleNo: repl.vehicleNo, reason: d.reason, remarks: d.remarks, attachments: d.attachments, changedAt: when };
   await logAllotment(old._id, "VEHICLE_CHANGED", username, { ...detail, newAllotment: created._id });
   await logAllotment(created._id, "ALLOTTED", username, { vehicleNo: repl.vehicleNo, replacing: old.vehicleNo, reason: d.reason, trackupNumber: old.trackupNumber, nextAvailableAt: old.nextAvailableAt });
   const rows = [
-    ...vehicleRows(oldVeh.availability, availableNowBlock(oldVeh.availability, now), oldVeh._id, username, `Replaced by ${repl.vehicleNo}: ${d.reason}`),
+    ...vehicleRows(oldVeh.availability, availableNowBlock(oldVeh.availability, when), oldVeh._id, username, `Replaced by ${repl.vehicleNo}: ${d.reason}`),
     ...vehicleRows(repl.availability, av.data, repl._id, username, `Allotted as replacement for ${old.vehicleNo}`),
   ];
   if (rows.length) await VehicleHistory.insertMany(rows);
@@ -411,7 +413,7 @@ export async function changeVehicle(id: string, input: unknown, username: string
 }
 
 /** Project extension: new expected release / next available moment, mirrored on the vehicle's availability. */
-export async function extendAllotment(id: string, input: unknown, username: string, now = new Date()) {
+export async function extendAllotment(id: string, input: unknown, username: string, now = new Date(), on?: Date) {
   if (!validId(id)) throw new AppError("Invalid allotment id", 400);
   const v = validateSchedule(input);
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
@@ -446,14 +448,15 @@ export async function extendAllotment(id: string, input: unknown, username: stri
   }
   await syncDriverSchedule(res, username, now); // the driver's To date follows the allotment
   await logAllotment(a._id, "EXTENDED", username, {
-    reason: v.data.reason, from: { expectedReleaseAt: a.expectedReleaseAt ?? null, nextAvailableAt: a.nextAvailableAt ?? null }, to: { expectedReleaseAt: exp, nextAvailableAt: nxt },
+    businessOn: on, reason: v.data.reason, from: { expectedReleaseAt: a.expectedReleaseAt ?? null, nextAvailableAt: a.nextAvailableAt ?? null }, to: { expectedReleaseAt: exp, nextAvailableAt: nxt },
   });
   if (rows.length) await VehicleHistory.insertMany(rows);
   return withUrls(res);
 }
 
 /** Manual release: the vehicle becomes Available Now and the allotment ends (the scheduler does the same automatically). */
-export async function releaseAllotment(id: string, input: unknown, username: string, now = new Date()) {
+export async function releaseAllotment(id: string, input: unknown, username: string, now = new Date(), on?: Date) {
+  const when = on ?? now; // business date & time of the release
   if (!validId(id)) throw new AppError("Invalid allotment id", 400);
   const v = validateRelease(input);
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
@@ -461,18 +464,18 @@ export async function releaseAllotment(id: string, input: unknown, username: str
   if (!a) throw new AppError("Allotment not found", 404);
   if (a.status !== "ACTIVE") throw new AppError("This allotment is already closed", 409);
   const reason = v.data.remarks ? `Released by RBP: ${v.data.remarks}` : "Released by RBP";
-  const freed = await freeVehicle(a.vehicle, a.pifNumber, username, now);
+  const freed = await freeVehicle(a.vehicle, a.pifNumber, username, when);
   if (!freed) throw new AppError("The vehicle's availability no longer matches this allotment; refresh and check Vehicle Management", 409);
   const res: any = await VehicleAllotment.findOneAndUpdate(
-    { _id: a._id, status: "ACTIVE" }, { $set: { status: "RELEASED", releasedAt: now, releaseReason: reason, updatedBy: username } }, { returnDocument: "after" },
+    { _id: a._id, status: "ACTIVE" }, { $set: { status: "RELEASED", releasedAt: when, releaseReason: reason, updatedBy: username } }, { returnDocument: "after" },
   ).lean();
   if (!res) {
     await restoreVehicle(a.vehicle, freed.after.revision, freed.before.availability, username);
     throw new AppError("This allotment was just changed by someone else; refresh and retry", 409);
   }
-  await logAllotment(a._id, "RELEASED", username, { reason, vehicleNo: a.vehicleNo, releasedAt: now });
-  await releaseAllotmentDriver(a, { username, reason, at: now }); // the driver (if any) becomes Available Now with the vehicle
-  const rows = vehicleRows(freed.before.availability, availableNowBlock(freed.before.availability, now), a.vehicle, username, reason);
+  await logAllotment(a._id, "RELEASED", username, { reason, vehicleNo: a.vehicleNo, releasedAt: when });
+  await releaseAllotmentDriver(a, { username, reason, at: when }); // the driver (if any) becomes Available Now with the vehicle
+  const rows = vehicleRows(freed.before.availability, availableNowBlock(freed.before.availability, when), a.vehicle, username, reason);
   if (rows.length) await VehicleHistory.insertMany(rows);
   return withUrls(res);
 }

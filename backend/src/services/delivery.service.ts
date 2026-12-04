@@ -111,7 +111,7 @@ export function validateDeliver(input: unknown): { errors: string[]; description
   return { errors, description, speedoKey, evidenceKey, additionalKeys, version };
 }
 
-export async function deliverVehicle(id: string, input: unknown, username: string, now = new Date()) {
+export async function deliverVehicle(id: string, input: unknown, username: string, now = new Date(), on?: Date) {
   const v = validateDeliver(input);
   if (v.errors.length) throw new AppError(v.errors.join("; "), 400);
   const c0 = await loadOne(id);
@@ -144,6 +144,7 @@ export async function deliverVehicle(id: string, input: unknown, username: strin
       clearance: c._id, approvalVersion: c.currentVersion, allotment: c.allotment, trackingVehicle: c.trackingVehicle, project: c.project, vehicle: c.vehicle, driver: c.driver,
       trackupNumber: c.trackupNumber, vehicleNo: c.vehicleNo, driverNumber: c.driverNumber, driverName: c.driverName, approvedBy: c.reviewedBy, approvedAt: c.reviewedAt,
       description: v.description, speedometerPhoto: sp.details.attachment, evidencePhoto: ev.details.attachment, additionalPhotos, deliveredBy: username, deliveredAt: now, // server time, never the browser's
+      deliveredOn: on,
     });
   } catch (e) {
     if (isDup(e)) throw new AppError("This vehicle has already been delivered", 409);
@@ -151,20 +152,20 @@ export async function deliverVehicle(id: string, input: unknown, username: strin
   }
   const upd: any = await Clearance.findOneAndUpdate(
     { _id: c._id, status: "APPROVED", currentVersion: c.currentVersion, deliveryStatus: { $ne: "DELIVERED" } },
-    { $set: { deliveryStatus: "DELIVERED", deliveredAt: now, deliveredBy: username, delivery: doc._id } }, { returnDocument: "after" },
+    { $set: { deliveryStatus: "DELIVERED", deliveredOn: on, deliveredAt: now, deliveredBy: username, delivery: doc._id } }, { returnDocument: "after" },
   ).lean();
   if (!upd) {
     await VehicleDelivery.deleteOne({ _id: doc._id }); // lost a race (or the allocation was just changed): leave nothing half-delivered
     throw new AppError("This allocation just changed; refresh and try again", 409);
   }
   try {
-    await DeliveryEvent.create({ clearance: c._id, version: c.currentVersion, action: "DELIVERED", username, role: "RBP", at: now, details: { deliveryId: String(doc._id), trackupNumber: c.trackupNumber, vehicleId: String(c.vehicle), driverId: String(c.driver), allotmentId: String(c.allotment), description: v.description, approvedBy: c.reviewedBy, approvedAt: c.reviewedAt, speedometerPhoto: sp.details.attachment, evidencePhoto: ev.details.attachment, additionalPhotos } });
+    await DeliveryEvent.create({ clearance: c._id, version: c.currentVersion, action: "DELIVERED", username, role: "RBP", at: now, details: { businessOn: on, deliveryId: String(doc._id), trackupNumber: c.trackupNumber, vehicleId: String(c.vehicle), driverId: String(c.driver), allotmentId: String(c.allotment), description: v.description, approvedBy: c.reviewedBy, approvedAt: c.reviewedAt, speedometerPhoto: sp.details.attachment, evidencePhoto: ev.details.attachment, additionalPhotos } });
   } catch (e) {
     if (!isDup(e)) throw e;
   }
   await notifyRole("RSA", {
     type: "VEHICLE_DELIVERED", title: "Vehicle delivered",
-    message: `Vehicle delivery completed successfully for ${c.trackupNumber} (${c.pifNumber}). ${c.clientName ?? "—"} · Vehicle ${c.vehicleNo} · Driver ${c.driverName} · Delivered by ${username} on ${ist(now)}`,
+    message: `Vehicle delivery completed successfully for ${c.trackupNumber} (${c.pifNumber}). ${c.clientName ?? "—"} · Vehicle ${c.vehicleNo} · Driver ${c.driverName} · Delivered by ${username} on ${ist(on ?? now)}`,
     link: rsaLink(c._id), meta: { trackupNumber: c.trackupNumber, clientName: c.clientName, vehicleNo: c.vehicleNo, driverName: c.driverName, deliveredBy: username, deliveredAt: now, version: c.currentVersion },
     dedupeKey: `VEHICLE_DELIVERED:${c._id}:${c.currentVersion}`,
   });
@@ -174,7 +175,7 @@ export async function deliverVehicle(id: string, input: unknown, username: strin
 const deliveryView = (d: any) => ({
   _id: String(d._id), approvalVersion: d.approvalVersion, trackupNumber: d.trackupNumber, vehicleNo: d.vehicleNo, driverNumber: d.driverNumber, driverName: d.driverName,
   description: d.description, speedometerPhoto: withUrl(d.speedometerPhoto), evidencePhoto: withUrl(d.evidencePhoto),
-  additionalPhotos: (d.additionalPhotos ?? []).map(withUrl), deliveredBy: d.deliveredBy, deliveredAt: d.deliveredAt,
+  additionalPhotos: (d.additionalPhotos ?? []).map(withUrl), deliveredBy: d.deliveredBy, deliveredAt: d.deliveredAt, deliveredOn: d.deliveredOn ?? null,
   approvedBy: d.approvedBy ?? null, approvedAt: d.approvedAt ?? null,
 });
 

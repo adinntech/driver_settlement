@@ -21,7 +21,8 @@ import { CityInput, StateInput } from "@/components/ui/PlaceInput";
 import { citiesFor, cityFits, findState, pickedFromList, stateCodeFor } from "@/utils/indiaLocations";
 import { VehicleTypeModal, VehicleTypeSummary } from "@/components/VehicleTypePicker";
 import { selectedTotal, toVehicleTypes, vehicleTypesError, vehicleTypesText, type VehicleTypeSelection } from "@/utils/vehicleTypes";
-import { campaignBound, dataEntry } from "@/utils/dataEntry";
+import { autoDate, campaignBound, dataEntry } from "@/utils/dataEntry";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 type Form = Record<string, string>;
 const YN = ["YES", "NO"];
@@ -198,11 +199,13 @@ function useSubmit(projectType: ProjectType, onReset: () => void) {
   const [created, setCreated] = useState<Project | null>(null);
   // Same key for retries of the same form so a double-click can never create twice.
   const [requestId] = useState(() => crypto.randomUUID());
+  const when = useActionDate("Request");
 
   async function submit(details: Record<string, unknown>): Promise<string | null> {
+    if (when.error) return when.error;
     setBusy(true);
     try {
-      const p = await request<Project>("/tracking", "POST", { projectType, details, requestId });
+      const p = await request<Project>("/tracking", "POST", { projectType, details, requestId, ...when.body });
       setCreated(p);
       toast("Tracking numbers created successfully");
       return null;
@@ -253,7 +256,7 @@ function useSubmit(projectType: ProjectType, onReset: () => void) {
       </div>
     </Modal>
   );
-  return { submit, busy, done };
+  return { submit, busy, done, dateField: when.field };
 }
 
 const clean = (f: Form) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ""));
@@ -261,7 +264,7 @@ const clean = (f: Form) => Object.fromEntries(Object.entries(f).filter(([, v]) =
 function RoadshowForm({ onReset }: { onReset: () => void }) {
   const { f, set, bind, setErrors } = useFormState({
     sundayHalt: "NO", paSystem: "NO", mike: "NO", tv: "NO", promoter: "NO", leaflet: "NO", extraKmAllowed: "NO",
-    photos: "REQUIRED", startDate: todayIst(),
+    photos: "REQUIRED", startDate: autoDate(todayIst()),
   });
   const [locs, setLocs] = useState<string[]>([]);
   const today = todayIst();
@@ -299,7 +302,7 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
   };
   const [step, setStep] = useState(0);
   const [confirm, setConfirm] = useState(false);
-  const { submit, busy, done } = useSubmit("ROADSHOW", onReset);
+  const { submit, busy, done, dateField } = useSubmit("ROADSHOW", onReset);
   const types = useVehicleTypes(f.numberOfVans);
 
   const days = useMemo(
@@ -489,7 +492,9 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
           busy={busy}
           onConfirm={create}
           onCancel={() => setConfirm(false)}
-        />
+        >
+          {dateField}
+        </ConfirmDialog>
       )}
       {types.modal}
       {done}
@@ -499,11 +504,11 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
 
 function SignageForm({ onReset }: { onReset: () => void }) {
   const today = todayIst();
-  const { f, bind, set, setErrors } = useFormState({ date: today, fromDate: today });
+  const { f, bind, set, setErrors } = useFormState({ date: autoDate(today), fromDate: autoDate(today) });
   const minStart = earliestStartYmd(today);
   const [confirm, setConfirm] = useState(false);
   const [manualDays, setManualDays] = useState(false);
-  const { submit, busy, done } = useSubmit("SIGNAGE", onReset);
+  const { submit, busy, done, dateField } = useSubmit("SIGNAGE", onReset);
   const types = useVehicleTypes(f.numberOfVehicles);
   const setState = (v: string) => {
     set("state", v);
@@ -597,7 +602,9 @@ function SignageForm({ onReset }: { onReset: () => void }) {
           busy={busy}
           onConfirm={create}
           onCancel={() => setConfirm(false)}
-        />
+        >
+          {dateField}
+        </ConfirmDialog>
       )}
       {types.modal}
       {done}

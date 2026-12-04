@@ -9,6 +9,8 @@ export type PaymentCategory = "DAILY" | "FINAL";
 export type SettlementStatus = "PENDING" | "APPROVED" | "REJECTED" | "COMPLETED";
 
 export interface SettlementRow {
+  submittedOn?: string | null;
+  reviewedOn?: string | null;
   _id: string; paymentNumber: string; category: PaymentCategory; categoryLabel: string; status: SettlementStatus; version: number; submittedRole?: "RBP" | "RSA";
   trackingVehicle: string; trackupNumber: string; pifNumber: string | null; jsNumber: string | null; clientName: string | null; projectType: "ROADSHOW" | "SIGNAGE";
   vehicleNo: string | null; driverNumber: string | null; driverName: string | null; fromDate: string; toDate: string; amount: number;

@@ -32,6 +32,7 @@ import { allowanceText, kmText } from "@/utils/kmAllowance";
 import BudgetSuggestionDrawer from "@/components/BudgetSuggestionDrawer";
 import { applySuggestion, type BudgetSuggestion } from "@/utils/budgetSuggestion";
 import { campaignBound } from "@/utils/dataEntry";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 export default function BudgetPage() {
   return (
@@ -258,6 +259,7 @@ function BudgetForm({
   /** Which action the confirm dialog is for: SAVE keeps a draft, SUBMIT saves and sends the version to RSOM. */
   const [confirm, setConfirm] = useState<"SAVE" | "SUBMIT" | null>(null);
   const [comment, setComment] = useState("");
+  const when = useActionDate("Budget");
   const [busy, setBusy] = useState(false);
   const saving = useRef(false); // blocks double submits
   const status = budget ? statusOf(budget.approvalStatus) : "DRAFT";
@@ -331,12 +333,13 @@ function BudgetForm({
    */
   async function save(mode: "SAVE" | "SUBMIT") {
     const e = validateDraft(f, bounds);
+    if (when.error) e.push(when.error);
     setErrors(e);
     if (e.length) return setConfirm(null);
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
-    const body = { ...toPayload(f), ...(correcting ? { selfCorrection: true, revisionReason } : {}) };
+    const body = { ...toPayload(f), ...when.body, ...(correcting ? { selfCorrection: true, revisionReason } : {}) };
     let id = budget?._id ?? "";
     let saved = false;
     const fail = (msg: string) => {
@@ -365,7 +368,7 @@ function BudgetForm({
     if (correcting) toast("Revised budget resubmitted to RSOM");
     else if (mode === "SUBMIT") {
       try {
-        await request(`/budgets/${id}/submit`, "POST", { comment });
+        await request(`/budgets/${id}/submit`, "POST", { comment, ...when.body });
       } catch (err) {
         if (!saved) return fail((err as Error).message);
         // the new version is kept as a draft; show why it was not sent
@@ -553,6 +556,8 @@ function BudgetForm({
           <textarea rows={2} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="What did you change or what should RSOM know?" />
         </label>
       )}
+
+      {when.field}
 
       <div className="sticky-actions">
         <div className="total">

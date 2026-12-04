@@ -19,6 +19,7 @@ import {
   toAllotPayload, toChangeDriverPayload, toChangePayload, toInstant, validateAllotForm, validateAssignDriverForm, validateChangeDriverForm, validateChangeForm,
   validateSchedule, DRIVER_TYPE_TEXT, driverLabel, type AllotForm, type AllotMode, type ChangeDriverForm, type ChangeForm, type DriverPick, type Schedule,
 } from "@/utils/allotment";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 export const Field = ({ label, req, children }: { label: string; req?: boolean; children: ReactNode }) => (
   <div className="b-row">
@@ -183,6 +184,7 @@ export function AllotModal({ project, onClose, onDone }: { project: AllotmentPro
 // ---------------------------------------------------------------- Change Vehicle
 export function ChangeModal({ project, onClose, onDone }: { project: AllotmentProject; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
+  const when = useActionDate("Vehicle change");
   const a = project.allotment!;
   const [f, setF] = useState<ChangeForm>(() => emptyChangeForm());
   const [veh, setVeh] = useState<AvailableVehicle | null>(null);
@@ -213,6 +215,7 @@ export function ChangeModal({ project, onClose, onDone }: { project: AllotmentPr
   }
   function review() {
     const e = validateChangeForm(f, a.vehicleId);
+    if (when.error) e.push(when.error);
     setErrors(e);
     if (!e.length) setConfirm(true);
   }
@@ -221,7 +224,7 @@ export function ChangeModal({ project, onClose, onDone }: { project: AllotmentPr
     inflight.current = true;
     setBusy(true);
     try {
-      await request(`/vehicle-allotments/${a._id}/change-vehicle`, "POST", toChangePayload(f));
+      await request(`/vehicle-allotments/${a._id}/change-vehicle`, "POST", { ...toChangePayload(f), ...when.body });
       toast(`Vehicle changed: ${a.vehicleNo} → ${f.vehicleNo}`);
       onDone();
     } catch (e) {
@@ -288,6 +291,7 @@ export function ChangeModal({ project, onClose, onDone }: { project: AllotmentPr
       <Field label="Additional Remarks">
         <textarea rows={2} value={f.remarks} maxLength={300} onChange={(e) => setF((s) => ({ ...s, remarks: e.target.value }))} />
       </Field>
+      {when.field}
       <div className="actions-row">
         <button className="btn btn-outline" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" onClick={review} disabled={uploading}>Change Vehicle</button>
@@ -302,6 +306,7 @@ export interface DriverTarget { _id: string; vehicleNo: string; trackupNumber: s
 
 export function AssignDriverModal({ target, onClose, onDone }: { target: DriverTarget; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
+  const when = useActionDate("Driver assignment");
   const [pick, setPick] = useState<DriverPick>(() => emptyDriverPick());
   const [, setErrors] = useErrorState<string[]>([]);
   const [confirm, setConfirm] = useState(false);
@@ -312,6 +317,7 @@ export function AssignDriverModal({ target, onClose, onDone }: { target: DriverT
 
   function review() {
     const e = validateAssignDriverForm(d?._id ?? "");
+    if (when.error) e.push(when.error);
     if (editingBank) e.push("Save or cancel the bank details before assigning");
     setErrors(e);
     if (!e.length) setConfirm(true);
@@ -321,7 +327,7 @@ export function AssignDriverModal({ target, onClose, onDone }: { target: DriverT
     inflight.current = true;
     setBusy(true);
     try {
-      await request(`/vehicle-allotments/${target._id}/assign-driver`, "POST", { driverId: d._id });
+      await request(`/vehicle-allotments/${target._id}/assign-driver`, "POST", { driverId: d._id, ...when.body });
       toast(`Driver ${d.driverNumber} assigned to ${target.vehicleNo}`);
       onDone();
     } catch (e) {
@@ -359,6 +365,7 @@ export function AssignDriverModal({ target, onClose, onDone }: { target: DriverT
       <h4 className="sub">Driver (Available Now only)</h4>
       <DriverPicker pick={pick} onChange={(p) => { setPick(p); setEditingBank(false); }} />
       {d && <DriverBankSection key={d._id} driverId={d._id} allotmentId={target._id} onEditingChange={setEditingBank} />}
+      {when.field}
       <div className="actions-row">
         <button className="btn btn-outline" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" onClick={review}>Assign Driver</button>
@@ -369,6 +376,7 @@ export function AssignDriverModal({ target, onClose, onDone }: { target: DriverT
 
 export function ChangeDriverModal({ target, current, onClose, onDone }: { target: DriverTarget; current: AllotmentDriverRef; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
+  const when = useActionDate("Driver change");
   const [pick, setPick] = useState<DriverPick>(() => emptyDriverPick());
   const [f, setF] = useState<ChangeDriverForm>(() => emptyChangeDriverForm());
   const [, setErrors] = useErrorState<string[]>([]);
@@ -400,6 +408,7 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
   }
   function review() {
     const e = validateChangeDriverForm({ ...f, driverId: d?._id ?? "" }, current.driverId);
+    if (when.error) e.push(when.error);
     if (editingBank) e.push("Save or cancel the bank details before changing the driver");
     setErrors(e);
     if (!e.length) setConfirm(true);
@@ -409,7 +418,7 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
     inflight.current = true;
     setBusy(true);
     try {
-      await request(`/vehicle-allotments/${target._id}/change-driver`, "POST", toChangeDriverPayload({ ...f, driverId: d._id }));
+      await request(`/vehicle-allotments/${target._id}/change-driver`, "POST", { ...toChangeDriverPayload({ ...f, driverId: d._id }), ...when.body });
       toast(`Driver changed: ${current.driverNumber} → ${d.driverNumber}`);
       onDone();
     } catch (e) {
@@ -478,6 +487,7 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
       <Field label="Additional Remarks">
         <textarea rows={2} value={f.remarks} maxLength={300} aria-label="Additional Remarks" onChange={(e) => setF((x) => ({ ...x, remarks: e.target.value }))} />
       </Field>
+      {when.field}
       <div className="actions-row">
         <button className="btn btn-outline" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" onClick={review} disabled={uploading}>Change Driver</button>
@@ -491,6 +501,7 @@ export { DriverCard };
 // ---------------------------------------------------------------- Extend / Release
 export function ExtendModal({ project, onClose, onDone }: { project: AllotmentProject; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
+  const when = useActionDate("Extension");
   const a = project.allotment!;
   const [s, setS] = useState<Schedule>(() => scheduleFromAllotment(a));
   const [reason, setReason] = useState("");
@@ -498,11 +509,12 @@ export function ExtendModal({ project, onClose, onDone }: { project: AllotmentPr
   const [busy, setBusy] = useState(false);
   async function submit() {
     const e = validateSchedule(s, new Date(a.allottedAt));
+    if (when.error) e.push(when.error);
     setErrors(e);
     if (e.length || busy) return;
     setBusy(true);
     try {
-      await request(`/vehicle-allotments/${a._id}/schedule`, "PUT", { ...s, reason });
+      await request(`/vehicle-allotments/${a._id}/schedule`, "PUT", { ...s, reason, ...when.body });
       toast("Release / next available time updated");
       onDone();
     } catch (err) {
@@ -521,6 +533,7 @@ export function ExtendModal({ project, onClose, onDone }: { project: AllotmentPr
       <Field label="Reason">
         <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="Optional, e.g. project extended by client" />
       </Field>
+      {when.field}
       <div className="actions-row">
         <button className="btn btn-outline" onClick={onClose} disabled={busy}>Cancel</button>
         <button className="btn btn-primary" onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save"}</button>
@@ -531,14 +544,16 @@ export function ExtendModal({ project, onClose, onDone }: { project: AllotmentPr
 
 export function ReleaseModal({ project, onClose, onDone }: { project: AllotmentProject; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
+  const when = useActionDate("Release");
   const a = project.allotment!;
   const [remarks, setRemarks] = useState("");
   const [, setError] = useErrorState<string>("");
   const [busy, setBusy] = useState(false);
   async function submit() {
+    if (when.error) return setError(when.error);
     setBusy(true);
     try {
-      await request(`/vehicle-allotments/${a._id}/release`, "POST", { remarks });
+      await request(`/vehicle-allotments/${a._id}/release`, "POST", { remarks, ...when.body });
       toast(`${a.vehicleNo} released and available again`);
       onDone();
     } catch (e) {
@@ -552,6 +567,7 @@ export function ReleaseModal({ project, onClose, onDone }: { project: AllotmentP
       <Field label="Remarks">
         <input value={remarks} maxLength={300} onChange={(e) => setRemarks(e.target.value)} placeholder="Optional" />
       </Field>
+      {when.field}
       <div className="actions-row">
         <button className="btn btn-outline" onClick={onClose} disabled={busy}>Cancel</button>
         <button className="btn btn-primary" onClick={submit} disabled={busy}>{busy ? "Releasing…" : "Release Vehicle"}</button>

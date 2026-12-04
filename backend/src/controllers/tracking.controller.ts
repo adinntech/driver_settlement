@@ -7,13 +7,14 @@ import {
 } from "../services/tracking.service.js";
 import { deleteProject } from "../services/projectDelete.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
+import { businessAt } from "../utils/businessDate.js";
 
 const q = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 
 export const create = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = req.user!;
-    const data = await createTracking({ id: user.id, username: user.username }, req.body ?? {});
+    const data = await createTracking({ id: user.id, username: user.username }, req.body ?? {}, {}, businessAt(req.body, "Request"));
     res.status(201).json(sendResponse(true, "Tracking request created successfully", data));
   } catch (e) {
     next(e);

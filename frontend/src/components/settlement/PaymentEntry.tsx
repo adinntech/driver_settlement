@@ -8,6 +8,7 @@ import { useErrorState, useToast } from "@/context/ToastContext";
 import { request } from "@/services/api";
 import { formatDate, formatInr } from "@/utils/format";
 import { ENTRY_MODES, cleanReference, validatePaymentEntry, type PaymentEntryForm, type SettlementDetail, type SettlementRow } from "@/utils/settlement";
+import { autoDate } from "@/utils/dataEntry";
 
 /**
  * RSA payment Entry, laid out like the legacy "VEHICLE PAYMENT" window's job header and Payment Detail box.
@@ -20,8 +21,8 @@ const istDate = (d: string | Date | null | undefined) => (d ? new Date(new Date(
 export function PaymentEntryForm({ p, onCancel, onDone, inline = false }: { p: SettlementRow; onCancel: () => void; onDone: (saved: SettlementDetail) => void; inline?: boolean }) {
   const toast = useToast();
   const [today] = useState(() => istDate(new Date())); // IST date, fixed when the popup opens
-  const approvedOn = istDate(p.reviewedAt);
-  const [f, setF] = useState<PaymentEntryForm>({ paymentMode: "", paymentDate: today, bankName: "", referenceNumber: "", referenceDate: "" });
+  const approvedOn = istDate(p.reviewedOn ?? p.reviewedAt);
+  const [f, setF] = useState<PaymentEntryForm>({ paymentMode: "", paymentDate: autoDate(today), bankName: "", referenceNumber: "", referenceDate: "" });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [, setErr] = useErrorState<string>("");
   const [busy, setBusy] = useState(false);

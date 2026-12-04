@@ -10,6 +10,7 @@ import { ApiError, request, uploadDeliveryPhoto, type UploadedPhoto } from "@/se
 import type { ClearanceDetail, DeliveryPhoto } from "@/utils/clearance";
 import { DESCRIPTION_MAX, EVIDENCE_HELPER, MAX_ADDITIONAL_PHOTOS, PHOTO_EXTENSIONS, fileSizeText, validateDeliveryForm } from "@/utils/delivery";
 import { formatDateTime } from "@/utils/format";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong");
 
@@ -107,6 +108,7 @@ export default function DeliveryForm({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useErrorState<string | null>(null);
   const [done, setDone] = useState(false);
+  const when = useActionDate("Delivery");
   // photos already stored by an earlier (failed) attempt are reused on retry; replacing a file drops its stored copy
   const stored = useRef<{ speedo?: { file: File; up: UploadedPhoto }; evidence?: { file: File; up: UploadedPhoto } }>({});
   const storedExtra = useRef(new Map<File, UploadedPhoto>()); // additional photos already stored by an earlier attempt
@@ -158,6 +160,7 @@ export default function DeliveryForm({ id }: { id: string }) {
 
   async function go() {
     if (problems.length || !speedo || !evidence) return setError(problems.join("; "));
+    if (when.error) return setError(when.error);
     setBusy(true);
     setError(null);
     try {
@@ -166,7 +169,7 @@ export default function DeliveryForm({ id }: { id: string }) {
       const more: UploadedPhoto[] = [];
       for (const f of extra) more.push(await ensureExtra(f)); // one at a time: a failure keeps the ones already stored
       await request(`/on-road-vehicles/${id}/deliver`, "POST", {
-        description: description.trim(), speedometerPhoto: { key: s.key }, evidencePhoto: { key: e.key }, additionalPhotos: more.map((x) => ({ key: x.key })), version: d.version,
+        description: description.trim(), speedometerPhoto: { key: s.key }, evidencePhoto: { key: e.key }, additionalPhotos: more.map((x) => ({ key: x.key })), version: d.version, ...when.body,
       });
       toast("Vehicle delivered successfully");
       setConfirm(false);
@@ -194,7 +197,8 @@ export default function DeliveryForm({ id }: { id: string }) {
       <PhotoPicker label="Driver & Vehicle Handover Photo" helper={EVIDENCE_HELPER} file={evidence} onChange={setEvidence} />
       <MultiPhotoPicker files={extra} onChange={setExtra} />
       <section className="card cl-section">
-        <p className="muted">Delivered Date &amp; Time and Delivered By are recorded automatically by the server (IST) for the signed-in user when you confirm.</p>
+        {when.field}
+        <p className="muted">{when.field ? "Delivered By and the system entry time are recorded by the server for the signed-in user." : "Delivered Date & Time and Delivered By are recorded automatically by the server (IST) for the signed-in user when you confirm."}</p>
       </section>
       <div className="cl-actions">
         <Link href="/rbp/on-road" className="btn btn-outline">Cancel</Link>

@@ -30,9 +30,9 @@ test("campaign start date: today back to 7 days ago; older and future dates are 
   assert.equal(addDaysYmd("2026-03-01", -7), "2026-02-22"); // month / leap boundaries
   // both forms default to today and bound the picker to the window (Reporting date stays inside the campaign)
   const page = src("app/rsop/new/page.tsx");
-  assert.ok(page.includes('startDate: todayIst()'));
+  assert.ok(page.includes('startDate: autoDate(todayIst())'));
   assert.ok(page.includes("min={minStart} max={earlierOf(today, f.endDate)}"));
-  assert.ok(page.includes('useFormState({ date: today, fromDate: today })'));
+  assert.ok(page.includes('useFormState({ date: autoDate(today), fromDate: autoDate(today) })'));
   assert.ok(page.includes("min={minStart} max={earlierOf(today, f.toDate)}"));
 });
 
