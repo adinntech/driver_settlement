@@ -163,7 +163,9 @@ const login = async (role: string, u: string, p: string) => (await call("/auth/l
 let tk: { rbp: string; rsop: string; rsom: string } | undefined;
 const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsop: await login("RSOP", "RSOP", "pass2"), rsom: await login("RSOM", "RSOM", "pass3") });
 let phone = 6000000000;
-const mk = (over: Record<string, unknown> = {}) => ({ driverName: "Test Driver", driverType: "COMPANY_DRIVER", mobileNumber: String(phone++), ...over });
+/** DATA ENTRY MODE: "Available from" is typed by the user, so every driver that is created states it. */
+const AVAILABLE = { status: "AVAILABLE", availableFromDate: "2026-01-15", availableFromTime: "09:30" };
+const mk = (over: Record<string, unknown> = {}) => ({ driverName: "Test Driver", driverType: "COMPANY_DRIVER", mobileNumber: String(phone++), availability: AVAILABLE, ...over });
 const att = (name: string) => ({ storage: "local", key: `driver_settlement/vehicles/2026/123e4567-e89b-12d3-a456-426614174000-${name}`, name, size: 1234, mimeType: "application/pdf" });
 
 test("access: RBP only; unauthenticated 401, RSOP / RSOM 403; standard envelope", async () => {
@@ -187,7 +189,7 @@ test("access: RBP only; unauthenticated 401, RSOP / RSOM 403; standard envelope"
 
 test("create: server-generated DR- number, both driver types persisted, a client-supplied number is ignored", async () => {
   const t = await T();
-  const r = await call("/drivers", "POST", { ...good({ mobileNumber: "9876500001", licenceNumber: "TN0720110000001" }), driverNumber: "DR-0000" }, t.rbp);
+  const r = await call("/drivers", "POST", { ...good({ mobileNumber: "9876500001", licenceNumber: "TN0720110000001", availability: AVAILABLE }), driverNumber: "DR-0000" }, t.rbp);
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.deepEqual(Object.keys(r.body).sort(), ["data", "message", "success"]);
   const d = r.body.data;
@@ -199,6 +201,9 @@ test("create: server-generated DR- number, both driver types persisted, a client
   assert.equal(d.createdBy, "RBP");
   assert.equal(d.salary, 18500.5);
   assert.equal(d.attachment, null);
+  const saved: any = await Driver.findById(d._id).lean();
+  assert.deepEqual([saved.availability.availableFromDate, saved.availability.availableFromTime], ["2026-01-15", "09:30"]); // as typed
+  assert.ok(Date.now() - +saved.createdAt < 60_000); // the audit timestamp stays the system time
   const a = await call("/drivers", "POST", mk({ driverType: "ACTING_DRIVER", attachment: att("licence.pdf") }), t.rbp);
   assert.equal(a.status, 201, JSON.stringify(a.body));
   assert.equal(a.body.data.driverType, "ACTING_DRIVER");
@@ -227,6 +232,17 @@ test("create: invalid input is rejected with the standard envelope and nothing i
     assert.equal(r.status, 400, JSON.stringify(over));
     assert.equal(r.body.data, null);
     assert.match(r.body.message, re);
+  }
+  assert.equal(await Driver.countDocuments(), before);
+});
+
+test("data entry mode: a driver without a typed Available from date & time is refused and nothing is saved", async () => {
+  const t = await T();
+  const before = await Driver.countDocuments();
+  for (const availability of [undefined, { status: "AVAILABLE" }, { status: "AVAILABLE", availableFromDate: "2026-01-15" }]) {
+    const r = await call("/drivers", "POST", mk({ availability }), t.rbp);
+    assert.equal(r.status, 400, JSON.stringify(availability));
+    assert.match(r.body.message, /Available from/);
   }
   assert.equal(await Driver.countDocuments(), before);
 });
@@ -261,7 +277,9 @@ test("simultaneous creation: 30 parallel requests all get different driver numbe
 
 test("edit: saved details are locked (only bank details / status change), Driver Number kept, no duplicate, no-change refused", async () => {
   const t = await T();
-  const c = (await call("/drivers", "POST", good({ mobileNumber: "9111111111", licenceNumber: "TN0720110000111", driverType: "ACTING_DRIVER" }), t.rbp)).body.data;
+  const made = await call("/drivers", "POST", good({ mobileNumber: "9111111111", licenceNumber: "TN0720110000111", driverType: "ACTING_DRIVER", availability: AVAILABLE }), t.rbp);
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const c = made.body.data;
   const body = { ...good({ mobileNumber: "9111111111", licenceNumber: "TN0720110000111", driverType: "ACTING_DRIVER" }), driverNumber: "DR-9999" };
   assert.equal((await call(`/drivers/${c._id}`, "PUT", body, t.rbp)).status, 400); // nothing changed
   const before = await Driver.countDocuments();
@@ -297,16 +315,20 @@ test("edit: saved details are locked (only bank details / status change), Driver
   for (const k of ["address", "accountName", "ifscCode", "licenceNumber", "licenceType", "licenceExpiryDate", "mobileNumber"]) assert.equal(g[k], c[k], k);
   assert.equal(g.driverNumber, c.driverNumber);
   // another driver's mobile / licence can never be taken (the lock refuses it before the duplicate check)
-  const other = (await call("/drivers", "POST", mk({ mobileNumber: "9222222222", licenceNumber: "TN0720110000222" }), t.rbp)).body.data;
+  const second = await call("/drivers", "POST", mk({ mobileNumber: "9222222222", licenceNumber: "TN0720110000222" }), t.rbp);
+  assert.equal(second.status, 201, JSON.stringify(second.body));
   assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, mobileNumber: "9222222222" }, t.rbp)).status, 403);
   assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, licenceNumber: "TN0720110000222" }, t.rbp)).status, 403);
   assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, driverType: "NOPE" }, t.rbp)).status, 400); // invalid input is still a 400
-  assert.ok(other);
 });
 
 test("listing: latest first, one mass search over number / name / mobile / licence / type, pagination and totals on the server", async () => {
   const t = await T();
-  const mkd = async (over: Record<string, unknown>) => (await call("/drivers", "POST", over, t.rbp)).body.data;
+  const mkd = async (over: Record<string, unknown>) => {
+    const r = await call("/drivers", "POST", over, t.rbp);
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return r.body.data;
+  };
   const a = await mkd(mk({ driverName: "Zebulon Searchable", mobileNumber: "9333344444", licenceNumber: "MH1220150055555", driverType: "ACTING_DRIVER" }));
   const b = await mkd(mk({ driverName: "Quentin Other", mobileNumber: "9333355555", licenceNumber: "MH1220150066666" }));
   const list = async (qs = "") => (await call(`/drivers?limit=100&${qs}`, "GET", undefined, t.rbp)).body.data;
