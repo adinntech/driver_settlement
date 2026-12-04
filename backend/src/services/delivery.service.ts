@@ -7,6 +7,7 @@ import { AppError } from "../utils/AppError.js";
 import { clearanceDetail, loadOne, rsaLink, syncClearances } from "./clearance.service.js";
 import { notifyRole } from "./notification.service.js";
 import { KEY_PATTERN, attachmentUrl, storeUpload, type Attachment } from "./storage.service.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 /**
  * Vehicle Delivery (RBP) after RSA approval. Delivery status lives beside - never inside - the RSA clearance status, and the RSA
@@ -85,14 +86,16 @@ export function validateDeliver(input: unknown): { errors: string[]; description
   if (!description) errors.push("Delivery description is required");
   else if (description.length < DESCRIPTION_MIN) errors.push(`Delivery description must be at least ${DESCRIPTION_MIN} characters`);
   else if (description.length > DESCRIPTION_MAX) errors.push(`Delivery description is too long (max ${DESCRIPTION_MAX})`);
-  const key = (o: any, label: string) => {
+  const key = (o: any, label: string, optional = false) => {
+    if (optional && (o === undefined || o === null)) return "";
     const k = o && typeof o === "object" ? o.key : undefined;
     if (typeof k !== "string" || !k) { errors.push(`${label} is required`); return ""; }
     if (!KEY_PATTERN.test(k)) { errors.push(`${label} is invalid`); return ""; }
     return k;
   };
-  const speedoKey = key(b.speedometerPhoto, "Speedometer photo");
-  const evidenceKey = key(b.evidencePhoto, "Driver & vehicle handover photo");
+  // DATA ENTRY MODE: past deliveries may have no speedometer / handover photo; one that is sent is checked as usual
+  const speedoKey = key(b.speedometerPhoto, "Speedometer photo", dataEntry.enabled);
+  const evidenceKey = key(b.evidencePhoto, "Driver & vehicle handover photo", dataEntry.enabled);
   if (speedoKey && speedoKey === evidenceKey) errors.push("The speedometer photo and the handover photo must be two different photos");
   // Additional photos: optional, up to MAX_ADDITIONAL_PHOTOS distinct photos, none of them the speedometer or handover photo.
   const additionalKeys: string[] = [];
@@ -119,18 +122,18 @@ export async function deliverVehicle(id: string, input: unknown, username: strin
   if (c0.deliveryStatus === "DELIVERED") {
     const done: any = await VehicleDelivery.findOne({ clearance: c0._id, approvalVersion: c0.currentVersion }).lean();
     const sameExtra = JSON.stringify((done?.additionalPhotos ?? []).map((p: any) => p.key)) === JSON.stringify(v.additionalKeys);
-    if (done && done.speedometerPhoto?.key === v.speedoKey && done.evidencePhoto?.key === v.evidenceKey && sameExtra) return { replay: true, delivery: deliveryView(done) };
+    if (done && (done.speedometerPhoto?.key ?? "") === v.speedoKey && (done.evidencePhoto?.key ?? "") === v.evidenceKey && sameExtra) return { replay: true, delivery: deliveryView(done) };
   }
   const c = await deliverable(id);
   if (v.version !== undefined && v.version !== c.currentVersion) throw new AppError("A newer submission exists; refresh and try again", 409);
 
-  // both photos must have been uploaded for THIS allocation version (no cross-project / cross-vehicle evidence)
+  // each photo sent must have been uploaded for THIS allocation version (no cross-project / cross-vehicle evidence)
   const [sp, ev]: any[] = await Promise.all([
-    DeliveryEvent.findOne({ fileKey: v.speedoKey }).lean(), DeliveryEvent.findOne({ fileKey: v.evidenceKey }).lean(),
+    v.speedoKey ? DeliveryEvent.findOne({ fileKey: v.speedoKey }).lean() : null, v.evidenceKey ? DeliveryEvent.findOne({ fileKey: v.evidenceKey }).lean() : null,
   ]);
   const ok = (e: any, kind: PhotoKind) => e && String(e.clearance) === String(c._id) && e.version === c.currentVersion && e.details?.kind === kind && String(e.details?.vehicleId) === String(c.vehicle) && String(e.details?.driverId) === String(c.driver);
-  if (!ok(sp, "SPEEDOMETER")) throw new AppError("The speedometer photo does not belong to this vehicle delivery; upload it again", 400);
-  if (!ok(ev, "EVIDENCE")) throw new AppError("The driver & vehicle handover photo does not belong to this vehicle delivery; upload it again", 400);
+  if (v.speedoKey && !ok(sp, "SPEEDOMETER")) throw new AppError("The speedometer photo does not belong to this vehicle delivery; upload it again", 400);
+  if (v.evidenceKey && !ok(ev, "EVIDENCE")) throw new AppError("The driver & vehicle handover photo does not belong to this vehicle delivery; upload it again", 400);
   const extra: any[] = v.additionalKeys.length ? await DeliveryEvent.find({ fileKey: { $in: v.additionalKeys } }).lean() : [];
   const additionalPhotos = v.additionalKeys.map((k, i) => {
     const e = extra.find((x) => x.fileKey === k);
@@ -143,7 +146,7 @@ export async function deliverVehicle(id: string, input: unknown, username: strin
     doc = await VehicleDelivery.create({
       clearance: c._id, approvalVersion: c.currentVersion, allotment: c.allotment, trackingVehicle: c.trackingVehicle, project: c.project, vehicle: c.vehicle, driver: c.driver,
       trackupNumber: c.trackupNumber, vehicleNo: c.vehicleNo, driverNumber: c.driverNumber, driverName: c.driverName, approvedBy: c.reviewedBy, approvedAt: c.reviewedAt,
-      description: v.description, speedometerPhoto: sp.details.attachment, evidencePhoto: ev.details.attachment, additionalPhotos, deliveredBy: username, deliveredAt: now, // server time, never the browser's
+      description: v.description, speedometerPhoto: sp?.details.attachment, evidencePhoto: ev?.details.attachment, additionalPhotos, deliveredBy: username, deliveredAt: now, // server time, never the browser's
       deliveredOn: on,
     });
   } catch (e) {
@@ -159,7 +162,7 @@ export async function deliverVehicle(id: string, input: unknown, username: strin
     throw new AppError("This allocation just changed; refresh and try again", 409);
   }
   try {
-    await DeliveryEvent.create({ clearance: c._id, version: c.currentVersion, action: "DELIVERED", username, role: "RBP", at: now, details: { businessOn: on, deliveryId: String(doc._id), trackupNumber: c.trackupNumber, vehicleId: String(c.vehicle), driverId: String(c.driver), allotmentId: String(c.allotment), description: v.description, approvedBy: c.reviewedBy, approvedAt: c.reviewedAt, speedometerPhoto: sp.details.attachment, evidencePhoto: ev.details.attachment, additionalPhotos } });
+    await DeliveryEvent.create({ clearance: c._id, version: c.currentVersion, action: "DELIVERED", username, role: "RBP", at: now, details: { businessOn: on, deliveryId: String(doc._id), trackupNumber: c.trackupNumber, vehicleId: String(c.vehicle), driverId: String(c.driver), allotmentId: String(c.allotment), description: v.description, approvedBy: c.reviewedBy, approvedAt: c.reviewedAt, speedometerPhoto: sp?.details.attachment, evidencePhoto: ev?.details.attachment, additionalPhotos } });
   } catch (e) {
     if (!isDup(e)) throw e;
   }

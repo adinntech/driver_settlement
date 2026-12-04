@@ -8,6 +8,7 @@ import { emptyClearanceFilters } from "../src/utils/clearance";
 import {
   DESCRIPTION_MAX, EVIDENCE_HELPER, MAX_PHOTO_BYTES, RBP_STATUS_OPTIONS, canShowDeliver, fileSizeText, validateDeliveryForm, validatePhoto,
 } from "../src/utils/delivery";
+import { dataEntry } from "../src/utils/dataEntry";
 
 const noop = () => {};
 const jpg = { name: "speedo.jpg", type: "image/jpeg", size: 120_000 };
@@ -57,7 +58,15 @@ test("photo validation: formats, size, empty, missing", () => {
   assert.equal(validatePhoto({ name: "a.jpg", type: "image/jpeg", size: MAX_PHOTO_BYTES }, "Photo"), null);
 });
 
-test("delivery form validation: description + both photos are mandatory", () => {
+test("data entry mode: a delivery needs no speedometer or handover photo; a chosen one is still checked", () => {
+  assert.equal(dataEntry.enabled, true);
+  for (const [s, e] of [[null, null], [jpg, null], [null, png], [jpg, png]]) assert.deepEqual(validateDeliveryForm("Handed over ok", s, e), []);
+  assert.match(validateDeliveryForm("Handed over ok", { name: "x.pdf", type: "application/pdf", size: 10 }, null)[0], /Speedometer photo must be/);
+});
+
+test("production mode delivery form validation: description + both photos are mandatory", (t) => {
+  dataEntry.enabled = false;
+  t.after(() => { dataEntry.enabled = true; });
   assert.deepEqual(validateDeliveryForm("Vehicle handed over to the driver", jpg, png), []);
   assert.deepEqual(validateDeliveryForm("", jpg, png), ["Delivery description is required"]);
   assert.deepEqual(validateDeliveryForm("   ", jpg, png), ["Delivery description is required"]);
