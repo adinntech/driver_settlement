@@ -1,4 +1,5 @@
 import type { ClearanceRow, DeliveryStatus } from "./clearance";
+import { dataEntry } from "./dataEntry";
 
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // the same limit the server enforces
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -37,9 +38,10 @@ export function validateDeliveryForm(description: string, speedometer: PickedFil
   if (!d) errors.push("Delivery description is required");
   else if (d.length < DESCRIPTION_MIN) errors.push(`Delivery description must be at least ${DESCRIPTION_MIN} characters`);
   else if (d.length > DESCRIPTION_MAX) errors.push(`Delivery description is too long (max ${DESCRIPTION_MAX})`);
-  const s = validatePhoto(speedometer, "Speedometer photo");
+  // DATA ENTRY MODE: both photos are optional; a chosen one is still checked
+  const s = speedometer || !dataEntry.enabled ? validatePhoto(speedometer, "Speedometer photo") : null;
   if (s) errors.push(s);
-  const e = validatePhoto(evidence, "Driver & vehicle handover photo");
+  const e = evidence || !dataEntry.enabled ? validatePhoto(evidence, "Driver & vehicle handover photo") : null;
   if (e) errors.push(e);
   if (additional.length > MAX_ADDITIONAL_PHOTOS) errors.push(`Too many additional photos (max ${MAX_ADDITIONAL_PHOTOS})`);
   additional.forEach((f, i) => {

@@ -11,11 +11,12 @@ import type { ClearanceDetail, DeliveryPhoto } from "@/utils/clearance";
 import { DESCRIPTION_MAX, EVIDENCE_HELPER, MAX_ADDITIONAL_PHOTOS, PHOTO_EXTENSIONS, fileSizeText, validateDeliveryForm } from "@/utils/delivery";
 import { formatDateTime } from "@/utils/format";
 import { useActionDate } from "@/components/ui/ActionDate";
+import { dataEntry } from "@/utils/dataEntry";
 
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong");
 
 /** One photo slot: Upload / Re-upload Photo with a preview. A chosen photo can only be replaced. Nothing is uploaded until delivery is confirmed. */
-export function PhotoPicker({ label, helper, file, onChange }: { label: string; helper?: string; file: File | null; onChange: (f: File | null) => void }) {
+export function PhotoPicker({ label, helper, file, onChange, optional }: { label: string; helper?: string; file: File | null; onChange: (f: File | null) => void; optional?: boolean }) {
   const pick = useRef<HTMLInputElement>(null);
   const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
@@ -26,7 +27,7 @@ export function PhotoPicker({ label, helper, file, onChange }: { label: string; 
   };
   return (
     <section className="card cl-section" data-section={`photo-${label}`}>
-      <h3>{label} *</h3>
+      <h3>{label} {optional ? "(optional)" : "*"}</h3>
       {helper && <p className="muted">{helper}</p>}
       {file && url ? (
         <div className="photo-box">
@@ -96,7 +97,7 @@ export function PhotoThumb({ photo, label }: { photo: DeliveryPhoto | null; labe
   );
 }
 
-/** Deliver Vehicle page: read-only project / vehicle / driver details, description, the two mandatory photos, confirmation. */
+/** Deliver Vehicle page: read-only project / vehicle / driver details, description, the speedometer and handover photos (optional in data entry mode), confirmation. */
 export default function DeliveryForm({ id }: { id: string }) {
   const toast = useToast();
   const q = useApi<ClearanceDetail>(`/on-road-vehicles/${id}`);
@@ -159,17 +160,17 @@ export default function DeliveryForm({ id }: { id: string }) {
   }
 
   async function go() {
-    if (problems.length || !speedo || !evidence) return setError(problems.join("; "));
+    if (problems.length) return setError(problems.join("; "));
     if (when.error) return setError(when.error);
     setBusy(true);
     setError(null);
     try {
-      const s = await ensure("speedometer", speedo);
-      const e = await ensure("evidence", evidence);
+      const s = speedo ? await ensure("speedometer", speedo) : null; // may be absent in data entry mode only (validated above)
+      const e = evidence ? await ensure("evidence", evidence) : null;
       const more: UploadedPhoto[] = [];
       for (const f of extra) more.push(await ensureExtra(f)); // one at a time: a failure keeps the ones already stored
       await request(`/on-road-vehicles/${id}/deliver`, "POST", {
-        description: description.trim(), speedometerPhoto: { key: s.key }, evidencePhoto: { key: e.key }, additionalPhotos: more.map((x) => ({ key: x.key })), version: d.version, ...when.body,
+        description: description.trim(), speedometerPhoto: s ? { key: s.key } : undefined, evidencePhoto: e ? { key: e.key } : undefined, additionalPhotos: more.map((x) => ({ key: x.key })), version: d.version, ...when.body,
       });
       toast("Vehicle delivered successfully");
       setConfirm(false);
@@ -193,8 +194,8 @@ export default function DeliveryForm({ id }: { id: string }) {
           <small>{description.trim().length}/{DESCRIPTION_MAX}</small>
         </label>
       </section>
-      <PhotoPicker label="Speedometer Photo" helper="Capture the vehicle's current speedometer reading." file={speedo} onChange={setSpeedo} />
-      <PhotoPicker label="Driver & Vehicle Handover Photo" helper={EVIDENCE_HELPER} file={evidence} onChange={setEvidence} />
+      <PhotoPicker optional={dataEntry.enabled} label="Speedometer Photo" helper="Capture the vehicle's current speedometer reading." file={speedo} onChange={setSpeedo} />
+      <PhotoPicker optional={dataEntry.enabled} label="Driver & Vehicle Handover Photo" helper={EVIDENCE_HELPER} file={evidence} onChange={setEvidence} />
       <MultiPhotoPicker files={extra} onChange={setExtra} />
       <section className="card cl-section">
         {when.field}
@@ -212,8 +213,8 @@ export default function DeliveryForm({ id }: { id: string }) {
             <div><dt>Vehicle Number</dt><dd>{d.vehicleNo}</dd></div>
             <div><dt>Driver</dt><dd>{d.driverName}</dd></div>
             <div><dt>RSA Approval Status</dt><dd>Approved</dd></div>
-            <div><dt>Speedometer Photo</dt><dd>{speedo?.name}</dd></div>
-            <div><dt>Driver &amp; Vehicle Photo</dt><dd>{evidence?.name}</dd></div>
+            <div><dt>Speedometer Photo</dt><dd>{speedo?.name ?? "Not uploaded"}</dd></div>
+            <div><dt>Driver &amp; Vehicle Photo</dt><dd>{evidence?.name ?? "Not uploaded"}</dd></div>
             <div><dt>Additional Photos</dt><dd>{extra.length ? `${extra.length} photo${extra.length > 1 ? "s" : ""}` : "None"}</dd></div>
             <div className="wide"><dt>Delivery Description</dt><dd>{description.trim()}</dd></div>
           </dl>

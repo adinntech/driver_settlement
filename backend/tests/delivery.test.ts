@@ -17,7 +17,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
-import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
+import "./dataEntryUser.js";
+const { dataEntry } = await import("../src/config/dataEntry.js"); // DATA ENTRY MODE stays on
 
 // SAFETY: modules are imported dynamically after the config points at the throw-away test database.
 const { config: cfg } = await import("../src/config/index.js");
@@ -245,7 +246,7 @@ test("photo upload: formats, content, size, kind, role", async () => {
   assert.equal((await upload("bad", "speedometer", JPG)).status, 400);
 });
 
-test("delivery validation: description, both photos mandatory, valid keys, no cross-allocation evidence", async () => {
+test("delivery validation: description, valid keys, no cross-allocation evidence; production mode needs both photos", async () => {
   const p = await photos(Y.cid);
   const base = payload(p);
   const fail = async (body: any, re?: RegExp) => {
@@ -258,8 +259,15 @@ test("delivery validation: description, both photos mandatory, valid keys, no cr
   await fail({ ...base, description: "   " }, /description is required/);
   await fail({ ...base, description: "abc" }, /at least/);
   await fail({ ...base, description: "x".repeat(1001) }, /too long/);
-  await fail({ ...base, speedometerPhoto: undefined }, /Speedometer photo is required/);
-  await fail({ ...base, evidencePhoto: undefined }, /handover photo is required/);
+  dataEntry.enabled = false; // PRODUCTION MODE: both photos are mandatory
+  try {
+    await fail({ ...base, speedometerPhoto: undefined }, /Speedometer photo is required/);
+    await fail({ ...base, evidencePhoto: undefined }, /handover photo is required/);
+    await fail({ ...base, speedometerPhoto: undefined, evidencePhoto: undefined }, /Speedometer photo is required.*handover photo is required/);
+  } finally {
+    dataEntry.enabled = true;
+  }
+  await fail({ ...base, speedometerPhoto: {} }, /Speedometer photo is required/); // a photo that is sent must carry its file
   await fail({ ...base, speedometerPhoto: { key: "../../etc/passwd" } }, /invalid/);
   await fail({ ...base, evidencePhoto: { key: p.s.key } }, /two different photos/);
   await fail({ ...base, speedometerPhoto: { key: p.e.key }, evidencePhoto: { key: p.s.key } }, /does not belong/); // kinds swapped
@@ -278,6 +286,28 @@ test("delivery validation: description, both photos mandatory, valid keys, no cr
 });
 
 // ================================================================== successful delivery
+test("data entry mode: delivery succeeds without either photo, and with only one", async () => {
+  assert.equal(dataEntry.enabled, true);
+  const own = await mkProject({ projectType: "SIGNAGE", details: { projectCode: "15000009", client: "Photo Optional Pvt", location: "Salem", date: d(0), fromDate: d(0), toDate: d(9), numberOfVehicles: 3, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 3 }] } });
+  for (const kinds of [[], ["speedometer"], ["evidence"]] as const) {
+    const D = await fresh(own, `No Photo Driver ${"ABC"[kinds.length ? (kinds[0] === "speedometer" ? 1 : 2) : 0]}`);
+    await approve(D.cid);
+    const p = await photos(D.cid);
+    const body = payload(p, { speedometerPhoto: kinds[0] === "speedometer" ? { key: p.s.key } : undefined, evidencePhoto: kinds[0] === "evidence" ? { key: p.e.key } : undefined });
+    const r = await deliver(D.cid, body);
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const doc: any = await VehicleDelivery.findOne({ clearance: D.cid }).lean();
+    assert.equal(doc.speedometerPhoto?.key, kinds[0] === "speedometer" ? p.s.key : undefined);
+    assert.equal(doc.evidencePhoto?.key, kinds[0] === "evidence" ? p.e.key : undefined);
+    assert.equal(((await Clearance.findById(D.cid).lean()) as any).deliveryStatus, "DELIVERED");
+    const view = (await rbp(`/${D.cid}`)).body.data.delivery;
+    assert.equal(view.speedometerPhoto === null, kinds[0] !== "speedometer");
+    assert.equal(view.evidencePhoto === null, kinds[0] !== "evidence");
+    assert.ok((await deliver(D.cid, body)).status < 300, "a retry returns the saved delivery");
+    assert.equal(await VehicleDelivery.countDocuments({ clearance: D.cid }), 1);
+  }
+});
+
 test("delivered record: server time, RBP user, file references only, history, notification, RSA records untouched", async () => {
   const D = await fresh(road, "Happy Path Driver");
   await approve(D.cid);
@@ -342,7 +372,8 @@ test("failed / incomplete delivery leaves nothing Delivered and can be retried w
   const F = await fresh(sig, "Retry Driver");
   await approve(F.cid);
   const s = await upload(F.cid, "speedometer", JPG, "s.jpg");
-  const early = await deliver(F.cid, { description: "Handing over now", speedometerPhoto: { key: s.body.data.key } });
+  dataEntry.enabled = false; // PRODUCTION MODE: a delivery without the evidence photo is incomplete
+  const early = await deliver(F.cid, { description: "Handing over now", speedometerPhoto: { key: s.body.data.key } }).finally(() => { dataEntry.enabled = true; });
   assert.equal(early.status, 400); // evidence photo missing
   assert.equal(await VehicleDelivery.countDocuments({ clearance: F.cid }), 0);
   assert.equal(((await Clearance.findById(F.cid).lean()) as any).deliveryStatus ?? null, null);
