@@ -12,6 +12,7 @@ import rsaRoutes from "./rsa.routes.js";
 import settlementRoutes from "./settlement.routes.js";
 import tollRoutes from "./toll.routes.js";
 import ioclRoutes from "./iocl.routes.js";
+import monitoringRoutes from "./monitoring.routes.js";
 import { onRoadRoutes, rsaClearanceRoutes } from "./clearance.routes.js";
 
 const router = Router();
@@ -30,5 +31,6 @@ router.use("/on-road-vehicles", onRoadRoutes);
 router.use("/settlements", settlementRoutes);
 router.use("/tolls", tollRoutes);
 router.use("/iocl", ioclRoutes);
+router.use("/monitoring", monitoringRoutes);
 
 export default router;
