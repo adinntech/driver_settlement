@@ -11,6 +11,7 @@ import { maskTail, unseal } from "../utils/secureField.js";
 import { verticalLabel } from "../utils/vertical.js";
 import { projectContext } from "./rsa.service.js";
 import { businessRange } from "../utils/businessDate.js";
+import { renderPaymentDetailsExcel } from "./suspenseExcel.js";
 
 /**
  * Suspense records of one driver on one project vehicle, and their "Payment Details" PDF. The rule: an approved or paid Daily
@@ -21,6 +22,7 @@ import { businessRange } from "../utils/businessDate.js";
  */
 export interface DetailLine { source: string; date: string; description: string; paise: number; mode: string; paymentDate: string; refDate: string; refNo: string; bank: string }
 export interface DetailGroup { date: string; lines: DetailLine[]; paise: number }
+export interface DetailHead { vertical?: string; client: string; vehicle: string; driver: string; accountName: string; accountNo: string; bank: string }
 
 const ist = (d: Date | string) => new Date(new Date(d).getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
 const dmy = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split("-").reverse().join("-") : s);
@@ -61,7 +63,7 @@ export function paymentGroups(advances: any[], payments: any[]): DetailGroup[] {
 const COLUMNS = ["Description", "Amount", "Mode", "Payment Date", "Check/DD Date", "Check/DD No", "Bank Name"];
 const LEFT = 20, WIDTH = 555, CELL = WIDTH / COLUMNS.length, BOTTOM = 810;
 
-export function renderPaymentDetails(head: { vertical?: string; client: string; vehicle: string; driver: string; accountName: string; accountNo: string; bank: string }, groups: DetailGroup[]): Promise<Buffer> {
+export function renderPaymentDetails(head: DetailHead, groups: DetailGroup[]): Promise<Buffer> {
   const doc = new PDFDocument({ size: "A4", margin: 0, info: { Title: "Payment Details", Author: config.companyName } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
@@ -167,12 +169,25 @@ export async function settlementSuspense(id: string) {
   return { rows, total, saved: p.data?.suspenseAmount ?? 0 };
 }
 
+/** The heading of a saved settlement's statement: its own driver, vehicle and bank snapshot. */
+const settlementHead = (p: any): DetailHead => ({
+  vertical: verticalLabel(p.projectType),
+  client: p.clientName ?? "", vehicle: p.vehicleNo ?? "", driver: [p.driverNumber, p.driverName].filter(Boolean).join("/"),
+  accountName: p.bank?.accountName ?? "", accountNo: unseal(p.bank?.account) ?? p.bank?.accountMasked ?? "", bank: p.bank?.bankName ?? "",
+});
+
 export async function settlementSuspensePdf(id: string): Promise<{ name: string; buffer: Buffer }> {
   const { p, groups } = await ofSettlement(id);
-  const buffer = await renderPaymentDetails({
-    vertical: verticalLabel(p.projectType),
-    client: p.clientName ?? "", vehicle: p.vehicleNo ?? "", driver: [p.driverNumber, p.driverName].filter(Boolean).join("/"),
-    accountName: p.bank?.accountName ?? "", accountNo: unseal(p.bank?.account) ?? p.bank?.accountMasked ?? "", bank: p.bank?.bankName ?? "",
-  }, groups);
+  const buffer = await renderPaymentDetails(settlementHead(p), groups);
   return { name: fileName(p.vehicleNo), buffer };
+}
+
+/** The same records as the PDF, as a workbook. Refused when they no longer add up to the Suspense Amount saved on the settlement. */
+export async function settlementSuspenseExcel(id: string): Promise<{ name: string; buffer: Buffer }> {
+  const { p, groups, total } = await ofSettlement(id);
+  const saved = p.data?.suspenseAmount ?? 0;
+  if (paiseOf(total) !== paiseOf(saved))
+    throw new AppError(`The suspense records now total ₹${money(paiseOf(total))}, but ₹${money(paiseOf(saved))} is saved on this settlement; the Excel file was not created`, 409);
+  const buffer = await renderPaymentDetailsExcel(settlementHead(p), groups);
+  return { name: `${String(p.paymentNumber).replace(/[^A-Za-z0-9]+/g, "-")}-Suspense-Records.xlsx`, buffer };
 }

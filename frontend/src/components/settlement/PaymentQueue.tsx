@@ -271,6 +271,7 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
   const suspenseOpen = showSuspense && p?.category === "FINAL";
   const suspense = useApi<SuspenseRecords & { saved: number }>(suspenseOpen ? `/settlements/${id}/suspense` : null);
   const suspensePdf = () => downloadFile(`/settlements/${id}/suspense-pdf`, "payment-details.pdf").catch((e: Error) => toast(e.message, "error"));
+  const suspenseExcel = () => downloadFile(`/settlements/${id}/suspense-excel`, `${String(p?.paymentNumber ?? "settlement").replace(/[^A-Za-z0-9]+/g, "-")}-Suspense-Records.xlsx`).catch((e: Error) => toast(e.message, "error"));
   const can = p && user ? actionsFor(user.role, p) : null;
   const done = () => {
     setMode(null);
@@ -307,7 +308,8 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
                 <>
                   <SuspenseTable records={suspense.data} />
                   <p className="muted">Suspense Amount saved on this settlement: {formatInr(suspense.data.saved)}</p>
-                  <button type="button" className="btn btn-outline btn-sm" onClick={suspensePdf}>Download PDF</button>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={suspensePdf}>Download PDF</button>{" "}
+                  <button type="button" className="btn btn-outline btn-sm" onClick={suspenseExcel}>Download Excel</button>
                 </>
               )}
             </section>
