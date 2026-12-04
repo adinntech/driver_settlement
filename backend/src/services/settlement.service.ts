@@ -17,9 +17,8 @@ import { suspenseFor } from "./paymentDetailsPdf.service.js";
 import { countedHistorical, describeHistorical } from "../models/HistoricalSuspense.js";
 import { financialYear } from "../utils/numbers.js";
 import { kmAllowanceOf } from "../utils/kmAllowance.js";
-import { parseAmountPaise } from "../utils/rsaPayment.js";
 import { maskTail, seal } from "../utils/secureField.js";
-import { daysBetween, dailyData, finalData, finalPeriod, recalcMileage, FINAL_EXPENSE_CATEGORIES, DEDUCTION_LABELS, validateDailyInput, validateFinalInput } from "../utils/settlement.js";
+import { daysBetween, dailyData, finalData, finalPeriod, FINAL_EXPENSE_CATEGORIES, DEDUCTION_LABELS, validateDailyInput, validateFinalInput } from "../utils/settlement.js";
 import { notifyRole, notifyUsername } from "./notification.service.js";
 import { checkAdvanceEligibility, listEligibleProjects, projectContext, viewBudget, viewDriver, type EligibleQuery } from "./rsa.service.js";
 import { dataEntry } from "../config/dataEntry.js";
@@ -29,8 +28,8 @@ import { businessRange } from "../utils/businessDate.js";
  * Daily vehicle payments and final driver settlements.
  * Who does what (enforced here and in the routes):
  *   RBP  submits both categories and resubmits rejected ones
- *   RSOM approves / rejects DAILY only;  RSO approves / rejects FINAL only
- *   RSA  sees pending + approved entries, exports approved ones and records the accounts payment reference (-> COMPLETED)
+ *   RSOM approves / rejects DAILY only;  RSO approves / rejects FINAL only (and never edits it)
+ *   RSA  edits a FINAL while it is pending approval; sees pending + approved entries, exports approved ones and records the accounts payment reference (-> COMPLETED)
  */
 export const APPROVER: Record<PaymentCategory, RoleKey> = { DAILY: "RSOM", FINAL: "RSO" };
 export const CATEGORY_LABEL: Record<PaymentCategory, string> = { DAILY: "Daily Vehicle Payment", FINAL: "Final Driver Settlement" };
@@ -551,37 +550,11 @@ export async function ensureDseNumber(id: string): Promise<number> {
   return ((await SettlementPayment.findById(id).select("dseNumber").lean()) as any).dseNumber; // a parallel request assigned it first
 }
 
-/** RSO edits the mileage of a pending final settlement. The version moves on, so a decision taken on the old figures is refused. */
-export async function editMileage(id: string, input: { fixedMileage?: unknown; version?: unknown }, user: { username: string; role: RoleKey }) {
-  if (user.role !== "RSO") throw new AppError("Only RSO can edit the mileage of a final settlement", 403);
-  if (!validId(id)) throw new AppError("Invalid payment id", 400);
-  const p: any = await SettlementPayment.findById(id).lean();
-  if (!p) throw new AppError("Payment not found", 404);
-  if (p.category !== "FINAL") throw new AppError("Mileage applies to final settlements only", 409);
-  if (p.status !== "PENDING") throw new AppError(`This settlement is already ${p.status.toLowerCase()}; its mileage cannot be changed`, 409);
-  if (Number(input?.version) !== p.version) throw new AppError("This settlement was changed; refresh before editing", 409);
-  const raw = parseAmountPaise(input?.fixedMileage);
-  if (raw.error || !raw.paise) throw new AppError(`Mileage ${raw.error ?? "must be greater than zero"}`, 400);
-  const mileage = raw.paise / 100;
-  if (mileage === p.data.fuel.fixedMileage) throw new AppError("The mileage is unchanged", 400);
-  const data = recalcMileage(p.data, mileage);
-  if (data.netAmount < 0) throw new AppError("With this mileage the deductions and suspense are more than the gross amount", 400);
-  const upd: any = await SettlementPayment.findOneAndUpdate(
-    { _id: id, status: "PENDING", version: p.version },
-    { $set: { data, amount: data.netAmount, version: p.version + 1 } },
-    { returnDocument: "after" },
-  ).lean();
-  if (!upd) throw new AppError("This settlement was just changed by someone else; refresh and retry", 409);
-  const comment = `Mileage ${p.data.fuel.fixedMileage} → ${mileage} km/l · Mileage short ${p.data.deductions.mileageShort} → ${data.deductions.mileageShort} · Net ${p.data.netAmount} → ${data.netAmount}`;
-  await logEvent(upd, "MILEAGE_EDITED", user.username, user.role, { fromStatus: "PENDING", comment, snapshot: data });
-  return getSettlement(id);
-}
+// ------------------------------------------------------------------------------------------------ RSA: edit a pending final settlement
 
-// ------------------------------------------------------------------------------------------------ RSO: edit a pending final settlement
-
-/** The pending final settlement RSO may edit. An approved (or later) one can never be edited; a rejected one goes back to RBP / RSA. */
+/** The pending final settlement RSA may edit. An approved (or later) one can never be edited; a rejected one is corrected and resubmitted. */
 async function editableFinal(id: string, role: RoleKey): Promise<any> {
-  if (role !== "RSO") throw new AppError("Only RSO can edit a final settlement", 403);
+  if (role !== "RSA") throw new AppError("Only RSA can edit a final settlement", 403);
   if (!validId(id)) throw new AppError("Invalid payment id", 400);
   const p: any = await SettlementPayment.findById(id).lean();
   if (!p) throw new AppError("Payment not found", 404);
@@ -617,7 +590,7 @@ export async function finalEditContext(id: string, user: { role: RoleKey }) {
 }
 
 /**
- * RSO edits a pending final settlement. Everything is validated and recalculated as on submission; the status, submitter and
+ * RSA edits a pending final settlement. Everything is validated and recalculated as on submission; the status, submitter and
  * approval workflow stay as they are. Each edit is a new version in the history, with the reason; earlier versions are never touched.
  * The write is conditional on "still pending, still the version that was edited", so neither another edit nor a decision is overwritten.
  */

@@ -449,7 +449,7 @@ export function FinalSettlementForm({ tv, id }: { tv: string; id: string | null 
   return <FinalInner key={existing.data?._id ?? "new"} ctx={ctx.data} existing={existing.data} opts={opts.data} />;
 }
 
-/** RSO edits a pending final settlement: the reason comes first (as with Reject), then the same form, saved as a new version. */
+/** RSA edits a pending final settlement: the reason comes first (as with Reject), then the same form, saved as a new version. */
 export function FinalSettlementEdit({ id }: { id: string }) {
   const r = useApi<{ context: SettlementContext; payment: SettlementDetail }>(`/settlements/${id}/edit-context`);
   const opts = useApi<SettlementOptions>("/settlements/options");
@@ -462,7 +462,7 @@ export function FinalSettlementEdit({ id }: { id: string }) {
   useLayoutEffect(() => { reload.current = r.reload; });
   useLayoutEffect(() => () => { setText(""); setReason(""); reload.current(); }, []);
   if (r.loading || opts.loading) return <Skeleton rows={10} />;
-  if (r.error) return <><ErrorState message={r.error} /><Link className="btn btn-outline" href="/rso">Back to final settlements</Link></>;
+  if (r.error) return <><ErrorState message={r.error} /><Link className="btn btn-outline" href="/rsa/driver-payments">Back to driver payments</Link></>;
   if (!r.data || !opts.data) return null;
   const p = r.data.payment;
   if (!reason)
@@ -472,7 +472,7 @@ export function FinalSettlementEdit({ id }: { id: string }) {
         <p className="muted">Saving creates version {p.version + 1}. Version {p.version} stays in the version history.</p>
         <label className="field">Reason for edit *<textarea rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} autoFocus /></label>
         <div className="actions-row">
-          <button type="button" className="btn btn-outline" onClick={() => router.push("/rso")}>Cancel</button>
+          <button type="button" className="btn btn-outline" onClick={() => router.push("/rsa/driver-payments")}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={() => (text.trim().length < 3 ? setErr("Enter the reason for editing") : setReason(text.trim()))}>Continue to Edit</button>
         </div>
       </div>
@@ -487,9 +487,7 @@ export function FinalSettlementEdit({ id }: { id: string }) {
  */
 function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContext; existing: SettlementDetail | null; opts: SettlementOptions; editReason?: string }) {
   const router = useRouter();
-  const role = useAuth().user?.role;
-  const base = editReason ? "/rso" : paymentsBase(role);
-  const backText = editReason ? "← Back to final settlements" : "← Back to driver payments";
+  const base = paymentsBase(useAuth().user?.role);
   const toast = useToast();
   const [f, setF] = useState<FinalForm>(() => finalFormFrom(ctx, existing?.data ?? null));
   const [initialForm, setInitialForm] = useState(() => JSON.stringify(finalFormFrom(ctx, existing?.data ?? null)));
@@ -589,7 +587,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
           <span>DRIVER SALARY AND EXPENSES</span>
           <small>{[f.jsNumber || ctx.trackupNumber, ctx.pifNumber, ctx.clientName, ctx.vehicleNo, existing?.paymentNumber].filter(Boolean).join("  ·  ")}</small>
         </div>
-        <Link className="dsf-back" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>{backText}</Link>
+        <Link className="dsf-back" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>← Back to driver payments</Link>
       </header>
       {blocked && <div className="alert">A final settlement ({ctx.existingFinal!.paymentNumber}, {ctx.existingFinal!.status.toLowerCase()}) already exists for this driver on this vehicle. Only one final settlement is allowed.</div>}
       {existing && <div className="alert"><ReadMore>{editReason ? `Editing ${existing.paymentNumber} (reason: ${editReason})` : `Correcting ${existing.paymentNumber} (rejected: ${existing.rejectionReason})`}. Saving creates version {existing.version + 1}.</ReadMore></div>}

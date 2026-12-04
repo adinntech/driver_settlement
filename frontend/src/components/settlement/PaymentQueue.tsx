@@ -19,7 +19,7 @@ import { downloadFile, request } from "@/services/api";
 import { formatDate, formatDateTime, formatInr } from "@/utils/format";
 import { kmText } from "@/utils/kmAllowance";
 import {
-  ACTION_LABEL, CATEGORY_SHORT, STATUS_LABEL, actionsFor, isHighlightedExpense, modeLabel, recalcMileage, paymentsBase, emptyQueueFilters, queueQuery, type PaymentCategory, type QueueFilters, type SettlementDetail, type SettlementPage,
+  ACTION_LABEL, CATEGORY_SHORT, STATUS_LABEL, actionsFor, isHighlightedExpense, modeLabel, paymentsBase, emptyQueueFilters, queueQuery, type PaymentCategory, type QueueFilters, type SettlementDetail, type SettlementPage,
   type SettlementRow, type SettlementStatus, type SuspenseRecords,
 } from "@/utils/settlement";
 import { PaymentEntryForm, PaymentEntryModal } from "@/components/settlement/PaymentEntry";
@@ -257,25 +257,6 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
   const [mode, setMode] = useState<null | "approve" | "reject" | "complete">(null);
   const [busy, setBusy] = useState(false);
   const p = r.data;
-  // RSO may correct the mileage while the settlement is pending; the breakdown previews every dependent figure as it is typed
-  const [mileage, setMileage] = useState<string | null>(null);
-  const typed = Number(mileage);
-  const preview = p && mileage !== null && typed > 0 ? recalcMileage(p.data, typed) : null;
-  const canEditMileage = !!p && p.category === "FINAL" && p.status === "PENDING" && user?.role === "RSO";
-  const saveMileage = async () => {
-    if (!p) return;
-    setBusy(true);
-    try {
-      await request(`/settlements/${id}/mileage`, "POST", { fixedMileage: mileage!.trim(), version: p.version });
-      toast("Mileage updated");
-      setMileage(null);
-      done();
-    } catch (e) {
-      toast((e as Error).message, "error");
-    } finally {
-      setBusy(false);
-    }
-  };
   const detailExcel = async () => {
     setBusy(true);
     try {
@@ -315,7 +296,7 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
             <SettlementBadge status={p.status} />
             <CategoryTag c={p.category} />
             <span className="muted">Version {p.version} · approval by {p.approver}</span>
-            <span className="ds-detail-amt">{formatInr(preview ? preview.netAmount : p.amount)}</span>
+            <span className="ds-detail-amt">{formatInr(p.amount)}</span>
             {p.category === "FINAL" && (user?.role === "RSO" || user?.role === "RSA") && <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={detailExcel}>Export Excel</button>}
             {p.category === "FINAL" && (user?.role === "RSO" || user?.role === "RSA") && <button type="button" className="btn btn-outline btn-sm" aria-expanded={showSuspense} onClick={() => setShowSuspense((v) => !v)}>Suspense Records</button>}
           </div>
@@ -341,21 +322,8 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
               ["Bank", p.bank ? `${d(p.bank.bankName)} · ${d(p.bank.accountMasked)} · ${d(p.bank.ifscCode)}` : "-"],
             ]} />
           </section>
-          {p.budgetComparison && <BudgetComparisonCards c={p.budgetComparison} netAmount={(preview ?? p.data).netAmount} />}
-          {p.category === "DAILY" ? <DailyBreakdown data={p.data} /> : (
-            <FinalBreakdown data={preview ?? p.data} mileage={!canEditMileage ? null : mileage === null ? (
-              <button type="button" className="ds-pencil" aria-label="Edit mileage" title="Edit mileage" onClick={() => setMileage(String(p.data.fuel.fixedMileage))}>
-                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
-              </button>
-            ) : (
-              <span className="ds-mileage-edit">
-                <input inputMode="decimal" aria-label="Fixed Mileage" autoFocus value={mileage} onChange={(e) => setMileage(e.target.value.replace(/[^0-9.]/g, ""))} />
-                <button type="button" className="btn btn-primary btn-sm" disabled={busy || !preview || preview.netAmount < 0 || typed === p.data.fuel.fixedMileage} onClick={saveMileage}>Save</button>
-                <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => setMileage(null)}>Cancel</button>
-                {preview && preview.netAmount < 0 && <small className="field-error">Net Amount would be negative</small>}
-              </span>
-            )} />
-          )}
+          {p.budgetComparison && <BudgetComparisonCards c={p.budgetComparison} netAmount={p.data.netAmount} />}
+          {p.category === "DAILY" ? <DailyBreakdown data={p.data} /> : <FinalBreakdown data={p.data} />}
 
           {p.status === "APPROVED" && !p.completion && (
             <section className="ds-sec">
@@ -391,11 +359,11 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
             </ol>
           </section>
 
-          {can && (can.canDecide || can.canEdit || can.canResubmit || can.canComplete || can.canPdf) && !mode && mileage === null && (
+          {can && (can.canDecide || can.canEdit || can.canResubmit || can.canComplete || can.canPdf) && !mode && (
             <div className="actions-row ds-actions">
               {can.canPdf && <button type="button" className="btn btn-outline" disabled={busy} onClick={pdf}>Download Salary PDF</button>}
               {can.canResubmit && <Link className="btn btn-primary" href={`${paymentsBase(user?.role)}/${p.category === "DAILY" ? "daily" : "final"}?id=${p._id}&tv=${p.trackingVehicle}`}>Correct &amp; Resubmit</Link>}
-              {can.canEdit && <Link className="btn btn-outline" href={`/rso/edit?id=${p._id}`}>Edit</Link>}
+              {can.canEdit && <Link className="btn btn-outline" href={`/rsa/driver-payments/edit?id=${p._id}`}>Edit</Link>}
               {can.canDecide && <button type="button" className="btn btn-danger" onClick={() => setMode("reject")}>Reject</button>}
               {can.canDecide && <button type="button" className="btn btn-primary" onClick={() => setMode("approve")}>Approve</button>}
               {can.canComplete && <button type="button" className="btn btn-primary" onClick={() => setMode("complete")}>Payment Entry</button>}
@@ -431,14 +399,14 @@ function DailyBreakdown({ data }: { data: Record<string, any> }) {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function FinalBreakdown({ data, mileage }: { data: Record<string, any>; mileage?: ReactNode }) {
+function FinalBreakdown({ data }: { data: Record<string, any> }) {
   return (
     <>
       <section className="ds-sec">
         <h4>Campaign &amp; fuel</h4>
         <KV items={[
           ["Campaign", `${formatDate(data.campaignFrom)} to ${formatDate(data.campaignTo)}`], ["Total Days", data.totalDays], ["Location", data.location], ["Reporting Date", formatDate(data.reportingDate)],
-          ["Fixed Mileage", <span key="m" className="ds-mileage">{data.fuel.fixedMileage} km/l {mileage}</span>], ["Opening / Closing KM", `${data.fuel.openingKm} / ${data.fuel.closingKm}`], ["Result", `${data.fuel.resultKm} km`],
+          ["Fixed Mileage", `${data.fuel.fixedMileage} km/l`], ["Opening / Closing KM", `${data.fuel.openingKm} / ${data.fuel.closingKm}`], ["Result", `${data.fuel.resultKm} km`],
           ...(data.rates?.travelKm ? [["Travel KM x Rate", `${data.rates.travelKm} km x ${formatInr(data.rates.travelRate)} = ${formatInr(data.rates.travelPay)}`] as [string, string]] : []),
           ["Fuel Cost", `${formatInr(data.fuel.dieselCost)} / l`], ["IOCL (litres / KMs)", `${data.fuel.ioclLitres} / ${data.fuel.ioclKms}`], ["Variation in Litres", data.fuel.variationLitres],
           ["Estimated Budget", formatInr(data.estimate.estimatedBudget)], ["Estimated KM / Fuel", `${data.estimate.estimatedKm} km / ${data.estimate.estimatedFuel} l`],
