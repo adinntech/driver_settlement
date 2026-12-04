@@ -287,7 +287,8 @@ export async function updateDriverBank(allotmentId: string, driverId: string, in
 }
 
 /** Assign Driver later: links an Available Now driver to an active allotment that has none. The vehicle allotment itself is untouched. */
-export async function assignDriver(allotmentId: string, input: unknown, username: string, now = new Date()) {
+export async function assignDriver(allotmentId: string, input: unknown, username: string, now = new Date(), on?: Date) {
+  const when = on ?? now; // business date & time of the assignment
   if (!validId(allotmentId)) throw new AppError("Invalid allotment id", 400);
   const v = validateAssignDriver(input);
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
@@ -306,7 +307,7 @@ export async function assignDriver(allotmentId: string, input: unknown, username
   try {
     upd = await VehicleAllotment.findOneAndUpdate(
       { _id: a._id, status: "ACTIVE", activeDriver: { $exists: false } },
-      { $set: driverFields(d, username, now), $unset: { driverReleasedAt: 1 } }, { returnDocument: "after" },
+      { $set: driverFields(d, username, when), $unset: { driverReleasedAt: 1 } }, { returnDocument: "after" },
     ).lean();
   } catch (e) {
     await restoreDriver(d._id, reserved.availability.revision, d.availability, username);
@@ -318,7 +319,7 @@ export async function assignDriver(allotmentId: string, input: unknown, username
     throw new AppError("This allotment was just changed by someone else; refresh and retry", 409);
   }
   const fresh: any = await Driver.findById(d._id).select("accountName bankName accountNumber ifscCode").lean(); // includes any edit made in the dialog
-  await logAllotment(a._id, "DRIVER_ASSIGNED", username, { ...eventDriver(d), vehicleNo: a.vehicleNo, trackupNumber: a.trackupNumber, assignedAt: now, remarks: v.data.remarks, later: true, bank: bankSnapshot(fresh) });
+  await logAllotment(a._id, "DRIVER_ASSIGNED", username, { ...eventDriver(d), vehicleNo: a.vehicleNo, trackupNumber: a.trackupNumber, assignedAt: when, remarks: v.data.remarks, later: true, bank: bankSnapshot(fresh) });
   const rows = driverRows(d.availability, driverInUseBlock(a, a._id), d._id, username, `Assigned to vehicle ${a.vehicleNo} (${a.trackupNumber})`);
   if (rows.length) await DriverHistory.insertMany(rows);
   return withUrls(upd);
@@ -328,7 +329,8 @@ export async function assignDriver(allotmentId: string, input: unknown, username
  * Change Driver: the replacement is taken first (atomic), then the allotment switches to it (guarded on the current driver), then the
  * previous driver is released. A failure before the switch restores the replacement and leaves the existing assignment untouched.
  */
-export async function changeDriver(allotmentId: string, input: unknown, username: string, now = new Date()) {
+export async function changeDriver(allotmentId: string, input: unknown, username: string, now = new Date(), on?: Date) {
+  const when = on ?? now; // business date & time of the change
   if (!validId(allotmentId)) throw new AppError("Invalid allotment id", 400);
   const v = validateChangeDriver(input);
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
@@ -348,7 +350,7 @@ export async function changeDriver(allotmentId: string, input: unknown, username
   try {
     upd = await VehicleAllotment.findOneAndUpdate(
       { _id: a._id, status: "ACTIVE", activeDriver: a.activeDriver },
-      { $set: driverFields(d, username, now), $unset: { driverReleasedAt: 1 } }, { returnDocument: "after" },
+      { $set: driverFields(d, username, when), $unset: { driverReleasedAt: 1 } }, { returnDocument: "after" },
     ).lean();
   } catch (e) {
     await restoreDriver(d._id, reserved.availability.revision, d.availability, username);
@@ -364,9 +366,9 @@ export async function changeDriver(allotmentId: string, input: unknown, username
     Driver.findById(a.activeDriver).select("accountName bankName accountNumber ifscCode").lean(),
     Driver.findById(d._id).select("accountName bankName accountNumber ifscCode").lean(), // includes any edit made in the dialog
   ]);
-  await releaseDriverNow(a.activeDriver, a._id, { username, reason, at: now, auto: false }); // the previous driver is Available Now again
+  await releaseDriverNow(a.activeDriver, a._id, { username, reason, at: when, auto: false }); // the previous driver is Available Now again
   await logAllotment(a._id, "DRIVER_CHANGED", username, {
-    from: eventDriver(a), to: eventDriver(d), vehicleNo: a.vehicleNo, reason: v.data.reason, remarks: v.data.remarks, attachments: v.data.attachments, changedAt: now,
+    from: eventDriver(a), to: eventDriver(d), vehicleNo: a.vehicleNo, reason: v.data.reason, remarks: v.data.remarks, attachments: v.data.attachments, changedAt: when,
     travelAmountDeduction: v.data.travelAmountDeduction, fromBank: bankSnapshot(oldBank), toBank: bankSnapshot(newBank),
   });
   const rows = driverRows(d.availability, driverInUseBlock(a, a._id), d._id, username, `Assigned as replacement for ${a.driverNumber} on vehicle ${a.vehicleNo}: ${v.data.reason}`);

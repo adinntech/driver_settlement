@@ -11,13 +11,16 @@ import { useToast } from "@/context/ToastContext";
 import { request } from "@/services/api";
 import { BULK_REASONS, bulkError, bulkTotal, submitBulk, type BulkLine, type BulkResult, type BulkVehicle } from "@/utils/bulkPayment";
 import { formatInr } from "@/utils/format";
+import { useActionDate } from "@/components/ui/ActionDate";
+import { autoDate } from "@/utils/dataEntry";
 
 const EMPTY: BulkLine = { reason: "", amount: "", description: "" };
 
 /** `onClose` receives the vehicles whose payment was submitted, so they can be unselected (failed ones stay selected). */
 export default function BulkPaymentModal({ vehicles, onClose }: { vehicles: BulkVehicle[]; onClose: (submitted: string[]) => void }) {
   const toast = useToast();
-  const [date, setDate] = useState(todayIst());
+  const [date, setDate] = useState(() => autoDate(todayIst()));
+  const when = useActionDate("Submission");
   const [lines, setLines] = useState<Record<string, BulkLine>>({});
   const [, setError] = useErrorState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,9 +38,10 @@ export default function BulkPaymentModal({ vehicles, onClose }: { vehicles: Bulk
     if (sending.current || results) return;
     const problem = bulkError(entries, date);
     if (problem) return setError(problem);
+    if (when.error) return setError(when.error);
     sending.current = true;
     setBusy(true);
-    const out = await submitBulk(entries, date, batch, (path, body) => request(path, "POST", body));
+    const out = await submitBulk(entries, date, batch, (path, body) => request(path, "POST", body), when.body as Record<string, string>);
     sending.current = false;
     setBusy(false);
     setResults(out);
@@ -64,6 +68,7 @@ export default function BulkPaymentModal({ vehicles, onClose }: { vehicles: Bulk
           <div className="field"><span>Payment Date (all vehicles)</span>
             <DateInput value={date} disabled={busy} onChange={(e) => { setDate(e.target.value); setError(null); }} aria-label="Payment date" />
           </div>
+          {when.field}
           <TableWrap>
             <table className="table" data-section="bulk-payment">
               <thead>

@@ -17,6 +17,9 @@ const budgetSchema = new Schema(
     submittedVersion: Number,
     submittedBy: String,
     submittedAt: Date,
+    preparedOn: Date, // business date & time of the latest saved version
+    submittedOn: Date,
+    reviewedOn: Date,
     resubmissionComment: String,
     approvedVersion: Number,
     rejectedVersion: Number,
@@ -41,6 +44,7 @@ const versionSchema = new Schema(
     updatedBy: { type: String, required: true },
     /** Why RBP edited a rejected budget (only on versions saved while it was rejected). */
     revisionReason: String,
+    preparedOn: Date,
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

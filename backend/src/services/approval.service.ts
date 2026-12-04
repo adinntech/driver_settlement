@@ -10,6 +10,7 @@ import { buildContext } from "./budget.service.js";
 import { notifyRole, notifyUsername } from "./notification.service.js";
 import { diffBudget, type BudgetInput } from "../validators/budget.validator.js";
 import { AppError } from "../utils/AppError.js";
+import { businessRange } from "../utils/businessDate.js";
 
 const validId = (id: string) => /^[a-f0-9]{24}$/i.test(id);
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -36,7 +37,7 @@ async function loadFull(budgetId: string) {
 }
 
 // ---------------------------------------------------------------- RBP: submit / resubmit
-export async function submitBudget(budgetId: string, username: string, comment: unknown) {
+export async function submitBudget(budgetId: string, username: string, comment: unknown, on?: Date) {
   const { budget, vehicle, project } = await loadFull(budgetId);
   const note = typeof comment === "string" ? comment.trim().slice(0, 500) : "";
   const status = statusOf(budget);
@@ -48,6 +49,7 @@ export async function submitBudget(budgetId: string, username: string, comment: 
     submittedVersion: budget.currentVersion,
     submittedBy: username,
     submittedAt: new Date(),
+    submittedOn: on,
     resubmissionComment: note || undefined,
   };
   let resubmission = false;
@@ -77,7 +79,7 @@ export async function submitBudget(budgetId: string, username: string, comment: 
     if (prev && cur) changes = comparable(prev.data, cur.data);
   }
   await recordEvent(budgetId, version, resubmission ? "RESUBMITTED" : "SUBMITTED", username, "RBP", {
-    comment: note || null, total: updated.total, ...(changes ? { changesSinceRejected: changes, rejectedVersion: budget.rejection.version } : {}),
+    comment: note || null, total: updated.total, businessOn: on, ...(changes ? { changesSinceRejected: changes, rejectedVersion: budget.rejection.version } : {}),
     ...(revision ? { revisionReason: revision.reason, revisedBy: revision.by, revisedAt: revision.at } : {}),
   });
 
@@ -86,7 +88,7 @@ export async function submitBudget(budgetId: string, username: string, comment: 
     title: resubmission ? "Revised budget ready for review" : "A new budget is waiting for your approval",
     message:
       `${project.clientName} · ${vehicle.trackupNumber} · PIF ${vehicle.pifNumber} · ${project.projectType === "ROADSHOW" ? "Roadshow" : "Signage"} · ` +
-      `${inr(updated.total)} · V${version} · submitted by ${username} on ${ist(updated.submittedAt as Date)}`,
+      `${inr(updated.total)} · V${version} · submitted by ${username} on ${ist(on ?? (updated.submittedAt as Date))}`,
     link: `/rsom/review?budget=${budgetId}`,
     meta: { budgetId, version, trackupNumber: vehicle.trackupNumber, total: updated.total },
     dedupeKey: `${resubmission ? "RESUB" : "SUB"}:${budgetId}:${version}`,
@@ -95,16 +97,16 @@ export async function submitBudget(budgetId: string, username: string, comment: 
 }
 
 /** A self-corrected version goes straight back to RSOM: history entry and notification. */
-export async function announceSelfCorrection(updated: { _id: unknown; currentVersion: number; total: number }, username: string, reason: string) {
+export async function announceSelfCorrection(updated: { _id: unknown; currentVersion: number; total: number }, username: string, reason: string, on?: Date) {
   const budgetId = String(updated._id);
   const version = updated.currentVersion;
   const { vehicle, project } = await loadFull(budgetId);
   const now = new Date();
-  await recordEvent(budgetId, version, "RESUBMITTED", username, "RBP", { total: updated.total, revisionReason: reason, revisedBy: username, revisedAt: now });
+  await recordEvent(budgetId, version, "RESUBMITTED", username, "RBP", { total: updated.total, revisionReason: reason, revisedBy: username, revisedAt: now, businessOn: on });
   await notifyRole("RSOM", {
     type: "BUDGET_RESUBMITTED",
     title: "Revised budget ready for review",
-    message: `${project.clientName} · ${vehicle.trackupNumber} · PIF ${vehicle.pifNumber} · ${inr(updated.total)} · V${version} · corrected by ${username} on ${ist(now)} · Reason: ${reason}`,
+    message: `${project.clientName} · ${vehicle.trackupNumber} · PIF ${vehicle.pifNumber} · ${inr(updated.total)} · V${version} · corrected by ${username} on ${ist(on ?? now)} · Reason: ${reason}`,
     link: `/rsom/review?budget=${budgetId}`,
     meta: { budgetId, version, trackupNumber: vehicle.trackupNumber, total: updated.total },
     dedupeKey: `RESUB:${budgetId}:${version}`,
@@ -137,24 +139,24 @@ async function guardPending(budgetId: string, version: unknown) {
   return { budget, vehicle, project };
 }
 
-export async function approveBudget(budgetId: string, version: unknown, username: string) {
+export async function approveBudget(budgetId: string, version: unknown, username: string, on?: Date) {
   const { budget, vehicle, project } = await guardPending(budgetId, version);
   const now = new Date();
   // Atomic: only one concurrent decision can move PENDING -> APPROVED for this exact version.
   const updated = await Budget.findOneAndUpdate(
     { _id: budgetId, approvalStatus: "PENDING", currentVersion: version, submittedVersion: version },
-    { $set: { approvalStatus: "APPROVED", approvedVersion: version, reviewedBy: username, reviewedAt: now } },
+    { $set: { approvalStatus: "APPROVED", approvedVersion: version, reviewedBy: username, reviewedOn: on, reviewedAt: now } },
     { new: true },
   ).lean();
   if (!updated) throw new AppError("This budget was already decided or changed; reload", 409);
 
-  await recordEvent(budgetId, budget.currentVersion, "APPROVED", username, "RSOM", { total: budget.total });
+  await recordEvent(budgetId, budget.currentVersion, "APPROVED", username, "RSOM", { total: budget.total, businessOn: on });
   await notifyUsername(budget.createdBy, {
     type: "BUDGET_APPROVED",
     title: "Budget approved",
     message:
       `Your budget for ${vehicle.trackupNumber} (${vehicle.pifNumber}) has been approved by RSOM. Client: ${project.clientName} · ` +
-      `Approved amount ${inr(budget.total)} · Version V${version} · ${ist(now)}`,
+      `Approved amount ${inr(budget.total)} · Version V${version} · ${ist(on ?? now)}`,
     link: `/rbp/budget?vehicle=${vehicle._id}`,
     meta: { budgetId, version, total: budget.total, trackupNumber: vehicle.trackupNumber },
     dedupeKey: `APPROVED:${budgetId}:${version}`,
@@ -190,28 +192,28 @@ export function validateRejection(input: RejectInput) {
   return { errors, reason, fields };
 }
 
-export async function rejectBudget(budgetId: string, input: RejectInput, username: string) {
+export async function rejectBudget(budgetId: string, input: RejectInput, username: string, on?: Date) {
   const v = validateRejection(input);
   if (v.errors.length) throw new AppError(v.errors.join("; "), 400);
   const { budget, vehicle, project } = await guardPending(budgetId, input.version);
   const version = budget.currentVersion;
   const now = new Date();
-  const rejection = { version, reason: v.reason || null, fields: v.fields, rejectedBy: username, rejectedAt: now };
+  const rejection = { version, reason: v.reason || null, fields: v.fields, rejectedBy: username, rejectedAt: now, ...(on ? { rejectedOn: on } : {}) };
   const updated = await Budget.findOneAndUpdate(
     { _id: budgetId, approvalStatus: "PENDING", currentVersion: version, submittedVersion: version },
-    { $set: { approvalStatus: "REJECTED", rejectedVersion: version, reviewedBy: username, reviewedAt: now, rejection } },
+    { $set: { approvalStatus: "REJECTED", rejectedVersion: version, reviewedBy: username, reviewedOn: on, reviewedAt: now, rejection } },
     { new: true },
   ).lean();
   if (!updated) throw new AppError("This budget was already decided or changed; reload", 409);
 
-  await recordEvent(budgetId, version, "REJECTED", username, "RSOM", { reason: v.reason || null, fields: v.fields, total: budget.total });
+  await recordEvent(budgetId, version, "REJECTED", username, "RSOM", { businessOn: on, reason: v.reason || null, fields: v.fields, total: budget.total });
   await notifyUsername(budget.createdBy, {
     type: "BUDGET_REJECTED",
     title: "Budget rejected",
     message:
       `Your budget for ${vehicle.trackupNumber} (${vehicle.pifNumber}) has been rejected by RSOM. Please review the rejection details. ` +
       `Client: ${project.clientName} · Amount ${inr(budget.total)} · Fields: ${v.fields.map((f) => f.field).join(", ")} · ` +
-      `${v.reason ? `Reason: ${v.reason} · ` : ""}Version V${version} · ${ist(now)}`,
+      `${v.reason ? `Reason: ${v.reason} · ` : ""}Version V${version} · ${ist(on ?? now)}`,
     link: `/rbp/budget?vehicle=${vehicle._id}`,
     meta: { budgetId, version, total: budget.total, fields: v.fields, reason: v.reason || null, trackupNumber: vehicle.trackupNumber },
     dedupeKey: `REJECTED:${budgetId}:${version}`,
@@ -232,9 +234,10 @@ export async function listApprovals(q: ListQuery) {
   const filter: any = { approvalStatus: { $in: ["PENDING", "APPROVED", "REJECTED"] } };
   if (q.status && ["PENDING", "APPROVED", "REJECTED"].includes(q.status)) filter.approvalStatus = q.status;
   if (q.from || q.to) {
-    filter.submittedAt = {};
-    if (q.from) filter.submittedAt.$gte = new Date(`${q.from}T00:00:00+05:30`);
-    if (q.to) filter.submittedAt.$lte = new Date(`${q.to}T23:59:59.999+05:30`);
+    const range: Record<string, Date> = {};
+    if (q.from) range.$gte = new Date(`${q.from}T00:00:00+05:30`);
+    if (q.to) range.$lte = new Date(`${q.to}T23:59:59.999+05:30`);
+    Object.assign(filter, businessRange("submittedOn", "submittedAt", range));
   }
   const budgets = await Budget.find(filter).sort({ submittedAt: -1 }).lean();
   const vehicles = await TrackingVehicle.find({ _id: { $in: budgets.map((b) => b.vehicle) } }).lean();
@@ -252,7 +255,7 @@ export async function listApprovals(q: ListQuery) {
       trackupNumber: v?.trackupNumber, pifNumber: v?.pifNumber, vehicleIndex: v?.vehicleIndex, vehicleType: v?.vehicleType ?? null,
       projectType: p?.projectType, client: p?.clientName,
       campaignFrom: roadshow ? d.startDate : d.fromDate, campaignTo: roadshow ? d.endDate : d.toDate,
-      version: b.currentVersion, total: b.total, submittedBy: b.submittedBy, submittedAt: b.submittedAt,
+      version: b.currentVersion, total: b.total, submittedBy: b.submittedBy, submittedOn: b.submittedOn ?? null, reviewedOn: b.reviewedOn ?? null, submittedAt: b.submittedAt,
     };
   });
   if (q.projectType) rows = rows.filter((r) => r.projectType === q.projectType);

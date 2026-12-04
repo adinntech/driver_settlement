@@ -3,7 +3,7 @@ import { sanitizeDecimal } from "./budgetForm";
 import { formatDate } from "./format";
 import { VEHICLE_TYPE_NAMES } from "./vehicleTypes";
 import { AV_LABEL, ISSUE_STATUS_LABEL, PROJECT_TYPE_LABEL, formatLabelAt, type AvStatus } from "./vehicleAvailability";
-import { dataEntry } from "./dataEntry";
+import { autoDate, dataEntry } from "./dataEntry";
 
 export const VEHICLE_TYPES = VEHICLE_TYPE_NAMES;
 export const DOC_KEYS = ["fc", "insurance", "rtoPermission", "policePermission", "permit"] as const;
@@ -34,7 +34,7 @@ export const newDoc = (p: Partial<Omit<DocRow, "id">> = {}): DocRow => ({ id: `d
 export const todayIST = (now = new Date()): string => new Date(now.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 
 export const emptyForm = (now = new Date()): VForm => ({
-  vehicleNo: "", make: "", model: "", type: "", yearOfManufacture: "", purchaseDate: todayIST(now),
+  vehicleNo: "", make: "", model: "", type: "", yearOfManufacture: "", purchaseDate: autoDate(todayIST(now)),
   currentRunning: "", totalRunning: "", stepneyStatus: "", batteryStatus: "", oilTopUpOn: "", greasePackingOn: "", generalCheckUpOn: "",
   fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], condition: "", specification: "",
 });

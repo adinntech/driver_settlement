@@ -36,6 +36,9 @@ const clearanceSchema = new Schema(
     status: { type: String, enum: CLEARANCE_STATUSES, required: true, default: "YET_TO_APPROVE" },
     submittedBy: { type: String, required: true },
     submittedAt: { type: Date, required: true },
+    submittedOn: Date, // business date & time (submittedAt / reviewedAt / deliveredAt stay system time)
+    reviewedOn: Date,
+    deliveredOn: Date,
     reviewedBy: String,
     reviewedAt: Date,
     outstandingAdvance: { type: Number, default: null }, // snapshot taken at submission / review; null = could not be verified

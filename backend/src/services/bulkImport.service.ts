@@ -194,8 +194,8 @@ async function readRows(kind: ImportKind, file: { originalname: string; mimetype
 
 // ---------------------------------------------------------------- row → create input
 
-function vehicleInput(v: RawRow["values"]) {
-  const input: Record<string, unknown> = { saveAs: "FINAL", availability: { status: "AVAILABLE" } };
+function vehicleInput(v: RawRow["values"], from: AvailableFrom) {
+  const input: Record<string, unknown> = { saveAs: "FINAL", availability: { status: "AVAILABLE", ...from } };
   for (const c of VEHICLE_COLUMNS) {
     if (c.key.startsWith("doc:")) {
       const s = c.key.slice(4);
@@ -205,8 +205,8 @@ function vehicleInput(v: RawRow["values"]) {
   return input;
 }
 
-function driverInput(v: RawRow["values"]) {
-  const input: Record<string, unknown> = { availability: { status: "AVAILABLE" } };
+function driverInput(v: RawRow["values"], from: AvailableFrom) {
+  const input: Record<string, unknown> = { availability: { status: "AVAILABLE", ...from } };
   for (const c of DRIVER_COLUMNS) input[c.key] = v[c.key] === null ? undefined : String(v[c.key]);
   // the template shows the readable driver type; the API keeps its codes (codes are accepted as typed too)
   const t = String(v.driverType ?? "").trim().toLowerCase();
@@ -220,14 +220,16 @@ function driverInput(v: RawRow["values"]) {
 export interface RowResult { row: number; status: "VALID" | "ERROR"; errors: string[]; label: string }
 export interface ImportCheck { kind: ImportKind; total: number; valid: number; invalid: number; rows: RowResult[] }
 
-async function check(kind: ImportKind, raw: RawRow[], now = new Date()): Promise<{ result: ImportCheck; inputs: Record<string, unknown>[] }> {
+type AvailableFrom = { availableFromDate?: string; availableFromTime?: string };
+
+async function check(kind: ImportKind, raw: RawRow[], from: AvailableFrom, now = new Date()): Promise<{ result: ImportCheck; inputs: Record<string, unknown>[] }> {
   const inputs: Record<string, unknown>[] = [];
   const rows: RowResult[] = [];
   if (kind === "vehicles") {
     const nos = raw.map((r) => (r.values.vehicleNo === null ? null : normalizeVehicleNo(r.values.vehicleNo)));
     const existing = new Set((await Vehicle.find({ vehicleNo: { $in: nos.filter(Boolean) } }).select("vehicleNo").lean()).map((x: any) => x.vehicleNo));
     raw.forEach((r, i) => {
-      const input = vehicleInput(r.values);
+      const input = vehicleInput(r.values, from);
       const v = validateVehicle(input, false, now);
       const av = validateAvailability(input.availability, false, now);
       const errors = [...v.errors, ...av.errors];
@@ -240,7 +242,7 @@ async function check(kind: ImportKind, raw: RawRow[], now = new Date()): Promise
     });
   } else {
     const parsed = raw.map((r) => {
-      const input = driverInput(r.values);
+      const input = driverInput(r.values, from);
       const v = validateDriver(input);
       const mobile = r.values.mobileNumber === null ? null : normalizeIndianPhone(r.values.mobileNumber);
       return { input, v, mobileDigits: mobile ? mobile.replace(/\D/g, "").slice(2) : null, licenceKey: r.values.licenceNumber === null ? null : licenceKeyOf(String(r.values.licenceNumber)) };
@@ -268,16 +270,16 @@ async function check(kind: ImportKind, raw: RawRow[], now = new Date()): Promise
 }
 
 /** Validates every row without saving anything (the preview the user sees before importing). */
-export async function previewImport(kind: ImportKind, file: Parameters<typeof readRows>[1]): Promise<ImportCheck> {
-  return (await check(kind, await readRows(kind, file))).result;
+export async function previewImport(kind: ImportKind, file: Parameters<typeof readRows>[1], from: AvailableFrom = {}): Promise<ImportCheck> {
+  return (await check(kind, await readRows(kind, file), from)).result;
 }
 
 /**
  * Validates again on the server (the preview may be stale) and, only when every row is valid, creates the records one by one with
  * the existing create services. A record that fails at that moment (e.g. a duplicate saved meanwhile) is reported on its row.
  */
-export async function runImport(kind: ImportKind, file: Parameters<typeof readRows>[1], username: string) {
-  const { result, inputs } = await check(kind, await readRows(kind, file));
+export async function runImport(kind: ImportKind, file: Parameters<typeof readRows>[1], username: string, from: AvailableFrom = {}) {
+  const { result, inputs } = await check(kind, await readRows(kind, file), from);
   if (result.invalid)
     return { blocked: true as const, message: `Nothing was imported: ${result.invalid} of ${result.total} row${result.total > 1 ? "s have" : " has"} errors. Fix them and upload the file again`, check: result };
   const created: { row: number; id: string; label: string }[] = [];

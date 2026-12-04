@@ -5,6 +5,7 @@ import TableWrap from "@/components/ui/TableWrap";
 import { Modal } from "@/components/ui/Ui";
 import { useErrorState, useToast } from "@/context/ToastContext";
 import { downloadFile, postFile } from "@/services/api";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 export type ImportKind = "vehicles" | "drivers";
 export interface ImportRow { row: number; status: "VALID" | "ERROR"; errors: string[]; label: string }
@@ -46,6 +47,7 @@ export function BulkImportDialog({ kind, onClose, onImported }: { kind: ImportKi
   const [busy, setBusy] = useState<"" | "template" | "check" | "import">("");
   const [, setError] = useErrorState<string>("");
   const [one, many] = NOUN[kind];
+  const when = useActionDate("Available from");
 
   const template = async () => {
     setBusy("template");
@@ -64,9 +66,10 @@ export function BulkImportDialog({ kind, onClose, onImported }: { kind: ImportKi
     setError("");
     const bad = importFileError(f);
     if (bad) return setError(bad);
+    if (when.error) return setError(when.error);
     setBusy("check");
     try {
-      setCheck((await postFile<ImportCheck>(`/${kind}/import/preview`, f!)).data);
+      setCheck((await postFile<ImportCheck>(`/${kind}/import/preview`, f!, false, when.body as Record<string, string>)).data);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -75,10 +78,11 @@ export function BulkImportDialog({ kind, onClose, onImported }: { kind: ImportKi
   };
   const run = async () => {
     if (!file || !check || check.invalid) return;
+    if (when.error) return setError(when.error);
     setBusy("import");
     setError("");
     try {
-      const r = await postFile<ImportDone | ImportCheck>(`/${kind}/import`, file, true);
+      const r = await postFile<ImportDone | ImportCheck>(`/${kind}/import`, file, true, when.body as Record<string, string>);
       if (!r.ok) {
         setCheck(r.data as ImportCheck); // the file changed or became invalid since the check: show the fresh row errors
         setError(r.message);
@@ -103,6 +107,8 @@ export function BulkImportDialog({ kind, onClose, onImported }: { kind: ImportKi
         <li>Fill one {one} per row and remove the sample rows. Save as .xlsx.</li>
         <li>Choose the file: every row is checked first. Fix any errors and choose the file again.</li>
       </ol>
+      {when.field}
+      {when.field && <p className="muted">Enter this before choosing the file: it applies to every imported {one}.</p>}
       <div className="actions-row" style={{ justifyContent: "flex-start" }}>
         <button type="button" className="btn btn-outline" onClick={template} disabled={!!busy}>{busy === "template" ? "Preparing…" : "Download Template"}</button>
         <button type="button" className="btn btn-outline" onClick={() => input.current?.click()} disabled={!!busy}>{file ? "Choose Another File" : "Choose Excel File"}</button>

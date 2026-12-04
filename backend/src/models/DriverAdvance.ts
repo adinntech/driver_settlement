@@ -18,6 +18,7 @@ const advanceSchema = new Schema(
     roundingMethod: { type: String, required: true },
     submittedBy: { type: String, required: true },
     submittedAt: { type: Date, required: true },
+    advanceOn: Date, // business date & time of the advance
     idempotencyKey: { type: String, required: true }, // one submission per key: double-clicks and retries cannot create a second advance
   },
   { timestamps: { createdAt: true, updatedAt: false } },

@@ -9,6 +9,7 @@ import { AppError } from "../utils/AppError.js";
 import { diffVehicle, type Change } from "../validators/vehicle.validator.js";
 import { validateDriverAvailability, type DriverAvailabilityData } from "../validators/driverAvailability.validator.js";
 import { driverAvailabilityHistory, linkDriverProject, storedDriverAvailability } from "./driverAvailability.service.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 const validId = (id: string) => /^[a-f0-9]{24}$/i.test(id);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -91,7 +92,11 @@ export async function createDriver(input: unknown, username: string, imported?: 
   const v = validateDriver(input, imported ? ["driverType", "mobileNumber"] : []);
   const rawAv = (input as any)?.availability;
   // a driver created without an availability block (older clients) starts as Available Now
-  const av = await checkAvailability(rawAv === undefined || rawAv === null ? { status: "AVAILABLE" } : rawAv);
+  const noAv = rawAv === undefined || rawAv === null;
+  // DATA ENTRY MODE: the Driver Code import reads no dates, so "available from" stays blank (to be entered in Edit Driver)
+  const av = noAv && imported && dataEntry.enabled
+    ? { errors: [] as string[], data: { status: "AVAILABLE" as const, availableFromDate: null, availableFromTime: null, project: null, notAvailable: null } }
+    : await checkAvailability(noAv ? { status: "AVAILABLE" } : rawAv);
   const errors = [...v.errors, ...av.errors];
   if (errors.length || !v.data || !av.data) throw new AppError(errors.join("; "), 400);
   const data = v.data;

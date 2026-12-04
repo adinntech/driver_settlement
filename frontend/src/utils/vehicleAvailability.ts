@@ -1,5 +1,5 @@
 import { formatDate } from "./format";
-import { dataEntry } from "./dataEntry";
+import { autoDate, dataEntry } from "./dataEntry";
 
 export type AvStatus = "AVAILABLE" | "IN_USE" | "ISSUE";
 export const AV_STATUSES: AvStatus[] = ["AVAILABLE", "IN_USE", "ISSUE"];
@@ -45,13 +45,13 @@ export const emptyProject = (): ProjectForm => ({
   trackingProject: "", trackingVehicle: "", budget: "", budgetVersion: null, projectType: "", projectName: "", clientName: "", trackupNumber: "", pifNumber: "", startDate: "", endDate: "", location: "", remarks: "",
 });
 export const emptyIssue = (now = new Date()): IssueForm => ({
-  category: "", description: "", reportedDate: nowParts(now).date, reportedTime: nowParts(now).time, expectedRepairDate: "", expectedRepairTime: "",
+  category: "", description: "", reportedDate: autoDate(nowParts(now).date), reportedTime: autoDate(nowParts(now).time), expectedRepairDate: "", expectedRepairTime: "",
   garage: "", repairRemarks: "", issueStatus: "OPEN",
 });
 
 /** New vehicle: Available Now from the current IST date & time. */
 export const emptyAvailability = (now = new Date()): AvForm => ({
-  status: "AVAILABLE", availableFromDate: nowParts(now).date, availableFromTime: nowParts(now).time,
+  status: "AVAILABLE", availableFromDate: autoDate(nowParts(now).date), availableFromTime: autoDate(nowParts(now).time),
   project: emptyProject(), expectedReleaseDate: "", expectedReleaseTime: "", nextAvailableDate: "", nextAvailableTime: "", issue: emptyIssue(now),
 });
 

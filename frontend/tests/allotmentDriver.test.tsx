@@ -16,7 +16,7 @@ const NOW = new Date("2026-11-24T06:30:00Z"); // 24-Nov-2026 12:00 IST
 const drv = (over: Partial<AvailableDriver> = {}): AvailableDriver => ({ _id: "d".repeat(24), driverNumber: "DR-4821", driverName: "Murugan K", driverType: "ACTING_DRIVER", mobileNumber: "+91 9876543210", ...over });
 const d2 = drv({ _id: "e".repeat(24), driverNumber: "DR-7310", driverName: "Selvam R", driverType: "COMPANY_DRIVER", mobileNumber: "+91 9000011111" });
 const okForm = (over: Partial<AllotForm> = {}): AllotForm => ({
-  ...emptyAllotForm(NOW), vehicleId: "v".repeat(24), vehicleNo: "TN01AA0001", nextAvailableDate: "2026-11-27", nextAvailableTime: "09:00", ...over,
+  ...emptyAllotForm(NOW), allottedDate: "2026-11-24", allottedTime: "12:00", vehicleId: "v".repeat(24), vehicleNo: "TN01AA0001", nextAvailableDate: "2026-11-27", nextAvailableTime: "09:00", ...over,
 });
 
 // ================================================================== option A / option B

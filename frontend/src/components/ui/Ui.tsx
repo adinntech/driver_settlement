@@ -78,7 +78,9 @@ export function ConfirmDialog({
   busy,
   onConfirm,
   onCancel,
+  children,
 }: {
+  children?: React.ReactNode;
   title: string;
   message: string;
   confirmLabel?: string;
@@ -89,6 +91,7 @@ export function ConfirmDialog({
   return (
     <Modal title={title} onClose={onCancel}>
       <p className="muted">{message}</p>
+      {children}
       <div className="actions-row">
         <button className="btn btn-outline" onClick={onCancel} disabled={busy}>
           Cancel

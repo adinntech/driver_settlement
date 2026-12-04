@@ -17,6 +17,7 @@ import { createTracking } from "../services/tracking.service.js";
 import { addDays, todayYmd } from "../validators/vehicle.validator.js";
 import { assertDevOnly, ensureBudget, ensureClearance, ensureDriver, ensureVehicle, initIndexes, loadActors, Tally } from "./devSeed.js";
 import type { DriverSpec, VehicleSpec } from "./devSeed.data.js";
+import { allottedNow } from "./devSeed.data.js";
 
 const REQUEST = "mock:suspense:v1";
 const d = (n: number) => addDays(todayYmd(), n);
@@ -71,7 +72,7 @@ try {
   if (!(await VehicleAllotment.exists({ trackingVehicle: tv._id }))) {
     const end = String(stored.details.toDate);
     await allotVehicle({
-      pifNumber: tv.pifNumber, vehicleId: String(vehicleDoc._id), driverId: String(driverDoc._id), remarks: "MOCK allotment",
+      ...allottedNow(), pifNumber: tv.pifNumber, vehicleId: String(vehicleDoc._id), driverId: String(driverDoc._id), remarks: "MOCK allotment",
       expectedReleaseDate: end, expectedReleaseTime: "21:00", nextAvailableDate: addDays(end, 1), nextAvailableTime: "09:00",
     }, a.RBP.username);
     t.add("allotments", true);
@@ -80,7 +81,7 @@ try {
 
   for (const [i, p] of DAILY.entries()) {
     const date = day(p.day);
-    const { payment, replay } = await submitSettlement("DAILY", String(tv._id), { ...p.body, fromDate: date, toDate: date, idempotencyKey: `mock-suspense-daily-${i + 1}` }, a.RBP.username);
+    const { payment, replay } = await submitSettlement("DAILY", String(tv._id), { ...p.body, ...("dieselEntries" in p.body ? { dieselEntries: p.body.dieselEntries.map((x: object) => ({ ...x, date })) } : {}), fromDate: date, toDate: date, idempotencyKey: `mock-suspense-daily-${i + 1}` }, a.RBP.username);
     t.add("dailyPayments", !replay);
     if (payment.status === "PENDING") await reviewSettlement(payment._id, "APPROVE", { username: a.RSOM.username, role: "RSOM" }, {});
     const now: any = await SettlementPayment.findById(payment._id).lean();

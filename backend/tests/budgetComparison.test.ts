@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compareBudget } from "../src/services/settlementBudget.service.js";
+import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
 
 const base = { proposedBudget: 12000, allottedBudget: 10000, gross: 6000, dailyAmounts: [1000.1, 2000.2] };
 const run = (over: Record<string, unknown> = {}) => compareBudget({ ...base, ...over });

@@ -36,6 +36,7 @@ const deliverySchema = new Schema(
     additionalPhotos: { type: [photo], default: [] }, // optional; older deliveries have none
     deliveredBy: { type: String, required: true },
     deliveredAt: { type: Date, required: true }, // server time
+    deliveredOn: Date, // business date & time
   },
   { timestamps: true },
 );

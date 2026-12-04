@@ -41,12 +41,12 @@ export async function releaseActiveAllotments(vehicleId: unknown, o: { username:
  * - a linked "In Use" vehicle with no active allotment gets one (source VEHICLE_FORM);
  * - a changed expected release / next available time on the same project is recorded as an extension.
  */
-export async function syncAllotmentFromVehicle(vehicle: any, prev: any, username: string): Promise<void> {
+export async function syncAllotmentFromVehicle(vehicle: any, prev: any, username: string, on?: Date): Promise<void> {
   const cur = vehicle?.availability;
   const prevPif = prev?.status === "IN_USE" ? prev.project?.pifNumber ?? null : null;
   const curPif = cur?.status === "IN_USE" ? cur.project?.pifNumber ?? null : null;
   if (prevPif && prevPif !== curPif)
-    await releaseActiveAllotments(vehicle._id, { username, reason: "Vehicle availability was changed in Vehicle Management" });
+    await releaseActiveAllotments(vehicle._id, { username, reason: "Vehicle availability was changed in Vehicle Management", at: on });
   if (!curPif || !cur.project?.trackingVehicle) return;
 
   const expected = istToDate(cur.expectedReleaseDate, cur.expectedReleaseTime);
@@ -59,7 +59,7 @@ export async function syncAllotmentFromVehicle(vehicle: any, prev: any, username
         vehicle: vehicle._id, vehicleNo: vehicle.vehicleNo, vehicleMake: vehicle.make, vehicleModel: vehicle.model,
         project: p.trackingProject, trackingVehicle: p.trackingVehicle, budget: p.budget, budgetVersion: p.budgetVersion,
         trackupNumber: p.trackupNumber, pifNumber: p.pifNumber, clientName: p.clientName, projectType: p.projectType, projectName: p.projectName,
-        projectStart: p.startDate, projectEnd: p.endDate, allottedAt: new Date(), expectedReleaseAt: expected, nextAvailableAt: next,
+        projectStart: p.startDate, projectEnd: p.endDate, allottedAt: on ?? new Date(), expectedReleaseAt: expected, nextAvailableAt: next,
         remarks: p.remarks || undefined, status: "ACTIVE", source: "VEHICLE_FORM", createdBy: username, updatedBy: username,
       });
       await logAllotment(a._id, "ALLOTTED", username, { vehicleNo: vehicle.vehicleNo, source: "VEHICLE_FORM", expectedReleaseAt: expected, nextAvailableAt: next });

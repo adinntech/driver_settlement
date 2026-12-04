@@ -19,6 +19,7 @@ import {
   todayIST, toPayload, updateDoc, validateForm, type DocKey, type VForm,
 } from "@/utils/vehicleForm";
 import { emptyAvailability, fromAvailability, toAvailabilityPayload, validateAvailability, type AvForm } from "@/utils/vehicleAvailability";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 export default function VehicleEditPage() {
   return (
@@ -60,6 +61,7 @@ function VehicleForm({ vehicle }: { vehicle: Vehicle | null }) {
   const inflight = useRef(false); // blocks double submits
   const set = <K extends keyof VForm>(k: K, v: VForm[K]) => setF((s) => ({ ...s, [k]: v }));
   const today = todayIST();
+  const when = useActionDate("Availability change");
 
   async function save(saveAs: "DRAFT" | "FINAL") {
     const e = [...validateForm(f, saveAs === "DRAFT"), ...validateAvailability(av, saveAs === "DRAFT")];
@@ -73,7 +75,7 @@ function VehicleForm({ vehicle }: { vehicle: Vehicle | null }) {
     inflight.current = true;
     setBusy(true);
     try {
-      const body = { ...toPayload(f, saveAs, !isDraft ? status : undefined), availability: toAvailabilityPayload(av) };
+      const body = { ...toPayload(f, saveAs, !isDraft ? status : undefined), availability: toAvailabilityPayload(av), ...when.body };
       if (vehicle) await request(`/vehicles/${vehicle._id}`, "PUT", body);
       else await request("/vehicles", "POST", body);
       toast(saveAs === "DRAFT" ? "Draft saved" : "Vehicle saved successfully");
@@ -163,6 +165,8 @@ function VehicleForm({ vehicle }: { vehicle: Vehicle | null }) {
         </div>
 
         <VehicleAvailability value={av} onChange={setAv} />
+        {when.field}
+        {when.field && <p className="muted">Required only when this change allots the vehicle, releases it or closes an issue.</p>}
 
         <h3 className="sub docs-title">Documents &amp; permissions</h3>
         {DOC_KEYS.map((k: DocKey) => (

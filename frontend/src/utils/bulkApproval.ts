@@ -9,11 +9,11 @@ export const canBulkApprove = (role: string | undefined, p: Pick<SettlementRow, 
 export interface BulkApproval { id: string; paymentNumber: string; ok: boolean; message: string }
 
 /** One at a time; a refusal never stops the others. The version sent is the one the approver saw. */
-export async function approveBulk(rows: Pick<SettlementRow, "_id" | "paymentNumber" | "version">[], post: (path: string, body: unknown) => Promise<unknown>): Promise<BulkApproval[]> {
+export async function approveBulk(rows: Pick<SettlementRow, "_id" | "paymentNumber" | "version">[], post: (path: string, body: unknown) => Promise<unknown>, extra: Record<string, string> = {}): Promise<BulkApproval[]> {
   const results: BulkApproval[] = [];
   for (const { _id: id, paymentNumber, version } of rows) {
     try {
-      await post(`/settlements/${id}/approve`, { version });
+      await post(`/settlements/${id}/approve`, { version, ...extra });
       results.push({ id, paymentNumber, ok: true, message: "Approved" });
     } catch (e) {
       results.push({ id, paymentNumber, ok: false, message: e instanceof Error ? e.message : "Request failed" });

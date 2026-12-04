@@ -26,7 +26,8 @@ import { allowanceText, kmText, kmUsage } from "@/utils/kmAllowance";
 import {
   DEDUCTION_KEYS, campaignDays, isHighlightedExpense, travelPayPaise, onRoadBase, paymentsBase, finalFormFrom, finalPayload, finalTotals, validateFinalForm, type FinalForm, type FinalNumberKey, type SettlementContext, type SettlementDetail, type SettlementOptions, type SuspenseRecords,
 } from "@/utils/settlement";
-import { campaignBound, dataEntry } from "@/utils/dataEntry";
+import { autoDate, campaignBound, dataEntry } from "@/utils/dataEntry";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 const d = (v: unknown) => (v === null || v === undefined || v === "" ? "-" : String(v));
 
@@ -124,7 +125,7 @@ function DriverPanel({ tv, onClose }: { tv: string; onClose: () => void }) {
           <h4 className="ds-h4">Advances</h4>
           {r.data.advances.length ? (
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            <ul className="ds-list">{r.data.advances.map((a: any) => <li key={a._id}>{formatDateTime(a.submittedAt)} · {a.workingDays} days · {formatInr(a.finalAdvanceAmount)} · {a.submittedBy}</li>)}</ul>
+            <ul className="ds-list">{r.data.advances.map((a: any) => <li key={a._id}>{formatDateTime(a.advanceOn ?? a.submittedAt)} · {a.workingDays} days · {formatInr(a.finalAdvanceAmount)} · {a.submittedBy}</li>)}</ul>
           ) : <p className="muted">No advances recorded.</p>}
         </>
       )}
@@ -200,7 +201,8 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
   // The payment period lies inside the campaign; today is the default only while the campaign is running.
   const campFrom = ctx.campaign.fromDate || undefined;
   const campTo = ctx.campaign.toDate || undefined;
-  const defaultDay = keepInRange(today, campaignBound(campFrom), campaignBound(campTo));
+  const defaultDay = autoDate(keepInRange(today, campaignBound(campFrom), campaignBound(campTo)));
+  const when = useActionDate("Submission");
   const [fromDate, setFromDate] = useState<string>(s?.fromDate ?? defaultDay);
   const [toDate, setTo] = useState<string>(s?.toDate ?? defaultDay);
   const [periodNote, setPeriodNote] = useState("");
@@ -214,7 +216,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
   const dieselMax = earlierOf(toDate, today);
   const [cashInHand, setCash] = useState<boolean>(!!s?.cashInHand);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [diesel, setDiesel] = useState<DieselLine[]>((s?.dieselEntries ?? []).map((x: any) => ({ id: rowId(), amount: String(x.amount), bunk: x.reference ?? "", date: "" })));
+  const [diesel, setDiesel] = useState<DieselLine[]>((s?.dieselEntries ?? []).map((x: any) => ({ id: rowId(), amount: String(x.amount), bunk: x.date ? String(x.reference ?? "").replace(` · ${formatDate(x.date)}`, "") : x.reference ?? "", date: x.date ?? "" })));
   const [dDraft, setDDraft] = useState({ amount: "", bunk: "", date: defaultDay });
   const [food, setFood] = useState<string>(s?.foodAmount ? String(s.foodAmount) : "");
   const [advance, setAdvance] = useState<string>(s?.salaryAdvance ? String(s.salaryAdvance) : "");
@@ -244,6 +246,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
   const addDiesel = () => {
     const e: string[] = [];
     if (!p(dDraft.amount)) e.push("Enter the fuel cost");
+    if (dataEntry.enabled && !dDraft.date) e.push("Enter the diesel date");
     if (!dDraft.bunk.trim()) e.push("Enter the diesel / petrol bunk name");
     if (/[<>]/.test(dDraft.bunk)) e.push("Bunk name contains invalid characters");
     if (dDraft.date) {
@@ -288,13 +291,15 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
     for (const [label, v] of [["Food", food], ["Salary Advance", advance]] as const) if (amountPaise(v) === null) e.push(`${label} must contain digits only`);
     if (p(dDraft.amount)) e.push("Click + to add the fuel cost entered, or clear it");
     if (!total) e.push("Enter at least one amount");
+    if (dataEntry.enabled && diesel.some((r) => !r.date)) e.push("Every diesel entry needs its date: delete it and add it again");
+    if (when.error) e.push(when.error);
     if (payable < 0) e.push("The deductions are more than the payable amount");
     setErrors(e);
     if (e.length) return;
     setBusy(true);
     const body = {
-      paymentFor, fromDate, toDate, cashInHand, foodAmount: food.trim(), salaryAdvance: advance.trim(), idempotencyKey: key.current,
-      dieselEntries: diesel.map((r) => ({ amount: r.amount.trim(), mode: cashInHand ? "Cash" : undefined, reference: `${r.bunk}${r.date ? ` · ${formatDate(r.date)}` : ""}`.slice(0, 120) })),
+      paymentFor, fromDate, toDate, cashInHand, foodAmount: food.trim(), salaryAdvance: advance.trim(), idempotencyKey: key.current, ...when.body,
+      dieselEntries: diesel.map((r) => ({ amount: r.amount.trim(), mode: cashInHand ? "Cash" : undefined, reference: `${r.bunk}${r.date ? ` · ${formatDate(r.date)}` : ""}`.slice(0, 120), ...(dataEntry.enabled ? { date: r.date } : {}) })),
       expenses: rows.map((r) => ({ optionKey: r.optionKey, description: r.description.trim() || undefined, amount: r.amount.trim(), deduct: r.deduct, isDefault: r.isDefault })),
     };
     try {
@@ -417,6 +422,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
         </div>
       </div>
 
+      {when.field}
       <div className="dsf-actions">
         <button type="button" className="dsf-btn dsf-btn-amber" onClick={() => setPanel("budget")}>View Budget</button>
         <button type="button" className="dsf-btn dsf-btn-amber" onClick={() => setPanel("driver")}>View Driver</button>
@@ -460,6 +466,7 @@ function FinalInner({ ctx, existing, opts }: { ctx: SettlementContext; existing:
   const [panel, setPanel] = useState<null | "suspense" | "closing" | "onroad" | "travel">(null);
   const [draft, setDraft] = useState({ category: "", description: "", quantity: "1", cost: "" });
   const [, setDraftErr] = useErrorState<string>("");
+  const when = useActionDate("Settlement");
   const [entryDate] = useState(() => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10));
   const key = useRef(newSubmissionKey());
   const t = useMemo(() => finalTotals(f), [f]);
@@ -507,11 +514,12 @@ function FinalInner({ ctx, existing, opts }: { ctx: SettlementContext; existing:
 
   const submit = async () => {
     const e = validateFinalForm(f, days?.calendar ?? null);
+    if (when.error) e.push(when.error);
     setErrors(e);
     if (e.length) return;
     setBusy(true);
     try {
-      const body = finalPayload(f, key.current);
+      const body = { ...finalPayload(f, key.current), ...when.body };
       const saved = existing
         ? await request<SettlementDetail>(`/settlements/${existing._id}/resubmit`, "POST", { ...body, comment: comment.trim() || undefined })
         : await request<SettlementDetail>(`/settlements/projects/${ctx.trackingVehicle}/final`, "POST", body);
@@ -557,7 +565,7 @@ function FinalInner({ ctx, existing, opts }: { ctx: SettlementContext; existing:
           <div className="fsf-grid">
             <div className="fsf-field"><span className="fsf-label">JS.No</span><span className="fsf-value">{f.jsNumber || ctx.trackupNumber}</span></div>
             <div className="fsf-field"><span className="fsf-label">PIF No</span><span className="fsf-value">{ctx.pifNumber}</span></div>
-            <div className="fsf-field"><span className="fsf-label">Date</span>{ro(formatDate(entryDate), "dsf-w-date")}</div>
+            {when.field ?? <div className="fsf-field"><span className="fsf-label">Date</span>{ro(formatDate(entryDate), "dsf-w-date")}</div>}
             <div className="fsf-field"><span className="fsf-label">Client</span><span className="fsf-value">{ctx.clientName}</span></div>
             <div className="fsf-field fsf-span2"><span className="fsf-label">Campaign Period</span><span className="dsf-period">
               <b>From:</b><DateInput className="dsf-in dsf-w-date" aria-label="Campaign Start Date" value={f.campaignFrom} max={f.campaignTo || undefined} onChange={(e) => setPeriod(e.target.value, f.campaignTo)} />

@@ -103,7 +103,7 @@ export function RsaHistoryTable({ items, onView }: { items: RsaPaymentRow[]; onV
               <td>{p.campaignFromDate ? formatDate(p.campaignFromDate) : "—"}</td>
               <td>{p.campaignToDate ? formatDate(p.campaignToDate) : "—"}</td>
               <td><strong>{money(Math.round(p.totalPayable * 100))}</strong></td>
-              <td>{formatDateTime(p.entryDateTime)}</td>
+              <td>{formatDateTime(p.entryOn ?? p.entryDateTime)}</td>
               <td>{p.createdBy}</td>
               <td><button type="button" className="btn btn-outline btn-sm" onClick={() => onView(p)}>View Details</button></td>
             </tr>

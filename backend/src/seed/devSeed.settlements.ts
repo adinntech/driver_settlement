@@ -50,7 +50,7 @@ export async function seedSettlements(add: (kind: string, created: boolean) => v
       const fromDate = addDays(from, dp.offset);
       const { payment } = await submitSettlement("DAILY", row.trackingVehicle, {
         paymentFor: ctx.projectType, fromDate, toDate: addDays(fromDate, dp.days - 1), cashInHand: j === 0,
-        dieselEntries: [{ amount: String(1800 + 350 * dp.days), mode: j === 0 ? "Cash" : "Fuel Card" }], foodAmount: String(250 * dp.days), salaryAdvance: j === 0 ? "1000" : "0",
+        dieselEntries: [{ amount: String(1800 + 350 * dp.days), mode: j === 0 ? "Cash" : "Fuel Card", date: fromDate }], foodAmount: String(250 * dp.days), salaryAdvance: j === 0 ? "1000" : "0",
         expenses: [{ optionKey: "TOLL", description: "NH toll plaza", amount: String(95 * dp.days) }, ...(dp.days > 3 ? [{ optionKey: "OTHERS", description: "Late reporting fine", amount: "200", deduct: true }] : [])],
         idempotencyKey: key,
       }, rbp.username);

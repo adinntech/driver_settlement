@@ -35,6 +35,7 @@ const paymentSchema = new Schema(
     campaignFromDate: String, // YYYY-MM-DD, read from the RSOP tracking details
     campaignToDate: String,
     entryDateTime: { type: Date, required: true }, // server time
+    entryOn: Date, // business date & time
     cashInHand: { type: Boolean, default: false },
     dieselEntries: { type: [dieselSchema], default: [] },
     foodAmount: { type: Number, default: 0 },

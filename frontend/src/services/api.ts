@@ -123,10 +123,11 @@ export async function request<T>(path: string, method = "GET", body?: unknown): 
  * Posts one file (multipart "file" field) to an endpoint and returns its envelope. With `allowFailure`, a 4xx answer that still
  * carries data (e.g. row-wise import errors) is returned as { ok: false } instead of thrown.
  */
-export async function postFile<T>(path: string, file: File, allowFailure = false): Promise<{ ok: boolean; message: string; data: T }> {
+export async function postFile<T>(path: string, file: File, allowFailure = false, fields: Record<string, string> = {}): Promise<{ ok: boolean; message: string; data: T }> {
   const token = tokenStore.get();
   const fd = new FormData();
   fd.append("file", file);
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
   let res: Response;
   try {
     res = await fetch(`${API_BASE_URL}${path}`, { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd });

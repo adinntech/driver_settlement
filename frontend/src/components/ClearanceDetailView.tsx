@@ -47,10 +47,10 @@ function Screen({ mode }: { mode: "RSA" | "RBP" }) {
         <div>
           <Link href={back} className="muted">← Back</Link>
           <h1>{mode === "RSA" ? "Review Vehicle & Driver" : "Vehicle Delivery Details"} · {d.trackupNumber} · {d.pifNumber}</h1>
-          <p className="muted">Version V{d.version} · Submitted {formatDateTime(d.submittedAt)} by {d.submittedBy} <ClearanceStatusBadge status={d.status} /></p>
+          <p className="muted">Version V{d.version} · Submitted {formatDateTime(d.submittedOn ?? d.submittedAt)} by {d.submittedBy} <ClearanceStatusBadge status={d.status} /></p>
         </div>
       </div>
-      {d.status === "APPROVED" && <div className="cl-flag ok" role="status">Approved by {d.reviewedBy} on {formatDateTime(d.reviewedAt)}</div>}
+      {d.status === "APPROVED" && <div className="cl-flag ok" role="status">Approved by {d.reviewedBy} on {formatDateTime(d.reviewedOn ?? d.reviewedAt)}</div>}
       {d.status === "YET_TO_APPROVE" && mode === "RBP" && <div className="cl-flag warn" role="status">Waiting for RSA Approval</div>}
       {d.status === "REJECTED" && d.rejection && (
         <div className="cl-flag bad" role="alert" data-section="rejection-details">
@@ -87,7 +87,7 @@ function DeliverySection({ d }: { d: ClearanceDetail }) {
           <>
             <div className="wide"><dt>Description</dt><dd>{d.delivery.description}</dd></div>
             <div><dt>Delivered By</dt><dd>{d.delivery.deliveredBy}</dd></div>
-            <div><dt>Delivered Date &amp; Time</dt><dd>{formatDateTime(d.delivery.deliveredAt)}</dd></div>
+            <div><dt>Delivered Date &amp; Time</dt><dd>{formatDateTime(d.delivery.deliveredOn ?? d.delivery.deliveredAt)}</dd></div>
           </>
         )}
       </dl>

@@ -1,3 +1,4 @@
+import { dataEntry } from "./dataEntry";
 /**
  * Bulk Payment (RBP, On Road Vehicles): one ordinary Daily Vehicle Payment per selected vehicle, posted to the existing
  * endpoint. The server resolves vehicle, driver and campaign, applies its usual rules and sends each one to RSOM.
@@ -37,18 +38,18 @@ export const bulkTotal = (lines: BulkLine[]) => lines.reduce((s, l) => s + (Math
 export function bulkBody(f: BulkForm, idempotencyKey: string) {
   const amount = f.amount.trim();
   const line =
-    f.reason === "Fuel" ? { dieselEntries: [{ amount }] }
+    f.reason === "Fuel" ? { dieselEntries: [{ amount, ...(dataEntry.enabled ? { date: f.date } : {}) }] }
     : f.reason === "Food" ? { foodAmount: amount }
     : { expenses: [{ optionKey: f.reason.toUpperCase(), amount, ...(f.reason === "Others" ? { description: f.description.trim() } : {}) }] };
   return { fromDate: f.date, toDate: f.date, idempotencyKey, ...line };
 }
 
 /** One at a time; a refused vehicle never stops the others. `batch` makes a repeated request of one popup a server replay. */
-export async function submitBulk(entries: BulkEntry[], date: string, batch: string, post: (path: string, body: unknown) => Promise<unknown>): Promise<BulkResult[]> {
+export async function submitBulk(entries: BulkEntry[], date: string, batch: string, post: (path: string, body: unknown) => Promise<unknown>, extra: Record<string, string> = {}): Promise<BulkResult[]> {
   const results: BulkResult[] = [];
   for (const { trackingVehicle, pifNumber, reason, amount, description } of entries) {
     try {
-      const p = (await post(`/settlements/projects/${trackingVehicle}/daily`, bulkBody({ reason, amount, description, date }, `bulk-${batch}-${trackingVehicle}`))) as { paymentNumber?: string } | null;
+      const p = (await post(`/settlements/projects/${trackingVehicle}/daily`, { ...bulkBody({ reason, amount, description, date }, `bulk-${batch}-${trackingVehicle}`), ...extra })) as { paymentNumber?: string } | null;
       results.push({ trackingVehicle, pifNumber, ok: true, message: p?.paymentNumber ?? "Submitted" });
     } catch (e) {
       results.push({ trackingVehicle, pifNumber, ok: false, message: e instanceof Error ? e.message : "Request failed" });

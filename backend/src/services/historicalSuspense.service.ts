@@ -61,7 +61,7 @@ const shape = (h: any) => ({
   paymentDate: h.paymentDate, paymentMode: h.paymentMode, bankName: h.bankName || null, referenceNumber: h.referenceNumber, amount: h.amount, data: h.data,
   sourceDetails: h.sourceDetails, remarks: h.remarks || null, correctionReason: h.correctionReason || null,
   trackupNumber: h.trackupNumber, pifNumber: h.pifNumber, vehicleNo: h.vehicleNo, driverNumber: h.driverNumber, driverName: h.driverName,
-  createdBy: h.createdBy, createdByRole: h.createdByRole, createdAt: h.createdAt, updatedBy: h.updatedBy || null, submittedBy: h.submittedBy || null, submittedAt: h.submittedAt || null,
+  createdBy: h.createdBy, createdByRole: h.createdByRole, createdAt: h.createdAt, updatedBy: h.updatedBy || null, submittedBy: h.submittedBy || null, submittedOn: h.submittedOn ?? null, submittedAt: h.submittedAt || null,
 });
 
 /** The counted entries of one driver on one project vehicle (what clearance and the other read-only screens show). */
@@ -176,7 +176,7 @@ async function insert(c: Ctx, key: string, doc: Record<string, unknown>) {
 }
 
 /** A new entry: saved as a draft, or submitted at once. */
-export async function createHistorical(tvId: string, input: unknown, username: string, role: string) {
+export async function createHistorical(tvId: string, input: unknown, username: string, role: string, on?: Date) {
   const c = await open(tvId, role);
   const v = validate(input);
   const submit = (input as { submit?: unknown }).submit === true;
@@ -191,7 +191,7 @@ export async function createHistorical(tvId: string, input: unknown, username: s
     await assertNotDuplicate(tvId, c.driver, v.values);
     const store = () => insert(c, v.key, {
       ...v.values, entryId: new mongoose.Types.ObjectId(), revision: 1, status: submit ? "SUBMITTED" : "DRAFT", createdBy: username, createdByRole: role,
-      ...(submit ? { submittedBy: username, submittedAt: new Date() } : {}),
+      ...(submit ? { submittedBy: username, submittedAt: new Date(), submittedOn: on } : {}),
     });
     return submit ? complete(null, v.values.referenceNumber, username, store, discard) : store();
   });
@@ -226,7 +226,7 @@ export async function updateDraft(tvId: string, entryId: string, input: unknown,
   return result(c, row);
 }
 
-export async function submitDraft(tvId: string, entryId: string, username: string, role: string) {
+export async function submitDraft(tvId: string, entryId: string, username: string, role: string, on?: Date) {
   const c = await open(tvId, role);
   const row = await locked(c, async () => {
     const cur = await latest(c, entryId);
@@ -239,10 +239,10 @@ export async function submitDraft(tvId: string, entryId: string, username: strin
     await assertNoFinal(tvId, c.driver);
     await assertNotDuplicate(tvId, c.driver, cur, cur.entryId);
     const done = await complete(cur.entryId, cur.referenceNumber, username, async () => {
-      const row = await HistoricalSuspense.findOneAndUpdate({ _id: cur._id, status: "DRAFT" }, { $set: { status: "SUBMITTED", submittedBy: username, submittedAt: new Date() } }, { returnDocument: "after" }).lean();
+      const row = await HistoricalSuspense.findOneAndUpdate({ _id: cur._id, status: "DRAFT" }, { $set: { status: "SUBMITTED", submittedBy: username, submittedAt: new Date(), submittedOn: on } }, { returnDocument: "after" }).lean();
       if (!row) throw new AppError("This entry was just changed by someone else; reload", 409);
       return { row };
-    }, (row) => HistoricalSuspense.collection.updateOne({ _id: row._id }, { $set: { status: "DRAFT" }, $unset: { submittedBy: 1, submittedAt: 1 } }));
+    }, (row) => HistoricalSuspense.collection.updateOne({ _id: row._id }, { $set: { status: "DRAFT" }, $unset: { submittedBy: 1, submittedAt: 1, submittedOn: 1 } }));
     return done.row;
   });
   if (!row) throw new AppError("This entry was just changed by someone else; reload", 409);
@@ -260,7 +260,7 @@ export async function deleteDraft(tvId: string, entryId: string, role: string) {
 }
 
 /** A submitted entry is wrong: the corrected values become the next revision; the earlier ones are kept as they were. */
-export async function correctEntry(tvId: string, entryId: string, input: unknown, username: string, role: string) {
+export async function correctEntry(tvId: string, entryId: string, input: unknown, username: string, role: string, on?: Date) {
   const c = await open(tvId, role);
   const v = validate(input);
   const b = input as { reason?: unknown; revision?: unknown };
@@ -279,7 +279,7 @@ export async function correctEntry(tvId: string, entryId: string, input: unknown
     await assertNotDuplicate(tvId, c.driver, v.values, cur.entryId);
     return complete(cur.entryId, v.values.referenceNumber, username, () => insert(c, v.key, {
       ...v.values, entryId: cur.entryId, revision: cur.revision + 1, status: "SUBMITTED", correctionReason: reason,
-      createdBy: username, createdByRole: role, submittedBy: username, submittedAt: new Date(),
+      createdBy: username, createdByRole: role, submittedBy: username, submittedAt: new Date(), submittedOn: on,
     }), discard);
   });
   return result(c, saved.row, saved.replay);

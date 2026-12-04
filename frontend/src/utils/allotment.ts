@@ -1,7 +1,7 @@
 import type { Attachment, AvailableDriver } from "@/types/domain";
 import { deductionValue, validateDeduction } from "./driverBank";
 import { formatDateTime } from "./format";
-import { dataEntry } from "./dataEntry";
+import { autoDate, dataEntry } from "./dataEntry";
 
 export type AllotStatus = "ACTIVE" | "RELEASED" | "CHANGED";
 export const ALLOT_STATUS_LABEL: Record<AllotStatus, string> = { ACTIVE: "Active", RELEASED: "Released", CHANGED: "Changed" };
@@ -41,7 +41,7 @@ export interface AllotForm extends Schedule {
 
 /** Allotment moment defaults to now (IST); everything else starts empty. */
 export const emptyAllotForm = (now = new Date()): AllotForm => ({
-  vehicleId: "", vehicleNo: "", vehicleLabel: "", allottedDate: istParts(now).date, allottedTime: istParts(now).time,
+  vehicleId: "", vehicleNo: "", vehicleLabel: "", allottedDate: autoDate(istParts(now).date), allottedTime: autoDate(istParts(now).time),
   expectedReleaseDate: "", expectedReleaseTime: "", nextAvailableDate: "", nextAvailableTime: "", remarks: "", mode: "VEHICLE_ONLY", driverId: "",
 });
 

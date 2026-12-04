@@ -48,7 +48,7 @@ const write = async (rows: unknown[][]) => {
 };
 
 test("import: three columns only, incomplete rows kept blank, conflicts reported, nothing overwritten, re-run inserts nothing", async () => {
-  await createDriver({ driverName: "Saved One", driverType: "ACTING_DRIVER", mobileNumber: "9000000001" }, "RBP");
+  await createDriver({ driverName: "Saved One", driverType: "ACTING_DRIVER", mobileNumber: "9000000001", availability: { status: "AVAILABLE", availableFromDate: "2026-01-01", availableFromTime: "09:00" } }, "RBP");
   const saved: any = await Driver.findOne().lean();
   await write([
     ["DR- 3723", "KARTHIK-A", "9025828242", 999],

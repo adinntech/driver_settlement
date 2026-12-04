@@ -142,8 +142,10 @@ export function validateAvailability(
     let d = date(b, "availableFromDate", "Available from date");
     let t = time(b, "availableFromTime", "Available from time");
     if (!draft) {
-      if (d === null && t === null) { d = nowP.date; t = nowP.time; } // default: now
-      else pair(d, t, "Available from");
+      if (d === null && t === null) {
+        if (dataEntry.enabled) errors.push("Available from date & time is required");
+        else { d = nowP.date; t = nowP.time; } // default: now
+      } else pair(d, t, "Available from");
     }
     out.availableFromDate = d;
     out.availableFromTime = t;
@@ -223,8 +225,10 @@ export function validateAvailability(
     if (!draft) {
       if (!category) errors.push("Issue category is required");
       if (!description) errors.push("Issue description / reason is required");
-      if (rpd === null && rpt === null) { rpd = nowP.date; rpt = nowP.time; } // default: now
-      else pair(rpd, rpt, "Issue reported");
+      if (rpd === null && rpt === null) {
+        if (dataEntry.enabled) errors.push("Issue reported date & time is required");
+        else { rpd = nowP.date; rpt = nowP.time; } // default: now
+      } else pair(rpd, rpt, "Issue reported");
       if (xt !== null && xd === null) errors.push("Expected repair completion date is required when a time is given");
     }
     const reportedAt = joinAt(rpd, rpt);

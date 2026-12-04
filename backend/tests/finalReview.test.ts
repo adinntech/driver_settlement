@@ -18,6 +18,7 @@ import type { Server } from "node:http";
 import mongoose from "mongoose";
 import ExcelJS from "exceljs";
 import { recalcMileage as preview, isHighlightedExpense as screenRule } from "../../frontend/src/utils/settlement.js";
+import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
 
 const { config: cfg } = await import("../src/config/index.js");
 cfg.mongoUri = process.env.MONGO_URI!;

@@ -13,6 +13,7 @@ import { attachmentUrl } from "./storage.service.js";
 import { allocatability, validateAvailability, type AvailabilityData, type PrevAvailability } from "../validators/availability.validator.js";
 import { syncAllotmentFromVehicle } from "./allotment.core.js";
 import { allocationConflict, availabilityHistory, budgetReviewFlags, linkProject } from "./availability.service.js";
+import { businessAt } from "../utils/businessDate.js";
 
 const validId = (id: string) => /^[a-f0-9]{24}$/i.test(id);
 const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
@@ -83,9 +84,9 @@ async function assertTypeFits(v: VehicleData, av: AvailabilityData | null | unde
 }
 
 /** Availability block as stored: the moment an issue was closed is kept. */
-const storedAvailability = (data: AvailabilityData, prev: any) => ({
+const storedAvailability = (data: AvailabilityData, prev: any, on?: Date) => ({
   ...data,
-  ...(prev?.status === "ISSUE" && data.status !== "ISSUE" ? { issueResolvedAt: new Date() } : prev?.issueResolvedAt ? { issueResolvedAt: prev.issueResolvedAt } : {}),
+  ...(prev?.status === "ISSUE" && data.status !== "ISSUE" ? { issueResolvedAt: on ?? new Date() } : prev?.issueResolvedAt ? { issueResolvedAt: prev.issueResolvedAt } : {}),
 });
 
 const derived = (d: VehicleData) => ({ insuranceExpiry: latestExpiry(d.insurance), fcExpiry: latestExpiry(d.fc) });
@@ -94,6 +95,14 @@ async function duplicateCheck(vehicleNo: string | null, exceptId?: string) {
   if (!vehicleNo) return;
   const clash = await Vehicle.findOne({ vehicleNo, ...(exceptId ? { _id: { $ne: exceptId } } : {}) }).select("_id status").lean();
   if (clash) throw new AppError(`Vehicle number ${vehicleNo} already exists`, 409);
+}
+
+/** Business date of an availability change that ends an issue, or opens / ends an allotment. */
+function availabilityOn(input: unknown, data: AvailabilityData | null | undefined, prev: any): Date | undefined {
+  if (!data) return undefined;
+  const pif = (a: any) => (a?.status === "IN_USE" ? a.project?.pifNumber ?? null : null);
+  const needed = (prev?.status === "ISSUE" && data.status !== "ISSUE") || pif(prev) !== pif(data);
+  return needed ? businessAt(input, "Availability change") : undefined;
 }
 
 type SaveAs = "DRAFT" | "FINAL";
@@ -109,10 +118,11 @@ export async function createVehicle(input: any, username: string) {
   await assertTypeFits(v.data, av.data);
   const clash = av.data?.status === "IN_USE" ? await allocationConflict(av.data.project?.pifNumber) : null;
   if (clash) throw new AppError(clash, 409);
+  const on = availabilityOn(input, av.data, undefined);
   let doc;
   try {
     doc = await Vehicle.create({
-      ...v.data, ...derived(v.data), ...(av.data ? { availability: storedAvailability(av.data, undefined) } : {}),
+      ...v.data, ...derived(v.data), ...(av.data ? { availability: storedAvailability(av.data, undefined, on) } : {}),
       status: saveAs === "DRAFT" ? "DRAFT" : "ACTIVE", createdBy: username, updatedBy: username,
     });
   } catch (e) {
@@ -127,7 +137,7 @@ export async function createVehicle(input: any, username: string) {
   if (av.data) {
     const rows = availabilityHistory(undefined, av.data);
     if (rows.length) await VehicleHistory.insertMany(rows.map((r) => ({ ...r, vehicle: doc._id, username })));
-    await syncAllotmentFromVehicle(doc.toObject(), undefined, username);
+    await syncAllotmentFromVehicle(doc.toObject(), undefined, username, on);
   }
   return withStatus(doc.toObject());
 }
@@ -168,6 +178,8 @@ export async function updateVehicle(id: string, input: any, username: string) {
   const statusChanged = nextStatus !== existing.status;
   if (!changes.length && !statusChanged && !avRows.length) throw new AppError("No changes to save", 400);
 
+  const on = avRows.length ? availabilityOn(input, av.data, existing.availability) : undefined;
+
   // Optimistic lock on the revision: two concurrent saves cannot both win.
   let updated: any;
   try {
@@ -176,7 +188,7 @@ export async function updateVehicle(id: string, input: any, username: string) {
       {
         $set: {
           ...v.data, ...derived(v.data), status: nextStatus, updatedBy: username,
-          ...(av.data && avRows.length ? { availability: storedAvailability(av.data, existing.availability) } : {}),
+          ...(av.data && avRows.length ? { availability: storedAvailability(av.data, existing.availability, on) } : {}),
         },
         $inc: { revision: 1 },
       },
@@ -201,7 +213,7 @@ export async function updateVehicle(id: string, input: any, username: string) {
   if (rows.length) await VehicleHistory.insertMany(rows);
   if (avRows.length) {
     await VehicleHistory.insertMany(avRows.map((r) => ({ ...r, vehicle: id, username })));
-    await syncAllotmentFromVehicle(updated, existing.availability, username);
+    await syncAllotmentFromVehicle(updated, existing.availability, username, on);
   }
   return withStatus(updated);
 }

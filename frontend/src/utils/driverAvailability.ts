@@ -1,7 +1,7 @@
 import type { DriverAvailability, DriverAvStatus, DriverHistoryRow } from "@/types/domain";
 import { formatDate } from "./format";
 import { emptyProject, formatAt, type ProjectForm } from "./vehicleAvailability";
-import { dataEntry } from "./dataEntry";
+import { autoDate, dataEntry } from "./dataEntry";
 
 export const DRIVER_AV_STATUSES: DriverAvStatus[] = ["AVAILABLE", "IN_USE", "NOT_AVAILABLE"];
 export const DRIVER_AV_LABEL: Record<DriverAvStatus, string> = { AVAILABLE: "Available Now", IN_USE: "In Use – Another Project", NOT_AVAILABLE: "Not Available" };
@@ -24,11 +24,11 @@ const nowParts = (now: Date) => {
   const iso = new Date(now.getTime() + 5.5 * 3600 * 1000).toISOString();
   return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
 };
-const emptyNotAvailable = (now: Date): NotAvailableForm => ({ reason: "", category: "", fromDate: nowParts(now).date, expectedAvailableDate: "", remarks: "" });
+const emptyNotAvailable = (now: Date): NotAvailableForm => ({ reason: "", category: "", fromDate: autoDate(nowParts(now).date), expectedAvailableDate: "", remarks: "" });
 
 /** New driver: Available Now from the current IST date & time. */
 export const emptyDriverAvailability = (now = new Date()): DriverAvForm => ({
-  status: "AVAILABLE", availableFromDate: nowParts(now).date, availableFromTime: nowParts(now).time,
+  status: "AVAILABLE", availableFromDate: autoDate(nowParts(now).date), availableFromTime: autoDate(nowParts(now).time),
   project: emptyProject(), notAvailable: emptyNotAvailable(now), savedEndDate: "",
 });
 

@@ -16,6 +16,7 @@ export interface RsaContext extends RsaProjectRow {
   driver: { _id: string; driverNumber: string; driverName: string; driverType: string | null; mobileNumber: string | null };
 }
 export interface RsaPaymentRow {
+  entryOn?: string | null;
   _id: string; paymentNumber: string; trackupNumber: string; paymentFor: string; entryDateTime: string; cashInHand: boolean; totalPayable: number; mode: string;
   bankName: string | null; chequeNo: string | null; createdBy: string; paymentStatus: string; foodAmount: number; salaryAdvance: number; dieselTotal: number; expenseTotal: number; deductTotal: number;
   dieselEntries: { amount: number; mode: string | null; reference: string | null; entryAt: string }[];

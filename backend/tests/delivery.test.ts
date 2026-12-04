@@ -17,6 +17,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
+import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
 
 // SAFETY: modules are imported dynamically after the config points at the throw-away test database.
 const { config: cfg } = await import("../src/config/index.js");
@@ -302,7 +303,7 @@ test("delivered record: server time, RBP user, file references only, history, no
   const c: any = await Clearance.findById(D.cid).lean();
   assert.deepEqual([c.status, c.deliveryStatus, c.deliveredBy, c.reviewedBy, c.currentVersion], ["APPROVED", "DELIVERED", "RBP", "RSA", 1]);
   assert.equal(await ClearanceEvent.countDocuments({ clearance: D.cid }), rsaEventsBefore); // RSA approval history not touched
-  const strip = (j: string) => { const o = JSON.parse(j); for (const k of ["deliveryStatus", "deliveredAt", "deliveredBy", "delivery", "updatedAt", "__v"]) delete o[k]; return JSON.stringify(o); };
+  const strip = (j: string) => { const o = JSON.parse(j); for (const k of ["deliveryStatus", "deliveredAt", "deliveredOn", "deliveredBy", "delivery", "updatedAt", "__v"]) delete o[k]; return JSON.stringify(o); };
   assert.equal(strip(JSON.stringify(c)), strip(clrBefore)); // only the delivery fields changed on the clearance
   assert.equal(JSON.stringify(await VehicleAllotment.findById(D.allotment._id).lean()), allotBefore); // allotment + driver availability untouched
   assert.equal(JSON.stringify(await Driver.findById(D.drv._id).lean()), drvBefore);

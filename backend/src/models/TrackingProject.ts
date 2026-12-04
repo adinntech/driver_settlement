@@ -14,6 +14,7 @@ const projectSchema = new Schema(
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     createdByName: { type: String, required: true },
     requestId: { type: String, unique: true, sparse: true }, // idempotency key
+    requestedOn: Date, // business date & time typed by RSOP
   },
   { timestamps: true },
 );

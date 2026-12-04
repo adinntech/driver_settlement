@@ -9,6 +9,7 @@ import { TrackupGroup } from "../models/TrackupGroup.js";
 import { Budget } from "../models/Budget.js";
 import { AppError } from "../utils/AppError.js";
 import { ROADSHOW_DISABLED, roadshowOn } from "../utils/features.js";
+import { businessRange } from "../utils/businessDate.js";
 
 interface Actor {
   id: string;
@@ -58,6 +59,7 @@ export async function createTracking(
   actor: Actor,
   body: { projectType?: unknown; details?: unknown; requestId?: unknown },
   opts: Pick<TrackingValidationOptions, "allowPastStart"> = {}, // internal callers only (dev seed); the API never passes it
+  requestedOn?: Date,
 ) {
   if (body.projectType === "ROADSHOW" && !roadshowOn()) throw new AppError(ROADSHOW_DISABLED, 403);
   const v = validateTracking(body.projectType, body.details, opts);
@@ -81,6 +83,7 @@ export async function createTracking(
       createdBy: actor.id,
       createdByName: actor.username,
       requestId,
+      requestedOn,
     });
   } catch (e) {
     if ((e as { code?: number }).code === 11000 && requestId) {
@@ -138,7 +141,7 @@ export async function listTracking(f: ListFilters) {
     const range: Record<string, Date> = {};
     if (f.from) range.$gte = new Date(`${f.from}T00:00:00+05:30`);
     if (f.to) range.$lte = new Date(`${f.to}T23:59:59.999+05:30`);
-    pf.createdAt = range;
+    pf.$and = [businessRange("requestedOn", "createdAt", range)];
   }
   if (f.q) {
     const rx = new RegExp(escapeRegex(f.q), "i");

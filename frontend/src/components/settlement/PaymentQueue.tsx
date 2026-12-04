@@ -27,6 +27,7 @@ import BulkApproveModal from "@/components/settlement/BulkApproveModal";
 import SuspenseTable from "@/components/settlement/SuspenseTable";
 import BudgetComparisonCards from "@/components/settlement/BudgetComparisonCards";
 import { canBulkApprove } from "@/utils/bulkApproval";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 const d = (v: unknown) => (v === null || v === undefined || v === "" ? "-" : String(v));
 
@@ -209,7 +210,7 @@ export function PaymentQueue({ mode, defaultCategory = "", toolbar, reloadKey = 
                       )}
                       {mode !== "completed" && <td className="ds-nowrap">{formatDate(p.fromDate)}<br /><small className="muted">to {formatDate(p.toDate)}</small></td>}
                       <td className="ds-amt">{formatInr(p.amount)}</td>
-                      {mode !== "completed" && <td><div>{p.submittedBy}{p.submittedRole && p.submittedRole !== p.submittedBy && <small className="muted"> · {p.submittedRole}</small>}</div><small className="muted">{formatDateTime(p.submittedAt)}</small></td>}
+                      {mode !== "completed" && <td><div>{p.submittedBy}{p.submittedRole && p.submittedRole !== p.submittedBy && <small className="muted"> · {p.submittedRole}</small>}</div><small className="muted">{formatDateTime(p.submittedOn ?? p.submittedAt)}</small></td>}
                       {mode === "completed" ? (
                         <>
                           <td><strong className="num">{p.completion?.referenceNumber}</strong>{p.completion?.referenceDate && <><br /><small className="muted">Ref. {formatDate(p.completion.referenceDate)}</small></>}</td>
@@ -474,12 +475,14 @@ function DecisionForm({ p, decision, onCancel, onDone }: { p: SettlementDetail; 
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [, setErr] = useErrorState<string>("");
+  const when = useActionDate(decision === "approve" ? "Approval" : "Rejection");
   const submit = async () => {
     if (decision === "reject" && text.trim().length < 3) return setErr("Enter the reason for rejection");
+    if (when.error) return setErr(when.error);
     setBusy(true);
     setErr("");
     try {
-      await request(`/settlements/${p._id}/${decision}`, "POST", decision === "reject" ? { reason: text.trim(), version: p.version } : { comment: text.trim() || undefined, version: p.version });
+      await request(`/settlements/${p._id}/${decision}`, "POST", { ...(decision === "reject" ? { reason: text.trim(), version: p.version } : { comment: text.trim() || undefined, version: p.version }), ...when.body });
       toast(`${p.paymentNumber} ${decision === "approve" ? "approved" : "rejected"}`);
       onDone();
     } catch (e) {
@@ -493,6 +496,7 @@ function DecisionForm({ p, decision, onCancel, onDone }: { p: SettlementDetail; 
         {decision === "reject" ? "Reason for rejection *" : "Comment (optional)"}
         <textarea rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} autoFocus />
       </label>
+      {when.field}
       <div className="actions-row">
         <button type="button" className="btn btn-outline" onClick={onCancel} disabled={busy}>Cancel</button>
         <button type="button" className={`btn ${decision === "reject" ? "btn-danger" : "btn-primary"}`} onClick={submit} disabled={busy}>

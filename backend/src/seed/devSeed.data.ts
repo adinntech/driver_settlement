@@ -420,3 +420,9 @@ export const PROJECTS: ProjectSpec[] = [
     ],
   },
 ];
+
+/** The seed "types" the current IST moment as the allotment date & time (required in data entry mode). */
+export const allottedNow = () => {
+  const ist = new Date(Date.now() + 5.5 * 3600_000).toISOString();
+  return { allottedDate: ist.slice(0, 10), allottedTime: ist.slice(11, 16) };
+};

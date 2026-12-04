@@ -45,7 +45,7 @@ export async function approvedPaymentRows(q: ReportQuery, statuses: string[] = [
     _id: String(p._id), paymentNumber: p.paymentNumber, category: CATEGORY_LABEL[p.category as "DAILY" | "FINAL"], status: p.status, trackupNumber: p.trackupNumber, pifNumber: p.pifNumber ?? "", jsNumber: p.jsNumber ?? "",
     clientName: p.clientName ?? "", projectType: verticalLabel(p.projectType), vehicleNo: p.vehicleNo ?? "", driverNumber: p.driverNumber ?? "", driverName: p.driverName ?? "", fromDate: p.fromDate, toDate: p.toDate,
     amount: p.amount, accountName: p.bank?.accountName ?? "", bankName: p.bank?.bankName ?? "", ifscCode: p.bank?.ifscCode ?? "", accountNumber: p.bank?.accountMasked ?? "",
-    submittedBy: p.submittedBy, approvedBy: p.reviewedBy ?? "", approvedAt: p.reviewedAt ?? null,
+    submittedBy: p.submittedBy, approvedBy: p.reviewedBy ?? "", approvedAt: p.reviewedOn ?? p.reviewedAt ?? null,
     ...payRef(p),
   }));
 }
@@ -190,7 +190,7 @@ export async function driverSalaryRows(q: ReportQuery) {
     regularKmPerDay: kmCell(p.data?.km?.kmPerDay), extraKmPerDay: kmCell(p.data?.km ? p.data.km.extraKmAllotted : null), allowedKmPerDay: kmCell(p.data?.km?.allowedKmPerDay),
     totalAllowedKm: kmCell(p.data?.km?.totalAllowedKm), actualKm: kmCell(p.data?.km?.actualKm ?? p.data?.fuel?.resultKm), excessKm: kmCell(p.data?.km?.excessKm),
     earnings: p.data?.earningsTotal ?? 0, approvedExpenses: p.data?.approvedTotal ?? 0, gross: p.data?.gross ?? 0, totalDeduction: p.data?.totalDeduction ?? 0, suspenseAmount: p.data?.suspenseAmount ?? 0, suspenseInDeduction: p.data?.totalDeductionIncludesSuspense ? "Yes" : "No",
-    netAmount: p.amount, approvedBy: p.reviewedBy ?? "", approvedAt: p.reviewedAt ?? null, ...payRef(p),
+    netAmount: p.amount, approvedBy: p.reviewedBy ?? "", approvedAt: p.reviewedOn ?? p.reviewedAt ?? null, ...payRef(p),
   }));
 }
 
@@ -234,7 +234,7 @@ export async function accountsExport(rows: any[], sheet = "Approved Payments") {
     paymentNumber: p.paymentNumber, category: CATEGORY_LABEL[p.category as "DAILY" | "FINAL"], status: p.status, trackupNumber: p.trackupNumber, pifNumber: p.pifNumber ?? "", jsNumber: p.jsNumber ?? "", clientName: p.clientName ?? "",
     projectType: verticalLabel(p.projectType), vehicleNo: p.vehicleNo ?? "", driverNumber: p.driverNumber ?? "", driverName: p.driverName ?? "", fromDate: p.fromDate, toDate: p.toDate, amount: p.amount,
     accountName: p.bank?.accountName ?? "", bankName: p.bank?.bankName ?? "", ifscCode: p.bank?.ifscCode ?? "", accountNumber: (p.status === "APPROVED" ? unseal(p.bank?.account) : null) ?? p.bank?.accountMasked ?? "", // full number only on payable rows
-    submittedBy: p.submittedBy, approvedBy: p.reviewedBy ?? "", approvedAt: p.reviewedAt,
+    submittedBy: p.submittedBy, approvedBy: p.reviewedBy ?? "", approvedAt: p.reviewedOn ?? p.reviewedAt,
   }));
   return workbook(sheet, PAYMENT_COLS, shaped);
 }
@@ -319,7 +319,7 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
   txt(`DSE No. : ${dseNo}`, L, 82, { size: 6.5 });
   const logoW = 140; // height follows the image's own aspect ratio
   doc.image(LOGO, R - logoW - 8, 48, { width: logoW });
-  txt(`Accounted on : ${dmySlash(p.reviewedAt)}`, 360, 116, { size: 6.5, w: R - 360, align: "right" });
+  txt(`Accounted on : ${dmySlash(p.reviewedOn ?? p.reviewedAt)}`, 360, 116, { size: 6.5, w: R - 360, align: "right" });
   txt(`Accounted by : ${p.reviewedBy ?? "__________________"}`, 360, 126, { size: 6.5, w: R - 360, align: "right" });
   if (p.completion?.referenceNumber) txt(`Payment Ref : ${p.completion.referenceNumber}  (${dmy(p.completion.paymentDate)})`, 360, 136, { size: 6.5, bold: true, w: R - 360, align: "right" });
   hline(L, 337, 137);

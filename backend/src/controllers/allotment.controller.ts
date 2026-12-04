@@ -5,6 +5,7 @@ import {
 import { assignDriver, changeDriver, getDriverBank, lookupAvailableDriver, searchAvailableDrivers, updateDriverBank } from "../services/allotmentDriver.service.js";
 import { syncClearances } from "../services/clearance.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
+import { businessAt } from "../utils/businessDate.js";
 
 const wrap =
   (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -54,13 +55,13 @@ export const saveDriverBank = wrap(async (req, res) => {
 });
 
 export const assign = wrap(async (req, res) => {
-  const data = await assignDriver(String(req.params.id), req.body ?? {}, req.user!.username);
+  const data = await assignDriver(String(req.params.id), req.body ?? {}, req.user!.username, undefined, businessAt(req.body, "Driver assignment"));
   await submitClearance(data);
   res.status(200).json(sendResponse(true, "Driver assigned successfully", data));
 });
 
 export const changeDrv = wrap(async (req, res) => {
-  const data = await changeDriver(String(req.params.id), req.body ?? {}, req.user!.username);
+  const data = await changeDriver(String(req.params.id), req.body ?? {}, req.user!.username, undefined, businessAt(req.body, "Driver change"));
   await submitClearance(data);
   res.status(200).json(sendResponse(true, "Driver changed successfully", data));
 });
@@ -85,15 +86,15 @@ export const allot = wrap(async (req, res) => {
 });
 
 export const change = wrap(async (req, res) => {
-  const data = await changeVehicle(String(req.params.id), req.body ?? {}, req.user!.username);
+  const data = await changeVehicle(String(req.params.id), req.body ?? {}, req.user!.username, undefined, businessAt(req.body, "Vehicle change"));
   await submitClearance(data);
   res.status(200).json(sendResponse(true, "Vehicle changed successfully", data));
 });
 
 export const extend = wrap(async (req, res) => {
-  res.status(200).json(sendResponse(true, "Allotment updated successfully", await extendAllotment(String(req.params.id), req.body ?? {}, req.user!.username)));
+  res.status(200).json(sendResponse(true, "Allotment updated successfully", await extendAllotment(String(req.params.id), req.body ?? {}, req.user!.username, undefined, businessAt(req.body, "Extension"))));
 });
 
 export const release = wrap(async (req, res) => {
-  res.status(200).json(sendResponse(true, "Vehicle released successfully", await releaseAllotment(String(req.params.id), req.body ?? {}, req.user!.username)));
+  res.status(200).json(sendResponse(true, "Vehicle released successfully", await releaseAllotment(String(req.params.id), req.body ?? {}, req.user!.username, undefined, businessAt(req.body, "Release"))));
 });

@@ -17,6 +17,8 @@ import { maskAccount } from "../validators/driverBank.validator.js";
 import { parseAttachments } from "../validators/allotment.validator.js";
 import { attachmentUrl } from "./storage.service.js";
 import { notifyRole, notifyUsername } from "./notification.service.js";
+import { businessRange } from "../utils/businessDate.js";
+import { dataEntry } from "../config/dataEntry.js";
 
 /**
  * RSA Vehicle & Driver Clearance. Read-only on every existing record (tracking, budgets, allotments, vehicles, drivers, advances);
@@ -56,7 +58,7 @@ export async function driverFinancials(driverId: unknown) {
   const v = verifyAdvances(advances, settlements);
   return {
     ...v,
-    advances: advances.slice(0, 20).map((a) => ({ _id: String(a._id), submittedAt: a.submittedAt, workingDays: a.workingDays, finalAdvanceAmount: a.finalAdvanceAmount, submittedBy: a.submittedBy })),
+    advances: advances.slice(0, 20).map((a) => ({ _id: String(a._id), advanceOn: a.advanceOn ?? null, submittedAt: a.submittedAt, workingDays: a.workingDays, finalAdvanceAmount: a.finalAdvanceAmount, submittedBy: a.submittedBy })),
     settlements: settlements ?? [],
     settlementDataAvailable: settlements !== null,
   };
@@ -147,11 +149,13 @@ export async function syncClearances(opts: { trackingVehicle?: unknown; now?: Da
     const proj: any = await TrackingProject.findById(a.project).lean();
     const base = fromAllotment(a, proj);
     const by = a.driverAssignedBy ?? a.updatedBy;
-    const at: Date = a.driverAssignedAt ?? now;
+    // data entry mode: the assignment date is the business date; the submission timestamps are the server's
+    const at: Date = dataEntry.enabled ? now : a.driverAssignedAt ?? now;
+    const submittedOn: Date | undefined = dataEntry.enabled ? a.driverAssignedAt : undefined;
     try {
       const fin = await verification(a.driver);
       if (!c) {
-        const doc: any = await Clearance.create({ ...base, currentVersion: 1, status: "YET_TO_APPROVE", submittedBy: by, submittedAt: at, outstandingAdvance: fin.outstanding, financialStatus: fin.status });
+        const doc: any = await Clearance.create({ ...base, currentVersion: 1, status: "YET_TO_APPROVE", submittedBy: by, submittedAt: at, submittedOn, outstandingAdvance: fin.outstanding, financialStatus: fin.status });
         await record(doc, 1, "ALLOCATED", by, "RBP", at, refs(doc));
         await record(doc, 1, "SUBMITTED", by, "RBP", at, { ...refs(doc), financial: snap(fin) });
         await notifyRsa(doc, 1, false, at);
@@ -170,7 +174,7 @@ export async function syncClearances(opts: { trackingVehicle?: unknown; now?: Da
         const version = c.currentVersion + 1;
         const upd: any = await Clearance.findOneAndUpdate(
           { _id: c._id, status: "APPROVED", currentVersion: c.currentVersion },
-          { $set: { ...base, currentVersion: version, status: "YET_TO_APPROVE", submittedBy: by, submittedAt: at, outstandingAdvance: fin.outstanding, financialStatus: fin.status }, $unset: { reviewedBy: 1, reviewedAt: 1, rejectionReason: 1, rejectionRemarks: 1, deliveryStatus: 1, deliveredAt: 1, deliveredBy: 1, delivery: 1 } }, // a changed allocation needs a fresh approval AND a fresh delivery (the earlier delivery record is kept)
+          { $set: { ...base, currentVersion: version, status: "YET_TO_APPROVE", submittedBy: by, submittedAt: at, submittedOn, outstandingAdvance: fin.outstanding, financialStatus: fin.status }, $unset: { reviewedOn: 1, deliveredOn: 1, reviewedBy: 1, reviewedAt: 1, rejectionReason: 1, rejectionRemarks: 1, deliveryStatus: 1, deliveredAt: 1, deliveredBy: 1, delivery: 1 } }, // a changed allocation needs a fresh approval AND a fresh delivery (the earlier delivery record is kept)
           { returnDocument: "after" },
         ).lean();
         if (upd) {
@@ -201,15 +205,15 @@ export function clearanceFilter(q: ClearanceQuery): Record<string, unknown> {
   else if (q.status === "YET_TO_DELIVER") and.push({ status: "APPROVED", deliveryStatus: { $ne: "DELIVERED" } }); // approved and not delivered yet
   else if (q.status === "DELIVERED") and.push({ deliveryStatus: "DELIVERED" });
   if (q.projectType && ["ROADSHOW", "SIGNAGE"].includes(q.projectType)) and.push({ projectType: q.projectType });
-  if (q.from && YMD.test(q.from)) and.push({ submittedAt: { $gte: new Date(`${q.from}T00:00:00+05:30`) } }); // IST day boundaries
-  if (q.to && YMD.test(q.to)) and.push({ submittedAt: { $lte: new Date(`${q.to}T23:59:59.999+05:30`) } });
+  if (q.from && YMD.test(q.from)) and.push(businessRange("submittedOn", "submittedAt", { $gte: new Date(`${q.from}T00:00:00+05:30`) })); // IST day boundaries
+  if (q.to && YMD.test(q.to)) and.push(businessRange("submittedOn", "submittedAt", { $lte: new Date(`${q.to}T23:59:59.999+05:30`) }));
   return and.length ? { $and: and } : {};
 }
 
 const row = (c: any) => ({
   _id: String(c._id), trackupNumber: c.trackupNumber, pifNumber: c.pifNumber, billNumber: c.billNumber ?? null, projectType: c.projectType ?? null, clientName: c.clientName ?? null,
   vehicleNo: c.vehicleNo, driverNumber: c.driverNumber, driverName: c.driverName, outstandingAdvance: c.outstandingAdvance ?? null, financialStatus: c.financialStatus ?? null,
-  status: c.status as ClearanceStatus, version: c.currentVersion, submittedAt: c.submittedAt, submittedBy: c.submittedBy, reviewedAt: c.reviewedAt ?? null, reviewedBy: c.reviewedBy ?? null,
+  status: c.status as ClearanceStatus, version: c.currentVersion, submittedOn: c.submittedOn ?? null, reviewedOn: c.reviewedOn ?? null, deliveredOn: c.deliveredOn ?? null, submittedAt: c.submittedAt, submittedBy: c.submittedBy, reviewedAt: c.reviewedAt ?? null, reviewedBy: c.reviewedBy ?? null,
   rejectionReason: c.rejectionReason ?? null, projectName: c.projectName ?? null,
   // delivery is separate from the RSA status: only an RSA-approved allocation can be Yet to Deliver / Delivered
   deliveryStatus: c.status === "APPROVED" ? (c.deliveryStatus ?? "YET_TO_DELIVER") : null, deliveredAt: c.deliveredAt ?? null, deliveredBy: c.deliveredBy ?? null,
@@ -337,7 +341,7 @@ async function reviewableClearance(id: string, version: unknown) {
   return fresh;
 }
 
-export async function approveClearance(id: string, input: unknown, username: string, now = new Date()) {
+export async function approveClearance(id: string, input: unknown, username: string, now = new Date(), on?: Date) {
   const b = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const c = await reviewableClearance(id, b.version);
   const fin = await verification(c.driver); // recomputed now: what the page showed earlier is never trusted
@@ -345,12 +349,12 @@ export async function approveClearance(id: string, input: unknown, username: str
   if (!fin.canApprove) throw new AppError("Outstanding driver advance exists", 400);
   const upd: any = await Clearance.findOneAndUpdate(
     { _id: c._id, status: "YET_TO_APPROVE", currentVersion: c.currentVersion }, // a second / concurrent review finds nothing here
-    { $set: { status: "APPROVED", reviewedBy: username, reviewedAt: now, outstandingAdvance: fin.outstanding, financialStatus: fin.status }, $unset: { rejectionReason: 1, rejectionRemarks: 1 } },
+    { $set: { status: "APPROVED", reviewedBy: username, reviewedOn: on, reviewedAt: now, outstandingAdvance: fin.outstanding, financialStatus: fin.status }, $unset: { rejectionReason: 1, rejectionRemarks: 1 } },
     { returnDocument: "after" },
   ).lean();
   if (!upd) throw new AppError("This allocation was just reviewed by someone else; refresh", 409);
-  await record(upd, upd.currentVersion, "APPROVED", username, "RSA", now, { ...refs(upd), financial: snap(fin) });
-  await notifyRbp(upd, true, username, now, fin);
+  await record(upd, upd.currentVersion, "APPROVED", username, "RSA", now, { ...refs(upd), financial: snap(fin), businessOn: on });
+  await notifyRbp(upd, true, username, on ?? now, fin);
   return row(upd);
 }
 
@@ -372,26 +376,26 @@ export function validateReject(input: unknown): { errors: string[]; data: Reject
   return errors.length ? { errors, data: null } : { errors, data: { reason, remarks, attachments } };
 }
 
-export async function rejectClearance(id: string, input: unknown, username: string, now = new Date()) {
+export async function rejectClearance(id: string, input: unknown, username: string, now = new Date(), on?: Date) {
   const v = validateReject(input);
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
   const c = await reviewableClearance(id, (input as any)?.version);
   const fin = await verification(c.driver); // snapshot of what RSA saw (an unverifiable result is stored as such, never as zero)
   const upd: any = await Clearance.findOneAndUpdate(
     { _id: c._id, status: "YET_TO_APPROVE", currentVersion: c.currentVersion },
-    { $set: { status: "REJECTED", reviewedBy: username, reviewedAt: now, outstandingAdvance: fin.outstanding, financialStatus: fin.status, rejectionReason: v.data.reason, rejectionRemarks: v.data.remarks } },
+    { $set: { status: "REJECTED", reviewedBy: username, reviewedOn: on, reviewedAt: now, outstandingAdvance: fin.outstanding, financialStatus: fin.status, rejectionReason: v.data.reason, rejectionRemarks: v.data.remarks } },
     { returnDocument: "after" },
   ).lean();
   if (!upd) throw new AppError("This allocation was just reviewed by someone else; refresh", 409);
-  await record(upd, upd.currentVersion, "REJECTED", username, "RSA", now, { ...refs(upd), financial: snap(fin), reason: v.data.reason, remarks: v.data.remarks, attachments: v.data.attachments });
-  await notifyRbp(upd, false, username, now, fin, v.data.reason);
+  await record(upd, upd.currentVersion, "REJECTED", username, "RSA", now, { ...refs(upd), financial: snap(fin), reason: v.data.reason, remarks: v.data.remarks, attachments: v.data.attachments, businessOn: on });
+  await notifyRbp(upd, false, username, on ?? now, fin, v.data.reason);
   return row(upd);
 }
 
 // ---------------------------------------------------------------- RBP: resubmit
 
 /** Resubmits a REJECTED allocation as a NEW version (the rejected version stays as it was). Uses the vehicle / driver currently allotted. */
-export async function resubmitClearance(id: string, input: unknown, username: string, now = new Date()) {
+export async function resubmitClearance(id: string, input: unknown, username: string, now = new Date(), on?: Date) {
   const b = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const remarks = typeof b.remarks === "string" && b.remarks.trim() ? b.remarks.trim().slice(0, 500) : null;
   const c = await loadOne(id);
@@ -405,12 +409,12 @@ export async function resubmitClearance(id: string, input: unknown, username: st
   const version = c.currentVersion + 1;
   const upd: any = await Clearance.findOneAndUpdate(
     { _id: c._id, status: "REJECTED", currentVersion: c.currentVersion },
-    { $set: { ...fromAllotment(a, proj), currentVersion: version, status: "YET_TO_APPROVE", submittedBy: username, submittedAt: now, outstandingAdvance: fin.outstanding, financialStatus: fin.status }, $unset: { reviewedBy: 1, reviewedAt: 1, rejectionReason: 1, rejectionRemarks: 1 } },
+    { $set: { ...fromAllotment(a, proj), currentVersion: version, status: "YET_TO_APPROVE", submittedBy: username, submittedAt: now, submittedOn: on, outstandingAdvance: fin.outstanding, financialStatus: fin.status }, $unset: { reviewedOn: 1, reviewedBy: 1, reviewedAt: 1, rejectionReason: 1, rejectionRemarks: 1 } },
     { returnDocument: "after" },
   ).lean();
   if (!upd) throw new AppError("This allocation was just resubmitted; refresh", 409);
   await recordChanges(upd, version, c, username, now);
-  await record(upd, version, "RESUBMITTED", username, "RBP", now, { ...refs(upd), previousVersion: c.currentVersion, financial: snap(fin), remarks });
+  await record(upd, version, "RESUBMITTED", username, "RBP", now, { ...refs(upd), previousVersion: c.currentVersion, financial: snap(fin), remarks, businessOn: on });
   await notifyRsa(upd, version, true, now);
   return row(upd);
 }

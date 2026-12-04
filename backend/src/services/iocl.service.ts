@@ -72,6 +72,8 @@ async function matcher(rows: any[]) {
     TrackingProject.find({ _id: { $in: allotments.map((a) => a.project) } }).lean(),
     AllotmentEvent.find({ allotment: { $in: ids }, action: "DRIVER_CHANGED" }).sort({ createdAt: 1 }).lean(),
   ]);
+  const changedAt = (e: any) => new Date(e.details?.changedAt ?? e.createdAt).getTime(); // business date of the change
+  changes.sort((a, b) => changedAt(a) - changedAt(b));
   const driverIds = [...allotments.map((a) => a.driver), ...changes.map((e) => e.details?.from?.driverId)].filter(Boolean);
   const drivers: any[] = await Driver.find({ _id: { $in: driverIds } }).select("driverNumber driverName mobileDigits").lean();
   const byId = <T extends { _id: unknown }>(list: T[]) => new Map(list.map((x) => [String(x._id), x]));
@@ -93,7 +95,7 @@ async function matcher(rows: any[]) {
     const a = [...covering].reverse().find((x) => new Date(x.allottedAt) <= at) ?? covering[0];
     const p = a && projectOf.get(String(a.project));
     if (!a || !p) return none(own.length || known.has(row.vehicleNo) ? "NO_PROJECT" : "UNKNOWN_VEHICLE");
-    const later = changes.find((e) => String(e.allotment) === String(a._id) && new Date(e.createdAt) > at);
+    const later = changes.find((e) => String(e.allotment) === String(a._id) && changedAt(e) > at.getTime());
     const driver: any = driverOf.get(String(later ? later.details?.from?.driverId : a.driver));
     const d = p.details ?? {};
     return {

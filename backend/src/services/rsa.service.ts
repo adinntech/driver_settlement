@@ -16,6 +16,7 @@ import { AppError } from "../utils/AppError.js";
 import { financialYear } from "../utils/numbers.js";
 import { calculatePayable, rupees, validatePaymentInput } from "../utils/rsaPayment.js";
 import { maskAccount } from "../validators/driverBank.validator.js";
+import { businessRange } from "../utils/businessDate.js";
 
 /**
  * RSA (Roadshow Accounts): read-only on every existing record (tracking, budgets, allotments, drivers, advances);
@@ -155,7 +156,7 @@ const modeOf = (p: any): string => (p.cashInHand ? "Cash in Hand" : [...new Set(
 const paymentView = (p: any) => ({
   _id: String(p._id), paymentNumber: p.paymentNumber, trackingVehicle: String(p.trackingVehicle), trackupNumber: p.trackupNumber, pifNumber: p.pifNumber, 
   billNumber: p.billNumber ?? null, clientName: p.clientName ?? null, projectType: p.projectType ?? null, vehicleNo: p.vehicleNo ?? null, driverNumber: p.driverNumber ?? null, driverName: p.driverName ?? null,
-  paymentFor: p.paymentFor, campaignFromDate: p.campaignFromDate ?? null, campaignToDate: p.campaignToDate ?? null, entryDateTime: p.entryDateTime, cashInHand: !!p.cashInHand,
+  paymentFor: p.paymentFor, campaignFromDate: p.campaignFromDate ?? null, campaignToDate: p.campaignToDate ?? null, entryDateTime: p.entryDateTime, entryOn: p.entryOn ?? null, cashInHand: !!p.cashInHand,
   dieselEntries: (p.dieselEntries ?? []).map((d: any) => ({ amount: d.amount, mode: d.mode ?? null, reference: d.reference ?? null, entryAt: d.entryAt })),
   foodAmount: p.foodAmount ?? 0, salaryAdvance: p.salaryAdvance ?? 0,
   expenses: (p.expenses ?? []).map((e: any) => ({ optionKey: e.optionKey, optionLabel: e.optionLabel, description: e.description ?? null, amount: e.amount, deduct: !!e.deduct, isDefault: !!e.isDefault })),
@@ -168,7 +169,7 @@ const paymentView = (p: any) => ({
  * Saves one payment entry. The server reads the project, vehicle and driver itself, stamps the time and the RSA user, recalculates
  * the total and generates the payment number. The same idempotency key returns the saved entry instead of a second one.
  */
-export async function createPayment(tvId: string, input: unknown, username: string, now = new Date()): Promise<{ payment: ReturnType<typeof paymentView>; replay: boolean }> {
+export async function createPayment(tvId: string, input: unknown, username: string, now = new Date(), on?: Date): Promise<{ payment: ReturnType<typeof paymentView>; replay: boolean }> {
   if (!validId(tvId)) throw new AppError("Invalid project id", 400);
   const v = validatePaymentInput(input);
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
@@ -183,7 +184,7 @@ export async function createPayment(tvId: string, input: unknown, username: stri
     paymentNumber: await nextPaymentNumber(now), project: ctx._raw.project, trackingVehicle: tvId, allotment: ctx._raw.allotment, trackupNumber: ctx.trackupNumber, pifNumber: ctx.pifNumber,
     billNumber: ctx.billNumber, clientName: ctx.clientName, projectType: ctx.projectType, vehicle: ctx._raw.vehicle, vehicleNo: ctx.vehicle.vehicleNo,
     driver: ctx._raw.driver, driverNumber: ctx.driver.driverNumber, driverName: ctx.driver.driverName, paymentFor: ctx.projectType, campaignFromDate: ctx.campaignFromDate, campaignToDate: ctx.campaignToDate,
-    entryDateTime: now, cashInHand: v.data.cashInHand,
+    entryDateTime: now, entryOn: on, cashInHand: v.data.cashInHand,
     dieselEntries: v.data.diesel.map((d) => ({ amount: rupees(d.amountPaise), mode: d.mode ?? undefined, reference: d.reference ?? undefined, entryAt: now })),
     foodAmount: rupees(v.data.foodPaise), salaryAdvance: rupees(v.data.salaryAdvancePaise),
     expenses: v.data.expenses.map((e) => ({ optionKey: e.optionKey, optionLabel: e.optionLabel, description: e.description ?? undefined, amount: rupees(e.amountPaise), deduct: e.deduct, isDefault: e.isDefault })),
@@ -234,7 +235,7 @@ export function historyFilter(q: HistoryQuery) {
     const r: any = {};
     if (q.from && YMD.test(q.from)) r.$gte = new Date(`${q.from}T00:00:00+05:30`);
     if (q.to && YMD.test(q.to)) r.$lte = new Date(`${q.to}T23:59:59.999+05:30`);
-    and.push({ entryDateTime: r });
+    and.push(businessRange("entryOn", "entryDateTime", r));
   }
   return and.length ? { $and: and } : {};
 }
@@ -310,7 +311,7 @@ export async function viewDriver(tvId: string) {
     driverNumber: d.driverNumber, driverName: d.driverName, driverType: d.driverType, mobileNumber: d.mobileNumber, perDaySalary: d.salary ?? 0,
     bank: { accountName: d.accountName ?? null, bankName: d.bankName ?? null, accountNumberMasked: maskAccount(d.accountNumber), ifscCode: d.ifscCode ?? null },
     availability: av ? { status: av.status ?? null, projectName: av.project?.projectName ?? null, trackupNumber: av.project?.trackupNumber ?? null, projectFrom: av.project?.startDate ?? null, projectTo: av.project?.endDate ?? null } : null,
-    advances: advances.map((a: any) => ({ _id: String(a._id), submittedAt: a.submittedAt, workingDays: a.workingDays, perDaySalary: a.perDaySalary, eligibleAdvanceAmount: a.eligibleAdvanceAmount, finalAdvanceAmount: a.finalAdvanceAmount, submittedBy: a.submittedBy })),
+    advances: advances.map((a: any) => ({ _id: String(a._id), advanceOn: a.advanceOn ?? null, submittedAt: a.submittedAt, workingDays: a.workingDays, perDaySalary: a.perDaySalary, eligibleAdvanceAmount: a.eligibleAdvanceAmount, finalAdvanceAmount: a.finalAdvanceAmount, submittedBy: a.submittedBy })),
     allotment: {
       vehicleNo: allot?.vehicleNo ?? ctx.vehicleNo, trackupNumber: ctx.trackupNumber, allottedAt: allot?.allottedAt ?? null, driverAssignedAt: allot?.driverAssignedAt ?? null,
       driverAssignedBy: allot?.driverAssignedBy ?? null, driverActive: !!allot?.activeDriver, driverReleasedAt: allot?.driverReleasedAt ?? null,

@@ -90,7 +90,7 @@ export function ClearanceTable({ items, mode, hrefFor }: { items: ClearanceRow[]
                 <>
                   <td className={c.financialStatus === "OUTSTANDING" ? "text-danger" : undefined}>{outstandingText(c.outstandingAdvance, c.financialStatus)}</td>
                   <td><ClearanceStatusBadge status={c.status} /></td>
-                  <td>{formatDateTime(c.submittedAt)}</td>
+                  <td>{formatDateTime(c.submittedOn ?? c.submittedAt)}</td>
                   <td><Link href={hrefFor(c._id)} className="btn btn-outline btn-sm">Review</Link></td>
                 </>
               ) : (
@@ -98,7 +98,7 @@ export function ClearanceTable({ items, mode, hrefFor }: { items: ClearanceRow[]
                   <td><span className={`badge badge-cl-${c.status.toLowerCase()}`}>{RSA_LABEL[c.status]}</span></td>
                   <td>{c.deliveryStatus ? <span className={`badge badge-dl-${c.deliveryStatus.toLowerCase()}`}>{DELIVERY_LABEL[c.deliveryStatus]}</span> : "—"}</td>
                   <td>{formatDateTime(c.approvedAt)}</td>
-                  <td>{formatDateTime(c.deliveredAt)}</td>
+                  <td>{formatDateTime(c.deliveredOn ?? c.deliveredAt)}</td>
                   <td className="inline">
                     <Link href={hrefFor(c._id)} className="btn btn-outline btn-sm">View</Link>
                     {canShowDeliver(c) && <Link href={`/rbp/on-road/deliver?id=${c._id}`} className="btn btn-primary btn-sm">Deliver</Link>}
@@ -182,7 +182,7 @@ export function FinancialPanel({ fin }: { fin: ClearanceFinancial }) {
       {fin.advances.length === 0 ? <p className="muted">No advance transactions on record.</p> : (
         <TableWrap>
           <table className="table"><thead><tr><th>Advance Date &amp; Time</th><th>Working Days</th><th>Advance Amount</th><th>Submitted By</th></tr></thead>
-            <tbody>{fin.advances.map((a) => (<tr key={a._id}><td>{formatDateTime(a.submittedAt)}</td><td>{a.workingDays}</td><td>{formatInr(a.finalAdvanceAmount)}</td><td>{a.submittedBy}</td></tr>))}</tbody>
+            <tbody>{fin.advances.map((a) => (<tr key={a._id}><td>{formatDateTime(a.advanceOn ?? a.submittedAt)}</td><td>{a.workingDays}</td><td>{formatInr(a.finalAdvanceAmount)}</td><td>{a.submittedBy}</td></tr>))}</tbody>
           </table>
         </TableWrap>
       )}

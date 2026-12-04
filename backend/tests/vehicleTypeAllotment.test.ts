@@ -24,12 +24,12 @@ const { todayIst, addDaysYmd } = await import("../src/utils/dates.js");
 
 const WANT = "Centre Portion Without Roof";
 const d = (n: number) => addDaysYmd(todayIst(), n);
-const schedule = { expectedReleaseDate: d(3), expectedReleaseTime: "20:00", nextAvailableDate: d(4), nextAvailableTime: "09:00" };
+const schedule = { allottedDate: d(0), allottedTime: "00:00", expectedReleaseDate: d(3), expectedReleaseTime: "20:00", nextAvailableDate: d(4), nextAvailableTime: "09:00" };
 let tvs: any[] = [];
 let seq = 0;
 const payload = (type: string, over: object = {}) => ({
   vehicleNo: `TN01VT${1000 + seq++}`, make: "Tata", model: "Ace", type, yearOfManufacture: 2022, purchaseDate: "2022-06-15",
-  currentRunning: 1, totalRunning: 2, fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], availability: { status: "AVAILABLE" }, ...over,
+  currentRunning: 1, totalRunning: 2, fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], availability: { status: "AVAILABLE", availableFromDate: d(-1), availableFromTime: "09:00" }, ...over,
 });
 const vehicle = (type: string) => createVehicle(payload(type), "RBP") as Promise<any>;
 const found = async (pif?: string) => (await searchAvailableVehicles("", 25, new Date(), pif)).map((v) => v.vehicleNo).sort();
@@ -84,8 +84,8 @@ test("only available vehicles of the exact type are offered and accepted", async
   // "In Use" set from Vehicle Management is checked the same way
   const inUse = { status: "IN_USE", project: { pifNumber: two.pifNumber }, ...schedule };
   const same = (v: any, over: object) => ({ ...payload(v.type), vehicleNo: v.vehicleNo, ...over });
-  await assert.rejects(updateVehicle(String(other._id), same(other, { availability: inUse }), "RBP"), /needs "Centre/);
+  await assert.rejects(updateVehicle(String(other._id), same(other, { availability: inUse, eventDate: d(0), eventTime: "00:00" }), "RBP"), /needs "Centre/);
   await assert.rejects(createVehicle(payload("Innovation", { availability: { ...inUse, project: { pifNumber: three.pifNumber } } }), "RBP"), /needs "Centre/);
-  await updateVehicle(String(c._id), same(c, { availability: inUse }), "RBP");
-  await assert.rejects(updateVehicle(String(c._id), same(c, { type: "Innovation", availability: inUse }), "RBP"), /needs "Centre/);
+  await updateVehicle(String(c._id), same(c, { availability: inUse, eventDate: d(0), eventTime: "00:00" }), "RBP");
+  await assert.rejects(updateVehicle(String(c._id), same(c, { type: "Innovation", availability: inUse, eventDate: d(0), eventTime: "00:00" }), "RBP"), /needs "Centre/);
 });

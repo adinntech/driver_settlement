@@ -13,6 +13,7 @@ import { formatDate, formatDateTime } from "@/utils/format";
 import { dailyPaymentHref, paymentsBase } from "@/utils/settlement";
 
 export interface OnRoadRow {
+  deliveredOn?: string | null;
   clearanceId: string; trackingVehicle: string; allotment: string; trackupNumber: string; pifNumber: string;
   projectType: string | null; clientName: string | null; projectName: string | null; vehicleNo: string | null; driverNumber: string | null; driverName: string | null;
   campaignFromDate: string | null; campaignToDate: string | null; deliveredAt: string | null; deliveredBy: string | null;
@@ -106,7 +107,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
                     <td className="num">{r.vehicleNo ?? "—"}{r.requestedVehicleType && <><br /><small className="muted">{r.requestedVehicleType}</small></>}</td>
                     <td>{r.driverName ?? "—"}{r.driverNumber ? <small className="muted"> · {r.driverNumber}</small> : null}</td>
                     <td>{r.campaignFromDate ? `${formatDate(r.campaignFromDate)} → ${formatDate(r.campaignToDate)}` : "—"}</td>
-                    <td><div className="av-cell"><span>{formatDateTime(r.deliveredAt)}</span>{r.deliveredBy && <small>by {r.deliveredBy}</small>}</div></td>
+                    <td><div className="av-cell"><span>{formatDateTime(r.deliveredOn ?? r.deliveredAt)}</span>{r.deliveredBy && <small>by {r.deliveredBy}</small>}</div></td>
                     <td>{dailyPaymentText(r.dailyPayments)}</td>
                     <td>
                       <div className="inline row-actions">

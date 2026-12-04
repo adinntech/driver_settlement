@@ -9,6 +9,7 @@ import { ApiError, request, uploadAttachment } from "@/services/api";
 import type { Attachment } from "@/types/domain";
 import { REJECTION_REASONS, MAX_REMARKS, financialLabel, outstandingText, validateRejection, type ClearanceDetail } from "@/utils/clearance";
 import { formatInr } from "@/utils/format";
+import { useActionDate } from "@/components/ui/ActionDate";
 
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong");
 
@@ -32,13 +33,15 @@ export function ReviewActions({ d, onDone }: { d: ClearanceDetail; onDone: () =>
 
 function ApproveDialog({ d, onClose, onDone }: { d: ClearanceDetail; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
+  const when = useActionDate("Approval");
   const [busy, setBusy] = useState(false);
   const [, setError] = useErrorState<string | null>(null);
   async function go() {
+    if (when.error) return setError(when.error);
     setBusy(true);
     setError(null);
     try {
-      await request(`/rsa-clearances/${d._id}/approve`, "POST", { version: d.version });
+      await request(`/rsa-clearances/${d._id}/approve`, "POST", { version: d.version, ...when.body });
       toast("Vehicle and driver approved");
       onDone();
       onClose();
@@ -57,6 +60,7 @@ function ApproveDialog({ d, onClose, onDone }: { d: ClearanceDetail; onClose: ()
         <div><dt>Advance Verification</dt><dd>{financialLabel(d.financial.status)} ({outstandingText(d.financial.outstanding, d.financial.status)})</dd></div>
       </dl>
       <p className="muted">Approve this complete vehicle and driver allocation for on-road operations?</p>
+      {when.field}
       <div className="actions-row">
         <button className="btn btn-outline" onClick={onClose} disabled={busy}>Cancel</button>
         <button className="btn btn-primary" onClick={go} disabled={busy}>{busy ? "Please wait…" : "Confirm Approval"}</button>
@@ -72,14 +76,15 @@ function RejectDialog({ d, onClose, onDone }: { d: ClearanceDetail; onClose: () 
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [, setError] = useErrorState<string | null>(null);
+  const when = useActionDate("Rejection");
   const problems = validateRejection(reason, remarks);
   async function go() {
-    if (problems.length) return setError(problems.join("; "));
+    if (problems.length || when.error) return setError([...problems, ...(when.error ? [when.error] : [])].join("; "));
     setBusy(true);
     setError(null);
     try {
       const attachments: Attachment[] = file ? [await uploadAttachment(file, "/rsa-clearances/attachments")] : [];
-      await request(`/rsa-clearances/${d._id}/reject`, "POST", { version: d.version, reason, remarks: remarks.trim() || undefined, attachments });
+      await request(`/rsa-clearances/${d._id}/reject`, "POST", { version: d.version, reason, remarks: remarks.trim() || undefined, attachments, ...when.body });
       toast("Vehicle and driver rejected");
       onDone();
       onClose();
@@ -102,6 +107,7 @@ function RejectDialog({ d, onClose, onDone }: { d: ClearanceDetail; onClose: () 
       <label className="field"><span>Supporting Attachment (optional)</span>
         <input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} aria-label="Supporting attachment" />
       </label>
+      {when.field}
       <div className="actions-row">
         <button className="btn btn-outline" onClick={onClose} disabled={busy}>Cancel</button>
         <button className="btn btn-primary" onClick={go} disabled={busy || problems.length > 0}>{busy ? "Please wait…" : "Confirm Rejection"}</button>
@@ -116,12 +122,14 @@ export function RbpActions({ d, onDone }: { d: ClearanceDetail; onDone: () => vo
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [, setError] = useErrorState<string | null>(null);
+  const when = useActionDate("Resubmission");
   if (d.status !== "REJECTED") return null;
   async function go() {
+    if (when.error) return setError(when.error);
     setBusy(true);
     setError(null);
     try {
-      await request(`/on-road-vehicles/${d._id}/resubmit`, "POST", {});
+      await request(`/on-road-vehicles/${d._id}/resubmit`, "POST", { ...when.body });
       toast("Allocation resubmitted for RSA approval");
       setConfirm(false);
       onDone();
@@ -144,6 +152,7 @@ export function RbpActions({ d, onDone }: { d: ClearanceDetail; onDone: () => vo
       {confirm && (
         <Modal title="Resubmit for RSA Approval" onClose={() => setConfirm(false)}>
           <p className="muted">Resubmit {d.trackupNumber} ({d.pifNumber}) with the vehicle and driver currently allotted. A new version is created and RSA is notified. Approved budget: {formatInr(d.project.approvedBudgetAmount)}.</p>
+          {when.field}
           <div className="actions-row">
             <button className="btn btn-outline" onClick={() => setConfirm(false)} disabled={busy}>Cancel</button>
             <button className="btn btn-primary" onClick={go} disabled={busy}>{busy ? "Please wait…" : "Confirm Resubmission"}</button>

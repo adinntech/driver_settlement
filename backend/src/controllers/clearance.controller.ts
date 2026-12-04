@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { approveClearance, clearanceDetail, clearanceSummary, countUnviewedRejections, listClearances, markRejectionViewed, rejectClearance, resubmitClearance } from "../services/clearance.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
+import { businessAt } from "../utils/businessDate.js";
 
 const wrap =
   (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -28,15 +29,15 @@ export const detail = wrap(async (req, res) => {
 });
 
 export const approve = wrap(async (req, res) => {
-  res.status(200).json(sendResponse(true, "Vehicle and driver approved successfully", await approveClearance(id(req), req.body ?? {}, req.user!.username)));
+  res.status(200).json(sendResponse(true, "Vehicle and driver approved successfully", await approveClearance(id(req), req.body ?? {}, req.user!.username, undefined, businessAt(req.body, "Approval"))));
 });
 
 export const reject = wrap(async (req, res) => {
-  res.status(200).json(sendResponse(true, "Vehicle and driver rejected", await rejectClearance(id(req), req.body ?? {}, req.user!.username)));
+  res.status(200).json(sendResponse(true, "Vehicle and driver rejected", await rejectClearance(id(req), req.body ?? {}, req.user!.username, undefined, businessAt(req.body, "Rejection"))));
 });
 
 export const resubmit = wrap(async (req, res) => {
-  res.status(200).json(sendResponse(true, "Allocation resubmitted for RSA approval", await resubmitClearance(id(req), req.body ?? {}, req.user!.username)));
+  res.status(200).json(sendResponse(true, "Allocation resubmitted for RSA approval", await resubmitClearance(id(req), req.body ?? {}, req.user!.username, undefined, businessAt(req.body, "Resubmission"))));
 });
 
 export const unviewedRejections = wrap(async (_req, res) => {

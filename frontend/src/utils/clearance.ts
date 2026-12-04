@@ -13,6 +13,8 @@ export const ACTION_LABEL: Record<string, string> = {
 };
 
 export interface ClearanceRow {
+  submittedOn?: string | null;
+  deliveredOn?: string | null;
   _id: string; trackupNumber: string; pifNumber: string; billNumber: string | null; projectType: "ROADSHOW" | "SIGNAGE" | null; clientName: string | null;
   vehicleNo: string; driverNumber: string; driverName: string; outstandingAdvance: number | null; financialStatus: FinancialStatus | null; status: ClearanceStatus;
   version: number; submittedAt: string; submittedBy: string; reviewedAt: string | null; reviewedBy: string | null; rejectionReason: string | null;
@@ -20,7 +22,7 @@ export interface ClearanceRow {
 }
 export type DeliveryStatus = "YET_TO_DELIVER" | "DELIVERED";
 export interface DeliveryPhoto { key: string; name: string; size: number; mimeType: string; url: string }
-export interface DeliveryRecord { _id: string; approvalVersion: number; description: string; speedometerPhoto: DeliveryPhoto | null; evidencePhoto: DeliveryPhoto | null; additionalPhotos?: DeliveryPhoto[]; deliveredBy: string; deliveredAt: string; approvedBy: string | null; approvedAt: string | null }
+export interface DeliveryRecord { deliveredOn?: string | null; _id: string; approvalVersion: number; description: string; speedometerPhoto: DeliveryPhoto | null; evidencePhoto: DeliveryPhoto | null; additionalPhotos?: DeliveryPhoto[]; deliveredBy: string; deliveredAt: string; approvedBy: string | null; approvedAt: string | null }
 export interface DeliverySummary { total: number; approved: number; yetToApprove: number; rejected: number; yetToDeliver: number; delivered: number }
 export interface DeliveryHistoryRow { _id: string; version: number; action: string; username: string; role: string; at: string; details: Record<string, unknown> | null }
 export interface ClearanceSummary { total: number; yetToApprove: number; approved: number; rejected: number }
@@ -28,10 +30,11 @@ export interface ClearanceFinancial {
   /** Previous Data (historical payments) of this driver on this vehicle; informational only. */
   previousData?: { entryId: string; revision: number; fromDate: string; toDate: string; referenceNumber: string; amount: number }[];
   status: FinancialStatus; totalAdvance: number; totalSettled: number | null; outstanding: number | null; canApprove: boolean; message: string; settlementDataAvailable: boolean;
-  advances: { _id: string; submittedAt: string; workingDays: number; finalAdvanceAmount: number; submittedBy: string }[]; settlements: { amount: number }[];
+  advances: { _id: string; advanceOn?: string | null; submittedAt: string; workingDays: number; finalAdvanceAmount: number; submittedBy: string }[]; settlements: { amount: number }[];
 }
 export interface ClearanceHistoryRow { _id: string; version: number; action: string; username: string; role: string; at: string; details: Record<string, unknown> | null }
 export interface ClearanceDetail extends ClearanceRow {
+  reviewedOn?: string | null;
   unviewedRejection?: boolean; // RBP has not opened this rejection yet
   project: {
     trackupNumber: string; pifNumber: string; billNumber: string | null; projectType: string | null; projectName: string | null; clientName: string | null; projectFrom: string | null; projectTo: string | null;
