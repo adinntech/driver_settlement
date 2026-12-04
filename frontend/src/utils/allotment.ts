@@ -1,7 +1,7 @@
 import type { Attachment, AvailableDriver } from "@/types/domain";
 import { deductionValue, validateDeduction } from "./driverBank";
 import { formatDateTime } from "./format";
-import { autoDate, dataEntry } from "./dataEntry";
+import { autoDate, dataEntry, withCurrentTimes } from "./dataEntry";
 
 export type AllotStatus = "ACTIVE" | "RELEASED" | "CHANGED";
 export const ALLOT_STATUS_LABEL: Record<AllotStatus, string> = { ACTIVE: "Active", RELEASED: "Released", CHANGED: "Changed" };
@@ -46,7 +46,8 @@ export const emptyAllotForm = (now = new Date()): AllotForm => ({
 });
 
 /** Date / time rules shared by allot and extend (mirrors the server; the server is the authority). */
-export function validateSchedule(s: Schedule, allotted: Date | null): string[] {
+export function validateSchedule(input: Schedule, allotted: Date | null): string[] {
+  const s = withCurrentTimes(input);
   const e: string[] = [];
   const hasE = !!(s.expectedReleaseDate || s.expectedReleaseTime);
   if (hasE) {
@@ -71,7 +72,8 @@ export function validateSchedule(s: Schedule, allotted: Date | null): string[] {
   return e;
 }
 
-export function validateAllotForm(f: AllotForm, now = new Date()): string[] {
+export function validateAllotForm(input: AllotForm, now = new Date()): string[] {
+  const f = withCurrentTimes(input, now);
   const e: string[] = [];
   if (!f.vehicleId) e.push("Select a vehicle");
   if (f.mode === "VEHICLE_DRIVER" && !f.driverId) e.push("Select an available driver from the suggestions, or choose Allocate Vehicle Only");

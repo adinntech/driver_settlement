@@ -203,7 +203,7 @@ export function validateFinalInput(input: unknown, ctx: { totalDays: number | nu
  *   Expected litres      = Result KM / Fixed Mileage
  *   Variation in litres  = IOCL litres used - expected litres   (positive = more fuel used than the mileage allows)
  *   Mileage short (hint) = max(variation, 0) x Fuel Cost per litre   (shown as a suggestion; the deduction is entered by RBP)
- *   Earnings             = On road days x per day salary + On road Sundays x per day salary + (on road days + Sundays) x per day food
+ *   Earnings             = (On road days + On road Sundays) x Total Per Day Salary (per day salary + per day food)
  *                          + travel pay
  *   Claimed (per row)    = quantity x cost;   rejected = claimed - approved
  *   Gross                = earnings + approved expenses
@@ -217,10 +217,10 @@ export function calculateFinal(d: FinalInput) {
   const variationLitres = r2(n.ioclLitres / 100 - expectedLitres);
   const mileageShortSuggestedP = Math.max(0, Math.round(variationLitres * n.dieselCost));
   const mul = (qtyH: number, paise: number) => Math.round((qtyH * paise) / 100);
+  const perDayTotal = n.perDaySalary + n.perDayFood; // Total Per Day Salary: food is paid in these two lines only
   const earnings = [
-    { key: "salary", label: "On Road Days Salary", quantity: n.onRoadDays / 100, rate: n.perDaySalary / 100, amountP: mul(n.onRoadDays, n.perDaySalary) },
-    { key: "sundaySalary", label: "On Road Sunday Salary", quantity: n.onRoadSundays / 100, rate: n.perDaySalary / 100, amountP: mul(n.onRoadSundays, n.perDaySalary) },
-    { key: "food", label: "Food (Per Day)", quantity: (n.onRoadDays + n.onRoadSundays) / 100, rate: n.perDayFood / 100, amountP: mul(n.onRoadDays + n.onRoadSundays, n.perDayFood) },
+    { key: "salary", label: "On Road Days Salary", quantity: n.onRoadDays / 100, rate: perDayTotal / 100, amountP: mul(n.onRoadDays, perDayTotal) },
+    { key: "sundaySalary", label: "On Road Sunday Salary", quantity: n.onRoadSundays / 100, rate: perDayTotal / 100, amountP: mul(n.onRoadSundays, perDayTotal) },
     { key: "travel", label: "Travel Pay", quantity: 1, rate: n.travelPay / 100, amountP: n.travelPay },
   ];
   const earningsP = earnings.reduce((s, e) => s + e.amountP, 0);

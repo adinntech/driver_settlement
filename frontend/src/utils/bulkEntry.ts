@@ -1,4 +1,5 @@
 import { validatePaymentEntry, type SettlementRow } from "./settlement";
+import { dataEntry } from "./dataEntry";
 
 /** Bulk Entry (RSA): form checks and the request body. The server repeats every check per payment. */
 export interface RowEntry { paymentMode: string; paymentDate: string; bankName: string; referenceNumber: string; referenceDate: string }
@@ -16,6 +17,7 @@ export function bulkEntryError(rows: Row[], entries: BulkEntries, today: string,
     if (problem) return `${p.paymentNumber}: ${problem}`;
     const ref = entry.referenceNumber.trim();
     const key = `${p.category}:${ref.toUpperCase()}`;
+    if (dataEntry.enabled) continue; // references may be blank or repeated
     if (seen.has(key)) return `${p.paymentNumber}: reference ${ref} is also entered for ${seen.get(key)}`;
     seen.set(key, p.paymentNumber);
   }

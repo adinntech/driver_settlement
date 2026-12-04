@@ -20,6 +20,17 @@ test("every selected payment needs its own complete, distinct entry", () => {
   assert.match(check(row("r2"))!, /also entered for DVP-1/);
 });
 
+test("data entry mode: references may be blank or repeated; other rules still apply", () => {
+  dataEntry.enabled = true;
+  try {
+    assert.equal(check(row(""), row("")), null);
+    assert.equal(check(row("R1"), row("r1")), null);
+    assert.match(check(row(""), row("", { paymentMode: "DD" }))!, /^DVP-2: .*mode of payment/);
+  } finally {
+    dataEntry.enabled = false;
+  }
+});
+
 test("only the selected payments are sent, each with its own values", () => {
   const body = bulkEntryBody([rows[1]], { a: row("R1"), b: row("R2", { paymentMode: "DD", bankName: " SBI " }) });
   assert.deepEqual(body, { items: [{ id: "b", paymentMode: "DD", paymentDate: today, bankName: "SBI", referenceNumber: "R2", referenceDate: undefined }] });

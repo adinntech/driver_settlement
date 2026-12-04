@@ -26,7 +26,7 @@ export const modeLabel = (m: string | null | undefined) => (m ? ENTRY_MODES.find
 export const cleanReference = (v: string) => v.replace(/[^A-Za-z0-9/_-]/g, "").slice(0, 60);
 
 export interface PaymentEntryForm { paymentMode: string; paymentDate: string; bankName: string; referenceNumber: string; referenceDate: string }
-/** Same rules as the server's validateCompletion: mode, payment date and reference are required; bank except for Cash. */
+/** Same rules as the server's validateCompletion: mode and payment date are required, reference too in production mode; bank except for Cash. */
 export function validatePaymentEntry(f: PaymentEntryForm, today: string, approvedOn = ""): Record<string, string> {
   const e: Record<string, string> = {};
   if (!f.paymentMode) e.paymentMode = "Choose the payment mode";
@@ -36,7 +36,7 @@ export function validatePaymentEntry(f: PaymentEntryForm, today: string, approve
   else if (!dataEntry.enabled && approvedOn && f.paymentDate < approvedOn) e.paymentDate = "Payment date cannot be before the approval date";
   if (f.paymentMode && f.paymentMode !== "CASH" && !f.bankName.trim()) e.bankName = "Enter the mode of payment";
   else if (/[<>]/.test(f.bankName)) e.bankName = "Mode of Payment contains invalid characters";
-  if (!f.referenceNumber.trim()) e.referenceNumber = "Enter the reference number of this payment";
+  if (!dataEntry.enabled && !f.referenceNumber.trim()) e.referenceNumber = "Enter the reference number of this payment";
   if (f.referenceDate && !isYmd(f.referenceDate)) e.referenceDate = "Reference date must be a valid date";
   else if (!dataEntry.enabled && f.referenceDate && f.referenceDate > today) e.referenceDate = "Reference date cannot be in the future";
   return e;
@@ -207,9 +207,8 @@ export function finalTotals(f: FinalForm) {
   const variationLitres = Math.round((n.ioclLitres / 100 - expectedLitres) * 100) / 100;
   const mileageShortSuggested = Math.max(0, Math.round(variationLitres * n.dieselCost));
   const earnings = [
-    { label: "On Road Days Salary", amount: mul(n.onRoadDays, n.perDaySalary) },
-    { label: "On Road Sunday Salary", amount: mul(n.onRoadSundays, n.perDaySalary) },
-    { label: "Food (Per Day)", amount: mul(n.onRoadDays + n.onRoadSundays, n.perDayFood) },
+    { label: "On Road Days Salary", amount: mul(n.onRoadDays, n.perDaySalary + n.perDayFood) }, // Total Per Day Salary, food included
+    { label: "On Road Sunday Salary", amount: mul(n.onRoadSundays, n.perDaySalary + n.perDayFood) },
     { label: "Travel Pay", amount: travelPayPaise(f.n) },
   ];
   const earningsTotal = earnings.reduce((s, e) => s + e.amount, 0);

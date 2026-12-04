@@ -648,7 +648,7 @@ function FinalInner({ ctx, existing, opts }: { ctx: SettlementContext; existing:
             <label>On Road Days</label>{num("onRoadDays", { w: "dsf-w-xs" })}{ro(money(earn("On Road Days Salary")))}
             <label>On Road Sunday</label>{num("onRoadSundays", { w: "dsf-w-xs" })}{ro(money(earn("On Road Sunday Salary")))}
           </div>
-          {days && <p className="dsf-hint">Campaign: {days.calendar} calendar days · {days.onRoadDays} weekdays · {days.calendar - days.onRoadDays} Sundays ({ctx.campaign.sundayHalt ? "not paid: Sunday halt" : "on road"}). Food {money(earn("Food (Per Day)"))}.</p>}
+          {days && <p className="dsf-hint">Campaign: {days.calendar} calendar days · {days.onRoadDays} weekdays · {days.calendar - days.onRoadDays} Sundays ({ctx.campaign.sundayHalt ? "not paid: Sunday halt" : "on road"}). Day amounts include Per Day Food.</p>}
         </section>
         <section className="fsf-card fsf-claims-card">
           <h2>Expense Claims</h2>

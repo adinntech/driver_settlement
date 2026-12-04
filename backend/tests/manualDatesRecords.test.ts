@@ -128,6 +128,15 @@ test("request, budget, approval, vehicle, driver and allotment store the typed d
     systemTime(saved.createdAt);
   }
 
+  // only the date is typed: the saved time is the current IST time
+  const hm = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(11, 16);
+  const from = hm(Date.now());
+  const dated = await call("RBP", "/drivers", "POST", { ...driver, mobileNumber: "9000012346", availability: { status: "AVAILABLE", availableFromDate: "2001-04-01", availableFromTime: "" } });
+  ok(dated, 201);
+  const typed: any = ((await Driver.findById(dated.body.data._id).lean()) as any).availability;
+  assert.equal(typed.availableFromDate, "2001-04-01");
+  assert.ok([from, hm(Date.now())].includes(typed.availableFromTime), typed.availableFromTime);
+
   // allotment and release
   const allot = { pifNumber: tv.pifNumber, vehicleId: v.body.data._id, driverId: d.body.data._id, expectedReleaseDate: "2001-05-07", expectedReleaseTime: "20:00", nextAvailableDate: "2001-05-08", nextAvailableTime: "09:00" };
   refused(await call("RBP", "/vehicle-allotments", "POST", allot), /Allotment date & time is required/);

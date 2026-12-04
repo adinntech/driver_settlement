@@ -9,6 +9,7 @@ import { request } from "@/services/api";
 import { formatDate, formatInr } from "@/utils/format";
 import { ENTRY_MODES, cleanReference, validatePaymentEntry, type PaymentEntryForm, type SettlementDetail, type SettlementRow } from "@/utils/settlement";
 import { autoDate } from "@/utils/dataEntry";
+import { dataEntry } from "@/utils/dataEntry";
 
 /**
  * RSA payment Entry, laid out like the legacy "VEHICLE PAYMENT" window's job header and Payment Detail box.
@@ -46,7 +47,8 @@ export function PaymentEntryForm({ p, onCancel, onDone, inline = false }: { p: S
         paymentMode: f.paymentMode, paymentDate: f.paymentDate, bankName: f.bankName.trim() || undefined,
         referenceNumber: f.referenceNumber.trim(), referenceDate: f.referenceDate || undefined,
       });
-      toast(`${p.paymentNumber} paid · Ref ${saved.completion?.referenceNumber ?? f.referenceNumber.trim()}`);
+      const ref = saved.completion?.referenceNumber ?? f.referenceNumber.trim();
+      toast(`${p.paymentNumber} paid${ref ? ` · Ref ${ref}` : ""}`);
       onDone(saved);
     } catch (x) {
       const m = (x as Error).message;
@@ -130,11 +132,11 @@ export function PaymentEntryForm({ p, onCancel, onDone, inline = false }: { p: S
             {fe("bankName")}
           </div>
           <div className="pe-field">
-            <label htmlFor="pe-ref">Reference No. <i aria-hidden>*</i></label>
+            <label htmlFor="pe-ref">Reference No. {!dataEntry.enabled && <i aria-hidden>*</i>}</label>
             <span className="pe-ic">
               <Icon d={ICONS.hash} />
               <input
-                id="pe-ref" className="dsf-in pe-ref" maxLength={60} required aria-required="true" autoFocus value={f.referenceNumber} placeholder="UTR / cheque / DD no."
+                id="pe-ref" className="dsf-in pe-ref" maxLength={60} required={!dataEntry.enabled} aria-required={!dataEntry.enabled} autoFocus value={f.referenceNumber} placeholder="UTR / cheque / DD no."
                 aria-invalid={!!errs.referenceNumber} aria-describedby="pe-ref-help" onChange={(e) => set("referenceNumber", cleanReference(e.target.value))}
               />
             </span>

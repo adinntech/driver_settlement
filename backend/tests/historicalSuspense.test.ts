@@ -30,6 +30,13 @@ const { seedDevData } = await import("../src/seed/devSeed.js");
 const { SettlementPayment } = await import("../src/models/SettlementPayment.js");
 const { HistoricalSuspense } = await import("../src/models/HistoricalSuspense.js");
 
+const { dataEntry } = await import("../src/config/dataEntry.js");
+/** Runs the block under PRODUCTION MODE rules, then restores data entry mode. */
+const production = async (run: () => Promise<void>) => {
+  dataEntry.enabled = false;
+  try { await run(); } finally { dataEntry.enabled = true; }
+};
+
 let server: Server;
 let base = "";
 const tok: Record<string, string> = {};
@@ -86,9 +93,14 @@ const paymentsHere = async () => (await SettlementPayment.find({ trackingVehicle
 
 test("only RSA writes; values are required, never defaulted", async () => {
   for (const role of ["RBP", "RSOM", "RSO", "RSOP"]) assert.equal((await api(role, "POST", url(), entry())).status, 403, role);
-  const bad = await api("RSA", "POST", url(), entry({ paymentDate: "", referenceNumber: "" }));
-  assert.equal(bad.status, 400);
-  for (const m of ["Payment Date is required", "Reference No. / UTR is required"]) assert.ok(bad.body.message.includes(m), m);
+  await production(async () => {
+    const bad = await api("RSA", "POST", url(), entry({ paymentDate: "", referenceNumber: "" }));
+    assert.equal(bad.status, 400);
+    for (const m of ["Payment Date is required", "Reference No. / UTR is required"]) assert.ok(bad.body.message.includes(m), m);
+  });
+  const undated = await api("RSA", "POST", url(), entry({ paymentDate: "", referenceNumber: "" })); // data entry mode
+  assert.equal(undated.status, 400);
+  assert.ok(undated.body.message.includes("Payment Date is required") && !undated.body.message.includes("Reference"), undated.body.message);
   assert.equal(await HistoricalSuspense.countDocuments(), 0);
 });
 
@@ -102,7 +114,7 @@ test("drafts do not count and do not lock; a failed submission does not lock eit
   assert.equal((await api("RSA", "DELETE", url(`/${second.body.data.record.entryId}`))).status, 200);
 
   // rejected by validation, and by a failure while the completed payment is being written
-  assert.equal((await api("RSA", "POST", url(), entry({ referenceNumber: "", submit: true }))).status, 400);
+  await production(async () => assert.equal((await api("RSA", "POST", url(), entry({ referenceNumber: "", submit: true }))).status, 400));
   const create = SettlementPayment.create.bind(SettlementPayment);
   (SettlementPayment as any).create = async () => { throw new Error("simulated write failure"); };
   try {
@@ -211,4 +223,23 @@ test("a non-rejected Final Settlement blocks adding and correcting; a rejected o
   assert.match(refused.body.message, /DSE-T \(pending\)/);
   await raw.updateOne({ paymentNumber: "DSE-T" }, { $set: { status: "REJECTED" } });
   assert.equal((await api("RSA", "POST", url(), entry({ submit: true }))).status, 201);
+});
+
+test("data entry mode: Previous Data saves with a blank or repeated reference; production refuses both", async () => {
+  const used = new Set((await SettlementPayment.distinct("trackingVehicle")).map(String));
+  const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const draft = (over: Record<string, unknown>) => api("RSA", "POST", url(), entry({ fromDate: "2023-01-01", toDate: "2023-01-02", paymentDate: today, ...over }));
+  tv = spare.find((x) => !used.has(x)) ?? tv;
+  const earlier: any = await HistoricalSuspense.findOne({ status: "SUBMITTED", referenceNumber: /./ }).lean();
+  const repeated: string = earlier.referenceNumber;
+  await production(async () => {
+    assert.equal((await draft({ referenceNumber: "" })).status, 400);
+    const dup = await draft({ referenceNumber: repeated, submit: true });
+    assert.equal(dup.status, 409, dup.body.message);
+  });
+  assert.equal((await draft({ referenceNumber: "" })).status, 201);
+  const twice = await draft({ referenceNumber: repeated });
+  assert.equal(twice.status, 201, twice.body.message);
+  const blank = await draft({ fromDate: "2023-02-01", toDate: "2023-02-02", referenceNumber: "", submit: true });
+  assert.equal(blank.status, 201, blank.body.message);
 });

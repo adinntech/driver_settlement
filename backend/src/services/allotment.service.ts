@@ -109,7 +109,8 @@ export async function searchAvailableVehicles(q: string, limit = 10, now = new D
   const nowAt = istNowAt(now);
   const filter: any = {
     status: "ACTIVE", vehicleNo: { $type: "string" }, "availability.status": "AVAILABLE",
-    $or: [{ "availability.nextAvailableAt": { $lte: nowAt } }, { "availability.nextAvailableAt": null }],
+    // DATA ENTRY MODE: the typed "available from" moment is not compared with today (see allocatability)
+    ...(dataEntry.enabled ? {} : { $or: [{ "availability.nextAvailableAt": { $lte: nowAt } }, { "availability.nextAvailableAt": null }] }),
   };
   if (pif?.trim()) {
     const tv: any = await TrackingVehicle.findOne({ pifNumber: pif.trim().toUpperCase() }).lean();

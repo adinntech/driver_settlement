@@ -19,6 +19,7 @@ const { allotVehicle, changeVehicle, searchAvailableVehicles } = await import(".
 const { Budget } = await import("../src/models/Budget.js");
 const { Vehicle } = await import("../src/models/Vehicle.js");
 const { VehicleAllotment } = await import("../src/models/VehicleAllotment.js");
+const { dataEntry } = await import("../src/config/dataEntry.js");
 const { VEHICLE_TYPE_NAMES } = await import("../src/utils/vehicleTypes.js");
 const { todayIst, addDaysYmd } = await import("../src/utils/dates.js");
 
@@ -31,7 +32,7 @@ const payload = (type: string, over: object = {}) => ({
   vehicleNo: `TN01VT${1000 + seq++}`, make: "Tata", model: "Ace", type, yearOfManufacture: 2022, purchaseDate: "2022-06-15",
   currentRunning: 1, totalRunning: 2, fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], availability: { status: "AVAILABLE", availableFromDate: d(-1), availableFromTime: "09:00" }, ...over,
 });
-const vehicle = (type: string) => createVehicle(payload(type), "RBP") as Promise<any>;
+const vehicle = (type: string, over: object = {}) => createVehicle(payload(type, over), "RBP") as Promise<any>;
 const found = async (pif?: string) => (await searchAvailableVehicles("", 25, new Date(), pif)).map((v) => v.vehicleNo).sort();
 const allot = (v: any, tv: any) => allotVehicle({ pifNumber: tv.pifNumber, vehicleId: String(v._id), ...schedule }, "RBP") as Promise<any>;
 
@@ -88,4 +89,28 @@ test("only available vehicles of the exact type are offered and accepted", async
   await assert.rejects(createVehicle(payload("Innovation", { availability: { ...inUse, project: { pifNumber: three.pifNumber } } }), "RBP"), /needs "Centre/);
   await updateVehicle(String(c._id), same(c, { availability: inUse, eventDate: d(0), eventTime: "00:00" }), "RBP");
   await assert.rejects(updateVehicle(String(c._id), same(c, { type: "Innovation", availability: inUse, eventDate: d(0), eventTime: "00:00" }), "RBP"), /needs "Centre/);
+});
+
+test("TN58BH5459: an Active, Available Now vehicle is found by full or partial number and allotted, whatever available-from was typed (data entry mode)", async () => {
+  await Promise.all([Vehicle.deleteMany({}), VehicleAllotment.deleteMany({})]);
+  const from = { availability: { status: "AVAILABLE", availableFromDate: d(30), availableFromTime: "09:00" } };
+  const v = await vehicle(WANT, { vehicleNo: "TN58BH5459", ...from });
+  await vehicle("L Model Box Roof", { vehicleNo: "TN58BH5460", ...from });
+  const inactive = await vehicle(WANT, { vehicleNo: "TN58BH5461", ...from });
+  await Vehicle.updateOne({ _id: inactive._id }, { status: "INACTIVE" });
+  const busy = await vehicle(WANT, { vehicleNo: "TN58BH5462", ...from });
+  await Vehicle.updateOne({ _id: busy._id }, { "availability.status": "IN_USE" });
+  const pif = tvs[2].pifNumber;
+  const search = async (q: string) => (await searchAvailableVehicles(q, 8, new Date(), pif)).map((x) => x.vehicleNo);
+  for (const q of ["TN58BH5459", "tn 58 bh-5459", "5459", "58BH", ""]) assert.deepEqual(await search(q), ["TN58BH5459"], q);
+
+  dataEntry.enabled = false; // production mode still waits for the available-from moment
+  try {
+    assert.deepEqual(await search("5459"), []);
+    await assert.rejects(allot(v, tvs[2]), /no longer available .*Available from/);
+  } finally { dataEntry.enabled = true; }
+
+  assert.equal((await allot(v, tvs[2])).vehicleNo, "TN58BH5459");
+  assert.deepEqual(await search("5459"), [], "allotted vehicles are no longer offered");
+  await assert.rejects(allot(v, tvs[1]), /already in use/);
 });

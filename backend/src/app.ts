@@ -4,12 +4,18 @@ import morgan from "morgan";
 import { config } from "./config/index.js";
 import routes from "./routes/index.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
+import { fillCurrentTimes } from "./utils/businessDate.js";
 
 const app = express();
 
 app.use(cors({ origin: config.corsOrigin }));
 app.use(morgan(config.env === "production" ? "combined" : "dev"));
 app.use(express.json());
+// DATA ENTRY MODE: users type dates only; the current time is attached here, as the request is saved
+app.use((req, _res, next) => {
+  fillCurrentTimes(req.body);
+  next();
+});
 
 // Locally stored uploads (STORAGE_TYPE=local) are served from backend/public
 app.use(

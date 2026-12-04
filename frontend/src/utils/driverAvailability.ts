@@ -1,7 +1,7 @@
 import type { DriverAvailability, DriverAvStatus, DriverHistoryRow } from "@/types/domain";
 import { formatDate } from "./format";
 import { emptyProject, formatAt, type ProjectForm } from "./vehicleAvailability";
-import { autoDate, dataEntry } from "./dataEntry";
+import { autoDate, dataEntry, withCurrentTimes } from "./dataEntry";
 
 export const DRIVER_AV_STATUSES: DriverAvStatus[] = ["AVAILABLE", "IN_USE", "NOT_AVAILABLE"];
 export const DRIVER_AV_LABEL: Record<DriverAvStatus, string> = { AVAILABLE: "Available Now", IN_USE: "In Use – Another Project", NOT_AVAILABLE: "Not Available" };
@@ -64,7 +64,8 @@ const realDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T
 const realTime = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 /** Mirrors the server rules; the server stays the authority. */
-export function validateDriverAvailability(a: DriverAvForm, now = new Date()): string[] {
+export function validateDriverAvailability(input: DriverAvForm, now = new Date()): string[] {
+  const a = withCurrentTimes(input, now);
   const e: string[] = [];
   if (!a.status) return ["Driver status is required"];
   const today = nowParts(now).date;
