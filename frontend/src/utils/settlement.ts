@@ -117,7 +117,7 @@ export function actionsFor(role: string, p: Pick<SettlementRow, "status" | "appr
   return {
     canDecide: p.status === "PENDING" && role === p.approver,
     canResubmit: p.status === "REJECTED" && (ENTRY_ROLES as readonly string[]).includes(role),
-    canEdit: p.category === "FINAL" && p.status === "PENDING" && role === "RSO",
+    canEdit: p.category === "FINAL" && p.status === "PENDING" && role === "RSA",
     canComplete: p.status === "APPROVED" && role === "RSA",
     canPdf: p.category === "FINAL" && (p.status === "APPROVED" || p.status === "COMPLETED") && (role === "RSO" || role === "RSA"),
   };
@@ -293,26 +293,6 @@ export function versionFields(data: any): Map<string, string> {
 export function versionChanges(before: Record<string, unknown>, after: Record<string, unknown>) {
   const a = versionFields(before), b = versionFields(after);
   return [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k)).map((field) => ({ field, before: a.get(field) ?? "-", after: b.get(field) ?? "-" }));
-}
-
-/** Live preview of an RSO mileage edit (mirrors recalcMileage in backend/src/utils/settlement.ts; the server saves its own figures). */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function recalcMileage(data: any, mileage: number) {
-  const r2 = (n: number) => Math.round(n * 100) / 100;
-  const f = data.fuel;
-  const expectedLitres = r2(f.resultKm / mileage);
-  const variationLitres = r2(f.ioclLitres - expectedLitres);
-  const short = Math.max(0, Math.round(variationLitres * f.dieselCost * 100));
-  const diff = short - Math.round((data.deductions.mileageShort ?? 0) * 100);
-  const estimatedKm = Number(data.estimate?.estimatedKm) || 0;
-  return {
-    ...data,
-    fuel: { ...f, fixedMileage: mileage, expectedLitres, variationLitres, mileageShortSuggested: short / 100 },
-    estimate: { ...data.estimate, estimatedFuel: estimatedKm ? r2(estimatedKm / mileage) : data.estimate?.estimatedFuel ?? 0 },
-    deductions: { ...data.deductions, mileageShort: short / 100 },
-    totalDeduction: (Math.round(data.totalDeduction * 100) + diff) / 100,
-    netAmount: (Math.round(data.netAmount * 100) - diff) / 100,
-  };
 }
 
 /**

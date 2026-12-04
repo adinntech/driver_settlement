@@ -6,15 +6,18 @@ import { actionsFor, versionChanges, type SettlementVersion } from "../src/utils
 
 const final = { status: "PENDING", approver: "RSO", category: "FINAL" } as const;
 
-test("Edit is offered to RSO on a pending final settlement only", () => {
-  assert.equal(actionsFor("RSO", final).canEdit, true);
-  for (const status of ["APPROVED", "COMPLETED", "REJECTED"] as const) assert.equal(actionsFor("RSO", { ...final, status }).canEdit, false, status);
-  for (const role of ["RBP", "RSA", "RSOM", "RSOP"]) assert.equal(actionsFor(role, final).canEdit, false, role);
-  assert.equal(actionsFor("RSO", { status: "PENDING", approver: "RSOM", category: "DAILY" }).canEdit, false);
+test("Edit is offered to RSA on a pending final settlement only; RSO only decides", () => {
+  assert.equal(actionsFor("RSA", final).canEdit, true);
+  for (const status of ["APPROVED", "COMPLETED", "REJECTED"] as const)
+    for (const role of ["RSA", "RSO"]) assert.equal(actionsFor(role, { ...final, status }).canEdit, false, `${role} ${status}`);
+  for (const role of ["RBP", "RSO", "RSOM", "RSOP"]) assert.equal(actionsFor(role, final).canEdit, false, role);
+  assert.equal(actionsFor("RSO", final).canDecide, true);
+  assert.equal(actionsFor("RSA", final).canDecide, false);
+  assert.equal(actionsFor("RSA", { status: "PENDING", approver: "RSOM", category: "DAILY" }).canEdit, false);
 });
 
 const data = (damage: number, net: number) => ({ deductions: { vehicleDamage: damage }, netAmount: net, expenses: [] });
-const version = (n: number, over: Partial<SettlementVersion>): SettlementVersion => ({ version: n, action: "EDITED", username: "asha", role: "RSO", reason: null, amount: null, businessOn: null, createdAt: "2026-12-04T05:00:00.000Z", data: data(0, 1000), ...over });
+const version = (n: number, over: Partial<SettlementVersion>): SettlementVersion => ({ version: n, action: "EDITED", username: "asha", role: "RSA", reason: null, amount: null, businessOn: null, createdAt: "2026-12-04T05:00:00.000Z", data: data(0, 1000), ...over });
 
 test("version history marks the current version and shows who changed what and why", () => {
   assert.deepEqual(versionChanges(data(0, 1000), data(100, 900)), [{ field: "Vehicle Damage Deduction", before: "0", after: "100" }, { field: "Net Amount", before: "1000", after: "900" }]);
@@ -23,5 +26,5 @@ test("version history marks the current version and shows who changed what and w
   assert.equal(html.split(">Current<").length, 2);
   assert.equal(html.split(">Previous</span>").length, 2);
   const text = html.replace(/<!-- -->/g, "");
-  for (const s of ["Edited by asha (RSO)", "Original settlement, submitted by ravi (RBP)", "Reason: Scratch found", "Vehicle Damage Deduction"]) assert.ok(text.includes(s), s);
+  for (const s of ["Edited by asha (RSA)", "Original settlement, submitted by ravi (RBP)", "Reason: Scratch found", "Vehicle Damage Deduction"]) assert.ok(text.includes(s), s);
 });

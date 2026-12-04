@@ -264,29 +264,6 @@ export function finalData(d: FinalInput, campaign: { fromDate: string; toDate: s
 export type FinalData = ReturnType<typeof finalData>;
 
 /**
- * RSO corrects the Fixed Mileage of a saved final settlement. Only what follows from it changes: expected litres, variation, the
- * mileage-short suggestion AND deduction (set to the suggestion), estimated fuel, total deduction and net. Earnings, gross, every
- * other deduction and suspense stay exactly as saved.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function recalcMileage(data: any, mileage: number) {
-  const f = data.fuel;
-  const expectedLitres = r2(f.resultKm / mileage);
-  const variationLitres = r2(f.ioclLitres - expectedLitres);
-  const short = Math.max(0, Math.round(variationLitres * f.dieselCost * 100)); // paise
-  const diff = short - Math.round((data.deductions.mileageShort ?? 0) * 100);
-  const estimatedKm = Number(data.estimate?.estimatedKm) || 0;
-  return {
-    ...data,
-    fuel: { ...f, fixedMileage: mileage, expectedLitres, variationLitres, mileageShortSuggested: rupees(short) },
-    estimate: { ...data.estimate, estimatedFuel: estimatedKm ? r2(estimatedKm / mileage) : data.estimate?.estimatedFuel ?? 0 },
-    deductions: { ...data.deductions, mileageShort: rupees(short) },
-    totalDeduction: rupees(Math.round(data.totalDeduction * 100) + diff),
-    netAmount: rupees(Math.round(data.netAmount * 100) - diff),
-  };
-}
-
-/**
  * Review highlight of Final Settlement rows: EVERY earning and expense row except Food and Fuel (Diesel / Petrol, and the IOCL
  * card lines). Decided by the row's category / key, or its name for categories added later, so new ones are highlighted by default.
  * Same rule on screen, in Excel and in the salary statement PDF.

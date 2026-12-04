@@ -13,7 +13,7 @@ function Editor() {
 
 export default function Page() {
   return (
-    <AppShell role="RSO">
+    <AppShell role="RSA">
       <Suspense fallback={<Skeleton rows={10} />}><Editor /></Suspense>
     </AppShell>
   );

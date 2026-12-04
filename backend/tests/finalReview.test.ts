@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// RSO mileage edit, highlighted expense export. Own test database.
+// RSA edit of a pending final, highlighted expense export. Own test database.
 process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_final_review";
 process.env.JWT_SECRET = "test-secret";
@@ -17,7 +17,7 @@ import path from "node:path";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
 import ExcelJS from "exceljs";
-import { recalcMileage as preview, isHighlightedExpense as screenRule } from "../../frontend/src/utils/settlement.js";
+import { isHighlightedExpense as screenRule } from "../../frontend/src/utils/settlement.js";
 import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
 
 const { config: cfg } = await import("../src/config/index.js");
@@ -30,7 +30,7 @@ const { connectDB } = await import("../src/db/connect.js");
 const { seedUsers } = await import("../src/services/auth.service.js");
 const { seedDevData } = await import("../src/seed/devSeed.js");
 const { SettlementPayment } = await import("../src/models/SettlementPayment.js");
-const { recalcMileage, isHighlightedExpense } = await import("../src/utils/settlement.js");
+const { isHighlightedExpense } = await import("../src/utils/settlement.js");
 
 let server: Server;
 let base = "";
@@ -92,28 +92,23 @@ test("Payment Details PDF downloads for RBP and RSA only", async () => {
   for (const role of ["RSO", "RSOM"]) assert.equal((await call(role, "GET", `/settlements/projects/${tv}/payments-pdf`)).status, 403, role);
 });
 
-test("only RSO edits the mileage of a pending final, with a valid value and the current version", async () => {
-  for (const role of ["RBP", "RSA", "RSOM"]) assert.equal((await api(role, "POST", `/settlements/${id}/mileage`, { fixedMileage: "8", version: 1 })).status, 403, role);
-  for (const [value, status] of [["0", 400], ["-2", 400], ["abc", 400], ["10", 400]] as const) assert.equal((await api("RSO", "POST", `/settlements/${id}/mileage`, { fixedMileage: value, version: 1 })).status, status, value);
-  assert.equal((await api("RSO", "POST", `/settlements/${id}/mileage`, { fixedMileage: "8", version: 7 })).status, 409);
-});
+const editBody = (version: number) => {
+  const d = saved.data;
+  return {
+    fixedMileage: "16", openingKm: d.fuel.openingKm, closingKm: d.fuel.closingKm, dieselCost: d.fuel.dieselCost, ioclLitres: d.fuel.ioclLitres, estimatedKm: d.estimate.estimatedKm,
+    onRoadDays: d.days.onRoadDays, perDaySalary: d.rates.perDaySalary, suspenseAmount: d.suspenseAmount, driverChangeAmount: d.driverChangeAmount, deductions: d.deductions,
+    expenses: d.expenses.map((e: any) => ({ category: e.category, description: e.description, quantity: e.quantity, cost: e.cost, approved: e.approved })), reason: "Mileage corrected", version,
+  };
+};
 
-test("dependent figures are recalculated, saved and recorded; nothing else changes", async () => {
-  const r = await api("RSO", "POST", `/settlements/${id}/mileage`, { fixedMileage: "16", version: 1, netAmount: 999999, deductions: { vehicleDamage: 0 } });
+test("the RSO mileage edit is gone; RSA changes the mileage through the one edit workflow", async () => {
+  for (const role of ["RBP", "RSA", "RSOM", "RSO"]) assert.equal((await api(role, "POST", `/settlements/${id}/mileage`, { fixedMileage: "8", version: 1 })).status, 404, role);
+  assert.equal((await api("RSO", "POST", `/settlements/${id}/edit`, editBody(1))).status, 403);
+  const r = await api("RSA", "POST", `/settlements/${id}/edit`, editBody(1));
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  const after = (await api("RSO", "GET", `/settlements/${id}`)).body.data; // read again, as after a refresh
-  const d = after.data, b = saved.data;
-  // 800 km / 16 = 50 l; 90 - 50 = 40 l extra x 100 = 4000
-  assert.deepEqual([d.fuel.fixedMileage, d.fuel.resultKm, d.fuel.expectedLitres, d.fuel.variationLitres, d.deductions.mileageShort, d.estimate.estimatedFuel], [16, 800, 50, 40, 4000, 56.25]);
-  assert.equal(d.totalDeduction, b.totalDeduction - 250 + 4000);
-  assert.equal(d.netAmount, b.netAmount + 250 - 4000);
-  assert.deepEqual([after.amount, after.version, after.status, d.gross], [d.netAmount, 2, "PENDING", b.gross]);
-  assert.deepEqual([d.earnings, d.expenses, d.days, d.rates, d.suspenseAmount, d.deductions.vehicleDamage], [b.earnings, b.expenses, b.days, b.rates, b.suspenseAmount, 100]);
-  const h = after.history.at(-1);
-  assert.deepEqual([h.action, h.username, h.role], ["MILEAGE_EDITED", "RSO", "RSO"]);
-  assert.match(h.comment, /Mileage 10 → 16 km\/l/);
-  assert.ok(h.createdAt);
-  assert.deepEqual(preview(b, 16), recalcMileage(b, 16), "the screen preview matches the server");
+  const d = r.body.data.data;
+  // 800 km / 16 = 50 l; 90 - 50 = 40 l extra
+  assert.deepEqual([d.fuel.fixedMileage, d.fuel.expectedLitres, d.fuel.variationLitres, d.netAmount, r.body.data.version, r.body.data.status], [16, 50, 40, saved.data.netAmount, 2, "PENDING"]);
   assert.equal((await api("RSO", "POST", `/settlements/${id}/approve`, { version: 1 })).status, 409, "a decision on the old figures");
 });
 
@@ -134,7 +129,7 @@ test("detail Excel highlights the same rows as the screen, for RSA and RSO", asy
   }
   for (const e of [...saved.data.earnings, ...saved.data.expenses]) assert.equal(screenRule(e), isHighlightedExpense(e));
   assert.equal((await api("RSO", "POST", `/settlements/${id}/approve`, { version: 2 })).status, 200);
-  assert.equal((await api("RSO", "POST", `/settlements/${id}/mileage`, { fixedMileage: "9", version: 2 })).status, 409, "no edit after approval");
+  assert.equal((await api("RSA", "POST", `/settlements/${id}/edit`, editBody(2))).status, 409, "no edit after approval");
 });
 
 test("the approved settlement and its exports carry the budget comparison", async () => {

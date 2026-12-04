@@ -1949,12 +1949,8 @@ button.stat, button.ds-kpi { font: inherit; text-align: left; color: inherit; wi
 .btn.btn-export-filtered { border-color: var(--red); color: var(--red); }
 .btn.btn-export-filtered:hover:not(:disabled) { background: var(--red-soft); }
 
-/* final settlement detail: highlighted expense claims and the RSO mileage edit */
+/* final settlement detail: highlighted expense claims */
 .table.ds-mini tbody tr.ds-hl td, .dsf-table tbody tr.ds-hl td { background: #fff2cc; }
-.ds-mileage { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.ds-pencil { display: inline-flex; padding: 3px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--red); cursor: pointer; }
-.ds-mileage-edit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.ds-mileage-edit input { width: 90px; }
 
 /* ---------- long remarks / reasons: two lines with Read more ---------- */
 .read-more { display: block; white-space: normal; overflow-wrap: anywhere; }
