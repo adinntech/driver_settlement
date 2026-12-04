@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
+import ExcelJS from "exceljs";
 import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
 
 const { config: cfg } = await import("../src/config/index.js");
@@ -149,12 +150,29 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
   assert.deepEqual(a, b);
   assert.deepEqual([b.rows, b.total, b.saved], [c.suspense.rows, due, due]);
   for (const role of ["RSA", "RSO"]) assert.equal((await call(role, "GET", `/settlements/${id}/suspense-pdf`)).status, 200);
+
+  const excel = await call("RSA", "GET", `/settlements/${id}/suspense-excel`);
+  assert.equal(excel.status, 200);
+  assert.match(excel.headers.get("content-disposition")!, /filename="DSE-[0-9]{6}-[0-9]{4}-[0-9]{2}-Suspense-Records[.]xlsx"/);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await excel.arrayBuffer()) as any);
+  const sheet = book.worksheets[0];
+  assert.equal(sheet.getCell("B2").value, "Payment Details");
+  assert.equal(sheet.getCell("E4").value, ((await SettlementPayment.findById(id).lean()) as any).clientName);
+  const printed: any[] = [];
+  sheet.eachRow((row) => printed.push(["B", "F", "H", "R"].map((c) => row.getCell(c).value)));
+  assert.equal(printed.filter((r) => r[0] !== "Total" && typeof r[1] === "number").length, b.rows.length, "every record");
+  assert.equal(sheet.getCell(`R${sheet.rowCount}`).value, due, "the overall total is the saved Suspense Amount");
+  for (const role of ["RBP", "RSOM"]) assert.equal((await call(role, "GET", `/settlements/${id}/suspense-excel`)).status, 403);
   for (const role of ["RBP", "RSOM"]) assert.equal((await call(role, "GET", `/settlements/${id}/suspense`)).status, 403);
 
   // rejected, then corrected: the stored figures are untouched until the resubmission, which must carry the current suspense
   assert.equal((await api("RSO", "POST", `/settlements/${id}/reject`, { reason: "Check days" })).status, 200);
   await SettlementPayment.collection.updateOne({ trackingVehicle: new mongoose.Types.ObjectId(tv), category: "DAILY", "completion.referenceNumber": "UTR-2" }, { $unset: { completion: "" } }); // the payment is no longer recorded
   assert.deepEqual(figures((await api("RSO", "GET", `/settlements/${id}`)).body.data.data), figures(d), "not recalculated by itself");
+  const stale = await api("RSA", "GET", `/settlements/${id}/suspense-excel`);
+  assert.equal(stale.status, 409, "never a total that differs from the saved one");
+  assert.match(stale.body.message, /Excel file was not created/);
   assert.equal((await api("RBP", "POST", `/settlements/${id}/resubmit`, finalBody(c, "ignored-key-1"))).status, 409);
   const now = await context();
   assert.equal(now.prefill.suspenseAmount, due - 400);

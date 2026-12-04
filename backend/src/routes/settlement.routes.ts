@@ -5,7 +5,7 @@ import {
   settlementOptions, submitSettlement, viewBudget, viewDriver,
 } from "../services/settlement.service.js";
 import { accountsExport, approvedPaymentRows, driverListRows, driverSalaryPdf, driverSalaryRows, reportWorkbook, settlementDetailWorkbook, vehicleMisRows } from "../services/settlementReports.service.js";
-import { paymentDetailsPdf, settlementSuspense, settlementSuspensePdf } from "../services/paymentDetailsPdf.service.js";
+import { paymentDetailsPdf, settlementSuspense, settlementSuspenseExcel, settlementSuspensePdf } from "../services/paymentDetailsPdf.service.js";
 import { correctEntry, createHistorical, deleteDraft, listHistorical, submitDraft, updateDraft } from "../services/historicalSuspense.service.js";
 import { listOnRoadVehicles } from "../services/onRoad.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
@@ -138,6 +138,13 @@ router.get("/:id/suspense", requireRole("RSO", "RSA"), wrap(async (req, res) => 
 router.get("/:id/suspense-pdf", requireRole("RSO", "RSA"), wrap(async (req, res) => {
   const r = await settlementSuspensePdf(String(req.params.id));
   res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${r.name}"`);
+  res.setHeader("Cache-Control", "no-store");
+  res.end(r.buffer);
+}));
+router.get("/:id/suspense-excel", requireRole("RSO", "RSA"), wrap(async (req, res) => {
+  const r = await settlementSuspenseExcel(String(req.params.id));
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="${r.name}"`);
   res.setHeader("Cache-Control", "no-store");
   res.end(r.buffer);
