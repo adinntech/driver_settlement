@@ -28,6 +28,7 @@ import SuspenseTable from "@/components/settlement/SuspenseTable";
 import BudgetComparisonCards from "@/components/settlement/BudgetComparisonCards";
 import { canBulkApprove } from "@/utils/bulkApproval";
 import { useActionDate } from "@/components/ui/ActionDate";
+import VersionHistory from "@/components/settlement/VersionHistory";
 
 const d = (v: unknown) => (v === null || v === undefined || v === "" ? "-" : String(v));
 
@@ -375,6 +376,8 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
             </section>
           )}
 
+          {!!p.versions?.length && <VersionHistory versions={p.versions} current={p.version} />}
+
           <section className="ds-sec">
             <h4>Approval history</h4>
             <ol className="ds-timeline">
@@ -388,10 +391,11 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
             </ol>
           </section>
 
-          {can && (can.canDecide || can.canResubmit || can.canComplete || can.canPdf) && !mode && mileage === null && (
+          {can && (can.canDecide || can.canEdit || can.canResubmit || can.canComplete || can.canPdf) && !mode && mileage === null && (
             <div className="actions-row ds-actions">
               {can.canPdf && <button type="button" className="btn btn-outline" disabled={busy} onClick={pdf}>Download Salary PDF</button>}
               {can.canResubmit && <Link className="btn btn-primary" href={`${paymentsBase(user?.role)}/${p.category === "DAILY" ? "daily" : "final"}?id=${p._id}&tv=${p.trackingVehicle}`}>Correct &amp; Resubmit</Link>}
+              {can.canEdit && <Link className="btn btn-outline" href={`/rso/edit?id=${p._id}`}>Edit</Link>}
               {can.canDecide && <button type="button" className="btn btn-danger" onClick={() => setMode("reject")}>Reject</button>}
               {can.canDecide && <button type="button" className="btn btn-primary" onClick={() => setMode("approve")}>Approve</button>}
               {can.canComplete && <button type="button" className="btn btn-primary" onClick={() => setMode("complete")}>Payment Entry</button>}

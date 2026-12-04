@@ -449,14 +449,47 @@ export function FinalSettlementForm({ tv, id }: { tv: string; id: string | null 
   return <FinalInner key={existing.data?._id ?? "new"} ctx={ctx.data} existing={existing.data} opts={opts.data} />;
 }
 
+/** RSO edits a pending final settlement: the reason comes first (as with Reject), then the same form, saved as a new version. */
+export function FinalSettlementEdit({ id }: { id: string }) {
+  const r = useApi<{ context: SettlementContext; payment: SettlementDetail }>(`/settlements/${id}/edit-context`);
+  const opts = useApi<SettlementOptions>("/settlements/options");
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [reason, setReason] = useState("");
+  const [, setErr] = useErrorState<string>("");
+  // this page may be kept alive (hidden) after leaving: the next edit asks for its own reason and reloads
+  const reload = useRef(r.reload);
+  useLayoutEffect(() => { reload.current = r.reload; });
+  useLayoutEffect(() => () => { setText(""); setReason(""); reload.current(); }, []);
+  if (r.loading || opts.loading) return <Skeleton rows={10} />;
+  if (r.error) return <><ErrorState message={r.error} /><Link className="btn btn-outline" href="/rso">Back to final settlements</Link></>;
+  if (!r.data || !opts.data) return null;
+  const p = r.data.payment;
+  if (!reason)
+    return (
+      <div className="card ds-card ds-inline-form">
+        <h2>Edit {p.paymentNumber}</h2>
+        <p className="muted">Saving creates version {p.version + 1}. Version {p.version} stays in the version history.</p>
+        <label className="field">Reason for edit *<textarea rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} autoFocus /></label>
+        <div className="actions-row">
+          <button type="button" className="btn btn-outline" onClick={() => router.push("/rso")}>Cancel</button>
+          <button type="button" className="btn btn-primary" onClick={() => (text.trim().length < 3 ? setErr("Enter the reason for editing") : setReason(text.trim()))}>Continue to Edit</button>
+        </div>
+      </div>
+    );
+  return <FinalInner key={`${p._id}:${p.version}`} ctx={r.data.context} existing={p} opts={opts.data} editReason={reason} />;
+}
+
 /**
  * Final Driver Salary & Expenses, laid out like the legacy "DRIVER SALARY AND EXPENSES" screen:
  * header (RoadShow detail | driver detail | bank), salary & fuel block (left), expense claims (right), deductions + net (bottom).
  * Every figure is prefilled from saved records and recalculated on each change; the server recalculates again on save.
  */
-function FinalInner({ ctx, existing, opts }: { ctx: SettlementContext; existing: SettlementDetail | null; opts: SettlementOptions }) {
+function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContext; existing: SettlementDetail | null; opts: SettlementOptions; editReason?: string }) {
   const router = useRouter();
-  const base = paymentsBase(useAuth().user?.role);
+  const role = useAuth().user?.role;
+  const base = editReason ? "/rso" : paymentsBase(role);
+  const backText = editReason ? "← Back to final settlements" : "← Back to driver payments";
   const toast = useToast();
   const [f, setF] = useState<FinalForm>(() => finalFormFrom(ctx, existing?.data ?? null));
   const [initialForm, setInitialForm] = useState(() => JSON.stringify(finalFormFrom(ctx, existing?.data ?? null)));
@@ -466,7 +499,7 @@ function FinalInner({ ctx, existing, opts }: { ctx: SettlementContext; existing:
   const [panel, setPanel] = useState<null | "suspense" | "closing" | "onroad" | "travel">(null);
   const [draft, setDraft] = useState({ category: "", description: "", quantity: "1", cost: "" });
   const [, setDraftErr] = useErrorState<string>("");
-  const when = useActionDate("Settlement");
+  const when = useActionDate(editReason ? "Edit" : "Settlement");
   const [entryDate] = useState(() => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10));
   const key = useRef(newSubmissionKey());
   const t = useMemo(() => finalTotals(f), [f]);
@@ -520,10 +553,12 @@ function FinalInner({ ctx, existing, opts }: { ctx: SettlementContext; existing:
     setBusy(true);
     try {
       const body = { ...finalPayload(f, key.current), ...when.body };
-      const saved = existing
-        ? await request<SettlementDetail>(`/settlements/${existing._id}/resubmit`, "POST", { ...body, comment: comment.trim() || undefined })
-        : await request<SettlementDetail>(`/settlements/projects/${ctx.trackingVehicle}/final`, "POST", body);
-      toast(`${saved.paymentNumber} saved and sent to RSO for approval`);
+      const saved = editReason
+        ? await request<SettlementDetail>(`/settlements/${existing!._id}/edit`, "POST", { ...body, reason: editReason, version: existing!.version })
+        : existing
+          ? await request<SettlementDetail>(`/settlements/${existing._id}/resubmit`, "POST", { ...body, comment: comment.trim() || undefined })
+          : await request<SettlementDetail>(`/settlements/projects/${ctx.trackingVehicle}/final`, "POST", body);
+      toast(editReason ? `${saved.paymentNumber} saved as version ${saved.version}` : `${saved.paymentNumber} saved and sent to RSO for approval`);
       router.push(base);
     } catch (x) {
       setErrors([(x as Error).message]);
@@ -554,10 +589,10 @@ function FinalInner({ ctx, existing, opts }: { ctx: SettlementContext; existing:
           <span>DRIVER SALARY AND EXPENSES</span>
           <small>{[f.jsNumber || ctx.trackupNumber, ctx.pifNumber, ctx.clientName, ctx.vehicleNo, existing?.paymentNumber].filter(Boolean).join("  ·  ")}</small>
         </div>
-        <Link className="dsf-back" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>← Back to driver payments</Link>
+        <Link className="dsf-back" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>{backText}</Link>
       </header>
       {blocked && <div className="alert">A final settlement ({ctx.existingFinal!.paymentNumber}, {ctx.existingFinal!.status.toLowerCase()}) already exists for this driver on this vehicle. Only one final settlement is allowed.</div>}
-      {existing && <div className="alert"><ReadMore>Correcting {existing.paymentNumber} (rejected: {existing.rejectionReason}). Saving creates version {existing.version + 1}.</ReadMore></div>}
+      {existing && <div className="alert"><ReadMore>{editReason ? `Editing ${existing.paymentNumber} (reason: ${editReason})` : `Correcting ${existing.paymentNumber} (rejected: ${existing.rejectionReason})`}. Saving creates version {existing.version + 1}.</ReadMore></div>}
 
       <div className="fsf-top">
         <section className="fsf-card">
@@ -703,7 +738,7 @@ function FinalInner({ ctx, existing, opts }: { ctx: SettlementContext; existing:
           </span></div>
             <div className="fsf-field fsf-span2"><span className="fsf-label">Reason for deduction</span><input className="dsf-in dsf-grow" aria-label="Reason for deduction" maxLength={200} value={f.otherRemark} onChange={(e) => setF({ ...f, otherRemark: e.target.value })} /></div>
             <div className="fsf-field"><span className="fsf-label">Other deduction</span><input className="dsf-in num-input" inputMode="decimal" aria-label="Other deduction" placeholder="Other deduction" value={f.deductions.other} onChange={(e) => setD("other", sanitizeAmount(e.target.value))} /></div>
-            {existing && <div className="fsf-field fsf-span-all"><span className="fsf-label">Resubmission note</span><input className="dsf-in" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="What was corrected" /></div>}
+            {existing && !editReason && <div className="fsf-field fsf-span-all"><span className="fsf-label">Resubmission note</span><input className="dsf-in" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="What was corrected" /></div>}
           </div>
         </section>
         <section className="fsf-card fsf-summary" aria-label="Settlement summary">
@@ -734,11 +769,11 @@ function FinalInner({ ctx, existing, opts }: { ctx: SettlementContext; existing:
       {panel === "suspense" && (
         <Modal title="Suspense Amount (daily payments with Reference No. / UTR)" onClose={() => setPanel(null)} wide>
           <SuspenseTable records={suspense} />
-          <PreviousDataPanel who={{ trackingVehicle: ctx.trackingVehicle, driverNumber: ctx.driverNumber, driverName: ctx.driverName, trackupNumber: ctx.trackupNumber, pifNumber: ctx.pifNumber, vehicleNo: ctx.vehicleNo }}
-            total={suspense.total} onSuspense={onSuspense} />
+          {!editReason && <PreviousDataPanel who={{ trackingVehicle: ctx.trackingVehicle, driverNumber: ctx.driverNumber, driverName: ctx.driverName, trackupNumber: ctx.trackupNumber, pifNumber: ctx.pifNumber, vehicleNo: ctx.vehicleNo }}
+            total={suspense.total} onSuspense={onSuspense} />}
           <div className="actions-row">
             <button type="button" className="btn btn-outline btn-sm" title="Payment Details of these records"
-              onClick={() => downloadFile(`/settlements/projects/${ctx.trackingVehicle}/payments-pdf`, "payment-details.pdf").catch((e: Error) => toast(e.message, "error"))}>Download PDF</button>
+              onClick={() => downloadFile(editReason ? `/settlements/${existing!._id}/suspense-pdf` : `/settlements/projects/${ctx.trackingVehicle}/payments-pdf`, "payment-details.pdf").catch((e: Error) => toast(e.message, "error"))}>Download PDF</button>
           </div>
           <p className="muted ds-note">Prefilled suspense: {formatInr(suspense.total)}. Entered: {money(pv(f.n.suspenseAmount))}.</p>
         </Modal>

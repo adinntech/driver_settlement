@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import {
-  approvedForExport, checkAdvanceEligibility, completeBulk, completeSettlement, editMileage,getSettlement, listEligibleProjects, listSettlements, paymentsForExport, resubmitSettlement, reviewSettlement, settlementContext,
+  approvedForExport, checkAdvanceEligibility, completeBulk, completeSettlement, editFinalSettlement, editMileage, finalEditContext, getSettlement, listEligibleProjects, listSettlements, paymentsForExport, resubmitSettlement, reviewSettlement, settlementContext,
   settlementOptions, submitSettlement, viewBudget, viewDriver,
 } from "../services/settlement.service.js";
 import { accountsExport, approvedPaymentRows, driverListRows, driverSalaryPdf, driverSalaryRows, reportWorkbook, settlementDetailWorkbook, vehicleMisRows } from "../services/settlementReports.service.js";
@@ -14,7 +14,7 @@ import { businessAt } from "../utils/businessDate.js";
 
 /**
  * Settlement payments (daily vehicle payments + final driver settlements).
- *   RBP: create / resubmit · RSOM: decide DAILY · RSO: decide FINAL + reports + salary PDF · RSA: queue, export, complete.
+ *   RBP: create / resubmit · RSOM: decide DAILY · RSO: decide / edit pending FINAL + reports + salary PDF · RSA: queue, export, complete.
  */
 const wrap = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
 const q = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -144,6 +144,12 @@ router.get("/:id/suspense-pdf", requireRole("RSO", "RSA"), wrap(async (req, res)
 }));
 router.post("/:id/mileage", requireRole("RSO"), wrap(async (req, res) => {
   ok(res, "Mileage updated", await editMileage(String(req.params.id), req.body ?? {}, req.user!));
+}));
+router.get("/:id/edit-context", requireRole("RSO"), wrap(async (req, res) => {
+  ok(res, "Settlement fetched for editing", await finalEditContext(String(req.params.id), req.user!));
+}));
+router.post("/:id/edit", requireRole("RSO"), wrap(async (req, res) => {
+  ok(res, "Settlement updated", await editFinalSettlement(String(req.params.id), req.body ?? {}, req.user!, businessAt(req.body, "Edit")));
 }));
 router.post("/:id/resubmit", ENTRY, wrap(async (req, res) => {
   ok(res, "Payment resubmitted for approval", await resubmitSettlement(String(req.params.id), req.body ?? {}, req.user!.username, req.body?.comment, req.user!.role as "RBP" | "RSA", undefined, businessAt(req.body, "Resubmission")));

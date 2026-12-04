@@ -13,7 +13,7 @@ export const PAYMENT_CATEGORIES = ["DAILY", "FINAL"] as const;
 export type PaymentCategory = (typeof PAYMENT_CATEGORIES)[number];
 export const SETTLEMENT_STATUSES = ["PENDING", "APPROVED", "REJECTED", "COMPLETED"] as const;
 export type SettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
-export const SETTLEMENT_ACTIONS = ["SUBMITTED", "RESUBMITTED", "APPROVED", "REJECTED", "EXPORTED", "COMPLETED", "MILEAGE_EDITED", "CORRECTED"] as const;
+export const SETTLEMENT_ACTIONS = ["SUBMITTED", "RESUBMITTED", "APPROVED", "REJECTED", "EXPORTED", "COMPLETED", "MILEAGE_EDITED", "CORRECTED", "EDITED"] as const;
 /** Modes RSA chooses in the payment Entry popup. */
 export const ENTRY_PAYMENT_MODES = ["CASH", "CHEQUE", "DD", "EPAYMENT"] as const;
 export const PAYMENT_MODE_LABEL: Record<string, string> = { CASH: "Cash", CHEQUE: "Cheque", DD: "DD", EPAYMENT: "ePayment", NEFT: "NEFT", RTGS: "RTGS", IMPS: "IMPS", UPI: "UPI" };
@@ -114,7 +114,7 @@ const eventSchema = new Schema(
     comment: String,
     businessOn: Date, // business date & time typed for the action (createdAt stays the server's)
     amount: Number,
-    snapshot: Schema.Types.Mixed, // the full form data of this version (SUBMITTED / RESUBMITTED)
+    snapshot: Schema.Types.Mixed, // the full form data of this version (every action that creates one)
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
