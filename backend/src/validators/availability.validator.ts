@@ -282,6 +282,7 @@ export function allocatability(av: AllocView | null | undefined, now = new Date(
   if (av.status === "ISSUE")
     return { allocatable: false, releaseOverdue: false, reason: `Vehicle issue${av.issue?.description ? `: ${av.issue.description}` : ""}; resolve it first` };
   const from = joinAt(av.availableFromDate, av.availableFromTime);
-  if (from && from > nowAt) return { allocatable: false, releaseOverdue: false, reason: `Available from ${joinLabel(av.availableFromDate, av.availableFromTime)}` };
+  // DATA ENTRY MODE: the typed "available from" moment is not compared with today (the listing shows these as Available Now)
+  if (!dataEntry.enabled && from && from > nowAt) return { allocatable: false, releaseOverdue: false, reason: `Available from ${joinLabel(av.availableFromDate, av.availableFromTime)}` };
   return { allocatable: true, releaseOverdue: false, reason: "Available now" };
 }

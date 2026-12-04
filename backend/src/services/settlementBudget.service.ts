@@ -32,13 +32,13 @@ export function compareBudget(v: { proposedBudget: unknown; allottedBudget: unkn
 
 /**
  * Read-only view of a final settlement against the budget of its project vehicle (PIF). Paid daily payments of that vehicle
- * (Reference No. / UTR recorded, any driver) plus this settlement's Gross. Nothing here is stored or changes any amount.
+ * (payment recorded, any driver) plus this settlement's Gross. Nothing here is stored or changes any amount.
  */
 export async function budgetComparisonFor(p: any): Promise<BudgetComparison> {
   const [budget, first, daily]: any[] = await Promise.all([
     Budget.findById(p.budget).select("approvalStatus approvedVersion").lean(),
     BudgetEvent.findOne({ budget: p.budget, action: "SUBMITTED" }).sort({ version: 1 }).select("version").lean(),
-    SettlementPayment.find({ trackingVehicle: p.trackingVehicle, category: "DAILY", status: { $in: ["APPROVED", "COMPLETED"] }, "completion.referenceNumber": { $nin: [null, ""] } }).select("amount").lean(),
+    SettlementPayment.find({ trackingVehicle: p.trackingVehicle, category: "DAILY", status: { $in: ["APPROVED", "COMPLETED"] }, "completion.paymentDate": { $nin: [null, ""] } }).select("amount").lean(),
   ]);
   const totalOf = async (version: unknown) => (version ? ((await BudgetVersion.findOne({ budget: p.budget, version }).select("total").lean()) as any)?.total : null);
   const [proposedBudget, allottedBudget] = await Promise.all([totalOf(first?.version), totalOf(budget?.approvalStatus === "APPROVED" ? budget.approvedVersion : null)]);

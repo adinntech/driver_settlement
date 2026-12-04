@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { autoDate, dataEntry } from "../src/utils/dataEntry";
-import { emptyAllotForm } from "../src/utils/allotment";
-import { emptyAvailability, emptyIssue } from "../src/utils/vehicleAvailability";
-import { emptyDriverAvailability } from "../src/utils/driverAvailability";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import DateTimePicker from "../src/components/ui/DateTimePicker";
+import { autoDate, dataEntry, withCurrentTimes } from "../src/utils/dataEntry";
+import { emptyAllotForm, toAllotPayload, validateAllotForm } from "../src/utils/allotment";
+import { emptyAvailability, emptyIssue, validateAvailability } from "../src/utils/vehicleAvailability";
+import { emptyDriverAvailability, validateDriverAvailability } from "../src/utils/driverAvailability";
 import { emptyForm } from "../src/utils/vehicleForm";
 import { bulkBody } from "../src/utils/bulkPayment";
 
@@ -24,5 +27,25 @@ test("data entry mode: business dates start blank; production mode restores the 
   try {
     assert.ok(defaults().every(Boolean), JSON.stringify(defaults()));
     assert.equal(fuel().dieselEntries[0].date, undefined);
+  } finally { dataEntry.enabled = true; }
+});
+
+test("data entry mode: only the date is chosen; checks pass on a date alone and still require the date", () => {
+  const picker = () => renderToStaticMarkup(createElement(DateTimePicker, { date: "2001-05-01", time: "", onChange: () => {}, label: "Delivery" }));
+  assert.ok(!picker().includes("ui-datetime"));
+  assert.match(picker(), /current time \(IST\) is added when you save/);
+  const form = { ...emptyAllotForm(NOW), vehicleId: "v".repeat(24), allottedDate: "2001-05-01", nextAvailableDate: "2001-05-03" };
+  assert.deepEqual(validateAllotForm(form), []);
+  assert.deepEqual([form.allottedTime, form.nextAvailableTime], ["", ""]); // the form keeps the time blank: it is attached on saving
+  assert.deepEqual([toAllotPayload(form, "P").allottedDate, toAllotPayload(form, "P").allottedTime], ["2001-05-01", ""]);
+  assert.match(validateAllotForm({ ...form, allottedDate: "" })[0], /Allotment date/);
+  assert.equal(withCurrentTimes({ eventDate: "2001-05-01", eventTime: "" }, new Date("2026-12-31T18:30:00Z")).eventTime, "00:00");
+  assert.deepEqual(validateDriverAvailability({ ...emptyDriverAvailability(NOW), availableFromDate: "2001-05-01" }), []);
+  assert.deepEqual(validateAvailability({ ...emptyAvailability(NOW), availableFromDate: "2001-05-01" }, false), []);
+  dataEntry.enabled = false;
+  try {
+    assert.ok(picker().includes("ui-datetime")); // production keeps the date + time picker
+    assert.equal(withCurrentTimes({ eventDate: "2001-05-01", eventTime: "" }).eventTime, "");
+    assert.ok(validateAllotForm(form).length);
   } finally { dataEntry.enabled = true; }
 });

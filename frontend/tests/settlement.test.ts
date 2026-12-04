@@ -32,6 +32,7 @@ test("final totals mirror the server calculation (paise)", () => {
   assert.equal(t.resultKm, 800);
   assert.equal(t.variationLitres, 10);
   assert.equal(t.mileageShortSuggested, 95500);
+  assert.deepEqual(t.earnings.map((e) => e.amount), [20 * 105000, 3 * 105000, 150000]); // days x (800 salary + 250 food), food counted once
   const earnings = (20 * 800 + 3 * 800 + 23 * 250 + 1500) * 100;
   assert.equal(t.earningsTotal, earnings);
   assert.equal(t.claimed, 180000);

@@ -24,7 +24,7 @@ const encrypted = new Schema({ iv: String, tag: String, data: String }, { _id: f
 
 const completionSchema = new Schema(
   {
-    referenceNumber: { type: String, required: true },
+    referenceNumber: String, // required by the API in production mode; may be blank in data entry mode
     referenceDate: String, // YYYY-MM-DD, optional (Ref. Date)
     paymentDate: { type: String, required: true }, // YYYY-MM-DD
     paymentMode: { type: String, enum: PAYMENT_MODES, required: true },

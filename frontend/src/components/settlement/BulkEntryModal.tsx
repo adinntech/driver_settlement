@@ -13,6 +13,7 @@ import { bulkEntryBody, bulkEntryError, bulkEntryTotal, emptyEntry, type BulkEnt
 import { formatInr } from "@/utils/format";
 import { CATEGORY_SHORT, ENTRY_MODES, cleanReference, type SettlementPage, type SettlementRow } from "@/utils/settlement";
 import { autoDate } from "@/utils/dataEntry";
+import { dataEntry } from "@/utils/dataEntry";
 
 interface Result { id: string; ok: boolean; message: string }
 
@@ -178,7 +179,7 @@ function EntryFields({ value, date, today, label, onChange }: { value: RowEntry;
       <div className="pe-field"><span>Mode of Payment {value.paymentMode !== "CASH" && <i>*</i>}</span>
         <input maxLength={120} placeholder="Paying bank" value={value.bankName} aria-label={name("Mode of Payment")} onChange={(e) => onChange({ bankName: e.target.value })} />
       </div>
-      <div className="pe-field"><span>Reference No. <i>*</i></span>
+      <div className="pe-field"><span>Reference No. {!dataEntry.enabled && <i>*</i>}</span>
         <input maxLength={60} placeholder="UTR / cheque / DD" value={value.referenceNumber} aria-label={name("Reference Number")} onChange={(e) => onChange({ referenceNumber: cleanReference(e.target.value) })} />
       </div>
       <div className="pe-field"><span>Reference Date</span>

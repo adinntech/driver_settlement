@@ -43,7 +43,7 @@ function validate(input: unknown, today = todayIst()) {
   const paymentMode = String(b.paymentMode ?? "");
   if (!(ENTRY_PAYMENT_MODES as readonly string[]).includes(paymentMode)) errors.push("Choose the Payment Mode");
   const referenceNumber = typeof b.referenceNumber === "string" ? b.referenceNumber.trim() : "";
-  if (!REFERENCE.test(referenceNumber)) errors.push("Reference No. / UTR is required (letters, digits, / - _, max 60)");
+  if ((referenceNumber || !dataEntry.enabled) && !REFERENCE.test(referenceNumber)) errors.push("Reference No. / UTR is required (letters, digits, / - _, max 60)");
   const bankName = text("bankName", "Bank Name", 120, false);
   const sourceDetails = text("sourceDetails", "Source Details", 200, false);
   const remarks = text("remarks", "Remarks", 500, false);
@@ -102,13 +102,13 @@ async function assertNotDuplicate(tvId: string, driver: string, v: { referenceNu
   const same = (amount: unknown, from: string, to: string) => paise(amount) === paise(v.amount) && from === v.fromDate && to === v.toDate;
   const daily: any[] = await SettlementPayment.find({ trackingVehicle: tvId, driver, category: "DAILY", status: { $ne: "REJECTED" }, previousDataEntry: null }).select("paymentNumber status fromDate toDate amount completion.referenceNumber").lean();
   for (const p of daily) {
-    const byRef = String(p.completion?.referenceNumber ?? "").toUpperCase() === ref;
+    const byRef = !dataEntry.enabled && String(p.completion?.referenceNumber ?? "").toUpperCase() === ref;
     if (byRef || same(p.amount, p.fromDate, p.toDate))
-      throw new AppError(`Possible duplicate of daily payment ${p.paymentNumber} (${p.fromDate} to ${p.toDate}, ₹${p.amount}, Ref ${p.completion?.referenceNumber ?? "not recorded"}, ${String(p.status).toLowerCase()}): ${byRef ? "same Reference No. / UTR" : "same amount and dates"}`, 409);
+      throw new AppError(`Possible duplicate of daily payment ${p.paymentNumber} (${p.fromDate} to ${p.toDate}, ₹${p.amount}, Ref ${p.completion?.referenceNumber || "not recorded"}, ${String(p.status).toLowerCase()}): ${byRef ? "same Reference No. / UTR" : "same amount and dates"}`, 409);
   }
   for (const h of await countedHistorical(tvId, driver)) {
     if (entryId && String(h.entryId) === String(entryId)) continue;
-    const byRef = String(h.referenceNumber).toUpperCase() === ref;
+    const byRef = !dataEntry.enabled && String(h.referenceNumber).toUpperCase() === ref;
     if (byRef || same(h.amount, h.fromDate, h.toDate)) throw new AppError(`Possible duplicate of ${describeHistorical(h)}: ${byRef ? "same Reference No. / UTR" : "same amount and dates"}`, 409);
   }
 }

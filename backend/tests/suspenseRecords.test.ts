@@ -153,7 +153,7 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
 
   // rejected, then corrected: the stored figures are untouched until the resubmission, which must carry the current suspense
   assert.equal((await api("RSO", "POST", `/settlements/${id}/reject`, { reason: "Check days" })).status, 200);
-  await SettlementPayment.collection.updateOne({ trackingVehicle: new mongoose.Types.ObjectId(tv), category: "DAILY", "completion.referenceNumber": "UTR-2" }, { $set: { "completion.referenceNumber": "" } });
+  await SettlementPayment.collection.updateOne({ trackingVehicle: new mongoose.Types.ObjectId(tv), category: "DAILY", "completion.referenceNumber": "UTR-2" }, { $unset: { completion: "" } }); // the payment is no longer recorded
   assert.deepEqual(figures((await api("RSO", "GET", `/settlements/${id}`)).body.data.data), figures(d), "not recalculated by itself");
   assert.equal((await api("RBP", "POST", `/settlements/${id}/resubmit`, finalBody(c, "ignored-key-1"))).status, 409);
   const now = await context();

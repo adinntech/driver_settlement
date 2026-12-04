@@ -1,5 +1,5 @@
 import { formatDate } from "./format";
-import { autoDate, dataEntry } from "./dataEntry";
+import { autoDate, dataEntry, withCurrentTimes } from "./dataEntry";
 
 export type AvStatus = "AVAILABLE" | "IN_USE" | "ISSUE";
 export const AV_STATUSES: AvStatus[] = ["AVAILABLE", "IN_USE", "ISSUE"];
@@ -105,7 +105,8 @@ const realDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T
 const realTime = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const at = (d: string, t: string) => (d && t ? `${d}T${t}` : "");
 
-export function validateAvailability(a: AvForm, draft: boolean, now = new Date()): string[] {
+export function validateAvailability(input: AvForm, draft: boolean, now = new Date()): string[] {
+  const a = withCurrentTimes(input, now);
   const e: string[] = [];
   const dt = (d: string, t: string, label: string) => {
     if (d && !realDate(d)) e.push(`${label} date is not a valid date`);

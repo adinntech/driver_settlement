@@ -263,7 +263,7 @@ export async function recordPreviousData(h: any, username: string, now = new Dat
     referenceNumber: h.referenceNumber, paymentDate: h.paymentDate, paymentMode: h.paymentMode, bankName: h.bankName || undefined, remarks: h.remarks || undefined,
     completedBy: h.submittedBy ?? username, completedAt: now,
   };
-  const note = `Previous Data${h.revision > 1 ? ` revision ${h.revision}: ${h.correctionReason}` : ""} · Ref ${h.referenceNumber}`;
+  const note = `Previous Data${h.revision > 1 ? ` revision ${h.revision}: ${h.correctionReason}` : ""} · Ref ${h.referenceNumber || "not recorded"}`;
   const existing: any = await SettlementPayment.findOne({ previousDataEntry: h.entryId }).lean();
   if (existing) {
     if (existing.version >= h.revision) return existing;
@@ -315,6 +315,7 @@ function buildFinal(input: unknown, camp: ReturnType<typeof campaignOf>, jsNumbe
  * Compared without case ("utr1" = "UTR1"). Callers hold `refLock(category, ref)` so two simultaneous saves cannot both pass.
  */
 export async function assertReferenceFree(category: PaymentCategory, ref: string, exceptId?: unknown) {
+  if (dataEntry.enabled) return; // DATA ENTRY MODE: references may be blank or repeated
   const rx = new RegExp(`^${esc(ref)}$`, "i");
   const clash: any = await SettlementPayment.findOne({ category, "completion.referenceNumber": rx, ...(exceptId ? { _id: { $ne: exceptId } } : {}) }).select("paymentNumber").setOptions({ withDeleted: true }).lean();
   if (clash) throw new AppError(`Reference number ${ref} is already recorded on ${clash.paymentNumber}`, 409);
@@ -602,7 +603,7 @@ export function validateCompletion(b: CompletionInput, approvedAt: Date | null, 
     else if (!SAFE_TEXT.test(t)) errors.push(`${label} contains invalid characters`);
     return t;
   };
-  const referenceNumber = text(b.referenceNumber, "Payment reference number", 60, true);
+  const referenceNumber = text(b.referenceNumber, "Payment reference number", 60, !dataEntry.enabled);
   if (referenceNumber && !/^[A-Za-z0-9/_-]+$/.test(referenceNumber)) errors.push("Payment reference number may contain letters, digits, / - _ only");
   const paymentDate = typeof b.paymentDate === "string" ? b.paymentDate.trim() : "";
   if (!YMD.test(paymentDate) || Number.isNaN(Date.parse(paymentDate))) errors.push("Payment date must be a valid date");
@@ -639,7 +640,7 @@ export async function completeSettlement(id: string, input: CompletionInput, use
   // is fine). Checked under a lock on the reference, so two RSA users cannot record the same one at the same moment.
   await withLock(refLock(p.category, v.data.referenceNumber), async () => {
   await assertReferenceFree(p.category, v.data.referenceNumber, p._id);
-  if (p.category === "DAILY") await assertNotInPreviousData(String(p.trackingVehicle), String(p.driver), (h) => h.referenceNumber.toUpperCase() === v.data!.referenceNumber.toUpperCase());
+  if (p.category === "DAILY") await assertNotInPreviousData(String(p.trackingVehicle), String(p.driver), (h) => !dataEntry.enabled && h.referenceNumber.toUpperCase() === v.data!.referenceNumber.toUpperCase());
   await inTxn(async (session) => {
     const u: any = await SettlementPayment.findOneAndUpdate(
       { _id: id, status: "APPROVED" },
@@ -650,10 +651,10 @@ export async function completeSettlement(id: string, input: CompletionInput, use
       { returnDocument: "after", session },
     ).lean();
     if (!u) throw new AppError("This payment was just changed by someone else; refresh to see its status", 409);
-    await logEvent(u, "COMPLETED", username, "RSA", { fromStatus: "APPROVED", comment: `Ref ${v.data.referenceNumber} · ${PAYMENT_MODE_LABEL[v.data.paymentMode] ?? v.data.paymentMode} · ${v.data.paymentDate}` }, session);
+    await logEvent(u, "COMPLETED", username, "RSA", { fromStatus: "APPROVED", comment: `Ref ${v.data.referenceNumber || "not recorded"} · ${PAYMENT_MODE_LABEL[v.data.paymentMode] ?? v.data.paymentMode} · ${v.data.paymentDate}` }, session);
   });
   });
-  await notifyUsername(p.submittedBy, { type: "PAYMENT_COMPLETED", title: `${p.paymentNumber} paid`, message: `Payment reference ${v.data.referenceNumber} on ${v.data.paymentDate}`, link: paymentsHome(p.submittedRole), meta: { payment: id }, dedupeKey: `pay:${id}:completed` });
+  await notifyUsername(p.submittedBy, { type: "PAYMENT_COMPLETED", title: `${p.paymentNumber} paid`, message: v.data.referenceNumber ? `Payment reference ${v.data.referenceNumber} on ${v.data.paymentDate}` : `Paid on ${v.data.paymentDate}`, link: paymentsHome(p.submittedRole), meta: { payment: id }, dedupeKey: `pay:${id}:completed` });
   return getSettlement(id);
 }
 

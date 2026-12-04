@@ -20,6 +20,7 @@ import {
   validateSchedule, DRIVER_TYPE_TEXT, driverLabel, type AllotForm, type AllotMode, type ChangeDriverForm, type ChangeForm, type DriverPick, type Schedule,
 } from "@/utils/allotment";
 import { useActionDate } from "@/components/ui/ActionDate";
+import { dataEntry } from "@/utils/dataEntry";
 
 export const Field = ({ label, req, children }: { label: string; req?: boolean; children: ReactNode }) => (
   <div className="b-row">
@@ -55,7 +56,7 @@ export function ProjectSummary({ p }: { p: AllotmentProject }) {
   );
 }
 
-const when = (d: string, t: string) => (d && t ? fmtInstant(toInstant(d, t).toISOString()) : "—");
+const when = (d: string, t: string) => (d && t ? fmtInstant(toInstant(d, t).toISOString()) : d && dataEntry.enabled ? `${formatDate(d)}, current time` : "—");
 
 // ---------------------------------------------------------------- Allot Vehicle
 export function AllotModal({ project, onClose, onDone }: { project: AllotmentProject; onClose: () => void; onDone: () => void }) {

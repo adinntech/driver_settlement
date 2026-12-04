@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import DateTimePicker from "../src/components/ui/DateTimePicker";
 import DateInput, { displayDateTime, to12, to24 } from "../src/components/ui/DateInput";
+import { dataEntry } from "../src/utils/dataEntry";
+
+dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date + time picker (tests/manualDates.test.ts covers data entry mode)
 
 const noop = () => {};
 

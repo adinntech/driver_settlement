@@ -14,7 +14,7 @@ import { businessRange } from "../utils/businessDate.js";
 
 /**
  * Suspense records of one driver on one project vehicle, and their "Payment Details" PDF. The rule: an approved or paid Daily
- * Payment counts only once its Reference No. / UTR is recorded (completion.referenceNumber, entered by RSA), and then for its whole
+ * Payment counts only once its payment is recorded (completion, entered by RSA), and then for its whole
  * Total Payable: its lines (salary advance, diesel, food, expenses, deductions negative) add up to exactly that, each counted once.
  * Driver advances of the campaign are included as before. The Suspense Amount, the popup and the PDF all come from here.
  * Read-only.
@@ -119,7 +119,7 @@ export function renderPaymentDetails(head: { vertical?: string; client: string; 
 export async function suspenseFor(trackingVehicle: string, driver: string, campaignFrom: string | null) {
   const [advances, payments, previous]: any[] = await Promise.all([
     DriverAdvance.find({ driver, ...businessRange("advanceOn", "submittedAt", { $gte: new Date(`${campaignFrom ?? "1970-01-01"}T00:00:00+05:30`) }) }).sort({ submittedAt: 1 }).lean(),
-    SettlementPayment.find({ trackingVehicle, driver, category: "DAILY", status: { $in: ["APPROVED", "COMPLETED"] }, "completion.referenceNumber": /\S/ }).sort({ fromDate: 1 }).lean(),
+    SettlementPayment.find({ trackingVehicle, driver, category: "DAILY", status: { $in: ["APPROVED", "COMPLETED"] }, "completion.paymentDate": /\S/ }).sort({ fromDate: 1 }).lean(),
     countedHistorical(trackingVehicle, driver), // Previous Data (latest submitted revision of each entry), counted once
   ]);
   // a submitted entry is counted through its completed daily payment; only one without a payment is added here

@@ -236,10 +236,10 @@ test("create: invalid input is rejected with the standard envelope and nothing i
   assert.equal(await Driver.countDocuments(), before);
 });
 
-test("data entry mode: a driver without a typed Available from date & time is refused and nothing is saved", async () => {
+test("data entry mode: a driver without a typed Available from date is refused and nothing is saved", async () => {
   const t = await T();
   const before = await Driver.countDocuments();
-  for (const availability of [undefined, { status: "AVAILABLE" }, { status: "AVAILABLE", availableFromDate: "2026-01-15" }]) {
+  for (const availability of [undefined, { status: "AVAILABLE" }, { status: "AVAILABLE", availableFromTime: "09:30" }]) {
     const r = await call("/drivers", "POST", mk({ availability }), t.rbp);
     assert.equal(r.status, 400, JSON.stringify(availability));
     assert.match(r.body.message, /Available from/);

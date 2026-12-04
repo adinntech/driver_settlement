@@ -13,6 +13,7 @@ import { formatDate, formatDateTime, formatInr } from "@/utils/format";
 import { newSubmissionKey, sanitizeAmount } from "@/utils/rsa";
 import type { SettlementOptions, SuspenseRecords } from "@/utils/settlement";
 import { useActionDate } from "@/components/ui/ActionDate";
+import { dataEntry } from "@/utils/dataEntry";
 
 export interface PreviousRecord {
   _id: string; entryId: string; revision: number; status: "DRAFT" | "SUBMITTED"; fromDate: string; toDate: string; paymentDate: string; paymentMode: string;
@@ -190,7 +191,7 @@ export function PreviousDataForm({ who, mode, entry, onSaved, onCancel }: { who:
         {date("fromDate", "From Date *")}
         {date("toDate", "To Date *", f.fromDate || undefined)}
         {date("paymentDate", "Payment Date *")}
-        {input("referenceNumber", "Reference No. / UTR *", 60)}
+        {input("referenceNumber", dataEntry.enabled ? "Reference No. / UTR" : "Reference No. / UTR *", 60)}
         <Field label="Payment Mode *">
           <Select value={f.paymentMode} onChange={(e) => set("paymentMode", e.target.value)} aria-label="Payment Mode">
             <option value="">Select</option>

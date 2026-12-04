@@ -29,7 +29,7 @@ const historicalSchema = new Schema(
     paymentDate: { type: String, required: true },
     paymentMode: { type: String, required: true },
     bankName: String,
-    referenceNumber: { type: String, required: true },
+    referenceNumber: String, // required by the service in production mode; may be blank in data entry mode
     data: { type: Schema.Types.Mixed, required: true }, // the amounts, in the shape of a daily payment's data
     amount: { type: Number, required: true }, // total payable of those amounts (server calculated)
     sourceDetails: String, // optional: where the figures were taken from
@@ -69,4 +69,4 @@ export async function countedHistorical(trackingVehicle: unknown, driver: unknow
   return [...new Map(rows.map((r) => [String(r.entryId), r])).values()].sort((a, b) => a.fromDate.localeCompare(b.fromDate));
 }
 
-export const describeHistorical = (h: any) => `previous data entry (${h.fromDate} to ${h.toDate}, ₹${h.amount}, Ref ${h.referenceNumber}, revision ${h.revision})`;
+export const describeHistorical = (h: any) => `previous data entry (${h.fromDate} to ${h.toDate}, ₹${h.amount}, Ref ${h.referenceNumber || "not recorded"}, revision ${h.revision})`;

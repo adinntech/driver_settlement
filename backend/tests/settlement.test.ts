@@ -81,6 +81,17 @@ describe("calculations", () => {
     assert.match(validateDailyInput({ fromDate: "2026-11-01", toDate: "2026-11-01", idempotencyKey: "abcdefgh1" }).errors.join(), /at least one amount/);
   });
 
+  test("final settlement: day amounts use Total Per Day Salary (salary + food), food paid once", () => {
+    const calc = (over: object) => calculateFinal(validateFinalInput({ fixedMileage: "8", perDaySalary: "500", perDayFood: "250", onRoadDays: "3", idempotencyKey: "abcdefgh9", ...over }, { totalDays: 30 }).data!);
+    const c = calc({});
+    assert.deepEqual(c.earnings.map((e) => [e.key, e.rate, e.amountP]), [["salary", 750, 225000], ["sundaySalary", 750, 0], ["travel", 0, 0]]);
+    assert.deepEqual([c.earningsP, c.grossP, c.netP], [225000, 225000, 225000]);
+    assert.equal(calc({ onRoadSundays: "2" }).earningsP, 375000);
+    assert.equal(calc({ perDayFood: "300" }).earnings[0].amountP, 240000);
+    assert.equal(calc({ perDaySalary: "600" }).earnings[0].amountP, 255000);
+    assert.equal(calc({ onRoadDays: "4" }).earnings[0].amountP, 300000);
+  });
+
   test("final settlement: fuel, earnings, expenses, deductions, gross and net", () => {
     const v = validateFinalInput({
       fixedMileage: "8", openingKm: "10000", closingKm: "10800", dieselCost: "95.50", ioclLitres: "110", perDaySalary: "800", perDayFood: "250", haltDayPay: "300", travelPay: "1500",

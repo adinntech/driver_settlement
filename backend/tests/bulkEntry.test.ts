@@ -29,6 +29,13 @@ const { seedUsers } = await import("../src/services/auth.service.js");
 const { seedDevData } = await import("../src/seed/devSeed.js");
 const { SettlementPayment, SettlementPaymentEvent } = await import("../src/models/SettlementPayment.js");
 
+const { dataEntry } = await import("../src/config/dataEntry.js");
+/** Runs the block under PRODUCTION MODE rules, then restores data entry mode. */
+const production = async (run: () => Promise<void>) => {
+  dataEntry.enabled = false;
+  try { await run(); } finally { dataEntry.enabled = true; }
+};
+
 let server: Server;
 let base = "";
 const tok: Record<string, string> = {};
@@ -90,9 +97,11 @@ test("only RSA, with a valid request", async () => {
   for (const role of ["RBP", "RSOM", "RSO"]) assert.equal((await api(role, "POST", "/settlements/complete-bulk", entry(item(ids[0], "X1")))).status, 403, role);
   for (const body of [entry(), entry({ id: "nope" }), entry(item(ids[0], "X1"), item(ids[0], "X2"))])
     assert.equal((await api("RSA", "POST", "/settlements/complete-bulk", body)).status, 400);
-  assert.match((await bulk(entry(item(ids[0]))))[0].message, /reference number is required/);
-  // a shared top-level reference is not applied to the payments
-  assert.match((await bulk({ ...entry({ id: ids[0] }), referenceNumber: "SHARED", paymentMode: "CASH", paymentDate: today }))[0].message, /reference number is required/);
+  await production(async () => {
+    assert.match((await bulk(entry(item(ids[0]))))[0].message, /reference number is required/);
+    // a shared top-level reference is not applied to the payments
+    assert.match((await bulk({ ...entry({ id: ids[0] }), referenceNumber: "SHARED", paymentMode: "CASH", paymentDate: today }))[0].message, /reference number is required/);
+  });
   assert.equal((await state(ids[0])).status, "APPROVED");
 });
 
@@ -109,10 +118,20 @@ test("each payment saves its own details; a failure does not stop the rest and n
   assert.equal(await SettlementPaymentEvent.countDocuments({ payment: ids[0], action: "COMPLETED" }), 1);
 });
 
-test("a repeated reference is refused, within one submission and afterwards", async () => {
+test("production mode: a repeated reference is refused, within one submission and afterwards", () => production(async () => {
   const out = await bulk(entry(item(ids[2], "IND-1"), item(ids[3], "ind-1")));
   assert.deepEqual(out.map((r) => r.ok), [true, false]);
   assert.match(out[1].message, /already recorded/);
   assert.match((await bulk(entry(item(ids[3], "REF-A"))))[0].message, /already recorded/);
   assert.equal((await bulk(entry(item(ids[3], "IND-2"))))[0].ok, true);
+}));
+
+test("data entry mode: a missing or repeated reference is accepted; other rules still apply", async () => {
+  const approved = async (id: string) => SettlementPayment.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { status: "APPROVED" }, $unset: { completion: "" } });
+  for (const id of [ids[2], ids[3]]) await approved(id);
+  assert.match((await bulk(entry(item(ids[2], "", { paymentMode: "WRONG" }))))[0].message, /mode/i);
+  assert.deepEqual((await bulk(entry(item(ids[2]), item(ids[3], "REF-A")))).map((r) => r.ok), [true, true]);
+  assert.deepEqual([(await state(ids[2])).completion.referenceNumber || "", (await state(ids[3])).completion.referenceNumber], ["", "REF-A"]);
+  await approved(ids[3]);
+  assert.equal((await bulk(entry(item(ids[3], ""))))[0].ok, true, "a second blank reference");
 });
