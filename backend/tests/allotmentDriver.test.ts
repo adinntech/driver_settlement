@@ -687,9 +687,13 @@ test("Driver Management: a driver held by an allotment cannot have its availabil
   assert.match(blocked.body.message, /Vehicle Allotment/);
   assert.equal((await drv(dr._id)).availability.status, "IN_USE");
   // saved driver details are locked: a rename is refused, a bank-detail change still works
-  const rename = await call(`/drivers/${dr._id}`, "PUT", { driverName: "Renamed Rajan", driverType: cur.driverType, mobileNumber: cur.mobileNumber }, t);
-  assert.equal(rename.status, 403, JSON.stringify(rename.body));
-  assert.match(rename.body.message, /locked after saving.*Name/);
+  const { dataEntry } = await import("../src/config/dataEntry.js");
+  dataEntry.enabled = false; // PRODUCTION MODE: saved details are locked
+  try {
+    const rename = await call(`/drivers/${dr._id}`, "PUT", { driverName: "Renamed Rajan", driverType: cur.driverType, mobileNumber: cur.mobileNumber }, t);
+    assert.equal(rename.status, 403, JSON.stringify(rename.body));
+    assert.match(rename.body.message, /locked after saving.*Name/);
+  } finally { dataEntry.enabled = true; }
   const bank = await call(`/drivers/${dr._id}`, "PUT", { driverName: cur.driverName, driverType: cur.driverType, mobileNumber: cur.mobileNumber, bankName: "Indian Bank" }, t);
   assert.equal(bank.status, 200, JSON.stringify(bank.body));
   assert.equal((await drv(dr._id)).availability.status, "IN_USE");

@@ -25,6 +25,13 @@ const { connectDB } = await import("../src/db/connect.js");
 const { seedUsers } = await import("../src/services/auth.service.js");
 const { User } = await import("../src/models/User.js");
 const { Driver } = await import("../src/models/Driver.js");
+const { VEHICLE_FOLDER } = await import("../src/services/storage.service.js");
+const { dataEntry } = await import("../src/config/dataEntry.js");
+/** Runs the block under PRODUCTION MODE rules (saved details locked), then restores data entry mode. */
+const production = async (run: () => Promise<unknown>) => {
+  dataEntry.enabled = false;
+  try { await run(); } finally { dataEntry.enabled = true; }
+};
 
 // ================================================================== driver number (pure)
 const clash = () => Object.assign(new Error("E11000 duplicate key"), { code: 11000, keyPattern: { driverNumber: 1 } });
@@ -289,7 +296,8 @@ test("edit: saved details are locked (only bank details / status change), Driver
     [{ address: "New address" }, "Address"], [{ mobileNumber: "9000000001" }, "Mobile number"], [{ licenceNumber: "TN0720110000999" }, "Licence number"],
     [{ licenceType: "HMV" }, "Licence type"], [{ licenceExpiryDate: "2031-01-01" }, "Licence expiry date"], [{ attachment: null }, "Attachment"],
   ] as [Record<string, unknown>, string][]) {
-    const r = await call(`/drivers/${c._id}`, "PUT", { ...body, ...over }, t.rbp);
+    let r!: Awaited<ReturnType<typeof call>>;
+    await production(async () => { r = await call(`/drivers/${c._id}`, "PUT", { ...body, ...over }, t.rbp); });
     if (label === "Attachment" && !c.attachment) continue; // no attachment saved: clearing it is no change
     assert.equal(r.status, 403, `${label}: ${JSON.stringify(r.body)}`);
     assert.match(r.body.message, new RegExp(`locked after saving.*${label}`), label);
@@ -317,9 +325,40 @@ test("edit: saved details are locked (only bank details / status change), Driver
   // another driver's mobile / licence can never be taken (the lock refuses it before the duplicate check)
   const second = await call("/drivers", "POST", mk({ mobileNumber: "9222222222", licenceNumber: "TN0720110000222" }), t.rbp);
   assert.equal(second.status, 201, JSON.stringify(second.body));
-  assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, mobileNumber: "9222222222" }, t.rbp)).status, 403);
-  assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, licenceNumber: "TN0720110000222" }, t.rbp)).status, 403);
+  await production(async () => {
+    assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, mobileNumber: "9222222222" }, t.rbp)).status, 403);
+    assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, licenceNumber: "TN0720110000222" }, t.rbp)).status, 403);
+  });
   assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, driverType: "NOPE" }, t.rbp)).status, 400); // invalid input is still a 400
+});
+
+test("data entry mode: every detail can be edited and persists; the Driver Number, validations and permissions stay", async () => {
+  const t = await T();
+  const made = await call("/drivers", "POST", mk({ mobileNumber: "9555500001", licenceNumber: "KA0120110000001" }), t.rbp);
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const c = made.body.data;
+  assert.match(c.driverNumber, /^DR-\d{4,5}$/);
+  assert.equal((await call("/drivers", "POST", mk({ mobileNumber: "9555500002", licenceNumber: "KA0120110000002" }), t.rbp)).status, 201);
+  const edit = {
+    driverName: "Edited Person", driverType: "ACTING_DRIVER", mobileNumber: "+91 9555500009", address: "12 New Street", accountName: "Edited Person",
+    accountNumber: "123456789012", ifscCode: "SBIN0001234", bankName: "SBI", licenceNumber: "KA0120110000009", licenceType: "HMV", licenceExpiryDate: "2031-02-03",
+    attachment: { storage: "local", key: `${VEHICLE_FOLDER}/2026/01234567-89ab-cdef-0123-456789abcdef-edited.pdf`, name: "edited.pdf", size: 10, mimeType: "application/pdf" }, salary: 950, status: "INACTIVE",
+  };
+  const saved = await call(`/drivers/${c._id}`, "PUT", { ...edit, driverNumber: "DR-1111" }, t.rbp);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const g = (await call(`/drivers/${c._id}`, "GET", undefined, t.rbp)).body.data; // read back from the database
+  for (const [k, v] of Object.entries(edit)) if (k !== "attachment") assert.equal(g[k], v, k);
+  assert.equal(g.attachment.name, "edited.pdf");
+  assert.deepEqual([g.driverNumber, g._id], [c.driverNumber, c._id]);
+  const changed = (await call(`/drivers/${c._id}/history`, "GET", undefined, t.rbp)).body.data.find((h: any) => h.action === "UPDATED").changes.map((x: any) => x.field);
+  for (const k of ["driverName", "mobileNumber", "licenceNumber", "salary", "attachment"]) assert.ok(changed.includes(k), k);
+  const put = (over: object, token = t.rbp) => call(`/drivers/${c._id}`, "PUT", over, token);
+  assert.equal((await put({ mobileNumber: "9555500002" })).status, 409);
+  assert.equal((await put({ licenceNumber: "KA0120110000002" })).status, 409);
+  assert.equal((await put({ mobileNumber: "" })).status, 400);
+  assert.equal((await put({ driverName: "" })).status, 400);
+  assert.equal((await put({ driverName: "Intruder" }, t.rsop)).status, 403);
+  await production(async () => assert.equal((await put({ driverName: "Locked Again" })).status, 403));
 });
 
 test("listing: latest first, one mass search over number / name / mobile / licence / type, pagination and totals on the server", async () => {
