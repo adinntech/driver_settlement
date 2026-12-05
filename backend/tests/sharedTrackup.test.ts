@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// One Trackup per vehicle type, one PIF per vehicle: creation, legacy index migration and vehicle-wise allocation. Own test database.
+// A new Trackup per request and vehicle type, one PIF per vehicle: creation, legacy index migration and vehicle-wise allocation. Own test database.
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_shared_trackup";
 process.env.JWT_SECRET = "test-secret";
 
@@ -62,22 +62,44 @@ test("2 + 5 + 3 vehicles: one Trackup per type, ten PIF numbers, no display numb
   assert.equal(new Set(p.vehicles.map((v: any) => v.pifNumber)).size, 10);
   assert.ok(p.vehicles.every((v: any) => !("displayNumber" in v)));
 
-  // more vehicles under the same Project Code keep the type's Trackup; a new type and another code get new ones
-  const more = await create("44000001", [["CENTRE_NO_ROOF", 1], ["L_BOX_ROOF", 1]]);
-  assert.equal(more.vehicles[0].trackupNumber, [...by.CENTRE_NO_ROOF][0]);
-  assert.ok(!p.vehicles.some((v: any) => v.trackupNumber === more.vehicles[1].trackupNumber));
-  const other = await create("44000002", [["CENTRE_NO_ROOF", 1]]);
-  assert.notEqual(other.vehicles[0].trackupNumber, more.vehicles[0].trackupNumber);
+});
 
-  assert.equal((await listTracking({ q: more.vehicles[0].trackupNumber }) as any[]).length, 2);
+const numbers = (p: any): string[] => [...new Set<string>(p.vehicles.map((v: any) => v.trackupNumber))];
+const seq = (n: string) => Number(n.slice(3, 8));
+
+test("every new request gets new numbers, in sequence, also for the same project and types and for other projects", async () => {
+  const types: [string, number][] = [["CENTRE_NO_ROOF", 5], ["L_BOX_ROOF", 2]];
+  const first = await create("44000006", types);
+  const second = await create("44000006", [["CENTRE_NO_ROOF", 5], ["L_BOX_ROOF", 3]]);
+  const other = await create("44000002", types);
+  const all = [first, second, other].flatMap(numbers);
+  assert.deepEqual(all.map(seq), all.map((_, i) => seq(all[0]) + i));
+  assert.deepEqual(numbers(await loadProject(String(first._id))), numbers(first), "earlier requests keep their mapping");
+  assert.equal((await listTracking({ q: numbers(first)[0] }) as any[]).length, 1);
   const recent = (await trackingStats()).recent.map((r: any) => r.trackupNumber);
   assert.equal(new Set(recent).size, recent.length);
 });
 
-test("simultaneous requests under one Project Code share the Trackup", async () => {
+test("simultaneous requests under one Project Code never share a Trackup", async () => {
   const all = await Promise.all(Array.from({ length: 6 }, () => create("44000003", [["CENTRE_NO_ROOF", 2]])));
-  assert.equal(new Set(all.flatMap((p) => p.vehicles.map((v: any) => v.trackupNumber))).size, 1);
+  assert.ok(all.every((p) => numbers(p).length === 1));
+  assert.equal(new Set(all.flatMap(numbers)).size, 6);
   assert.equal(new Set(all.flatMap((p) => p.vehicles.map((v: any) => v.pifNumber))).size, 12);
+});
+
+test("retries with the same requestId create one request and take one set of numbers", async () => {
+  const body = { projectType: "SIGNAGE", requestId: "retry-1", details: signage("44000007", [{ code: "CENTRE_NO_ROOF", quantity: 2 }]) };
+  const first: any = await createTracking(actor, body);
+  const again: any = await createTracking(actor, body);
+  assert.equal(String(again._id), String(first._id));
+  assert.deepEqual(numbers(again), numbers(first));
+  const racing = { ...body, requestId: "retry-2" };
+  const both: any[] = await Promise.all([createTracking(actor, racing), createTracking(actor, racing)]);
+  assert.equal(String(both[0]._id), String(both[1]._id));
+  const saved: any = await loadProject(String(both[0]._id));
+  assert.equal(saved.vehicles.length, 2);
+  const next = await create("44000007", [["CENTRE_NO_ROOF", 1]]);
+  assert.equal(seq(numbers(next)[0]), seq(numbers(saved)[0]) + 1, "the losing retry takes no number");
 });
 
 test("legacy records keep their numbers, stay readable without the display number, and the migration can run again", async () => {

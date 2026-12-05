@@ -3,9 +3,8 @@ import { TrackingProject } from "../models/TrackingProject.js";
 import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { validateTracking, type TrackingValidationOptions } from "../validators/tracking.validator.js";
 import type { VehicleTypeQty } from "../utils/vehicleTypes.js";
-import { allocatePif, sharedTrackup } from "./numberAllocator.js";
+import { allocatePif, freshTrackup } from "./numberAllocator.js";
 import { nextJobSheetNumber, nextPifNumber } from "./sequence.js";
-import { TrackupGroup } from "../models/TrackupGroup.js";
 import { Budget } from "../models/Budget.js";
 import { AppError } from "../utils/AppError.js";
 import { ROADSHOW_DISABLED, roadshowOn } from "../utils/features.js";
@@ -45,15 +44,7 @@ export async function assertProjectCodeFits(projectType: string, projectCode: st
   }
 }
 
-/** One Trackup Number per vehicle type within a project; later requests under the same Project Code reuse it. */
-const trackupFor = (key: string) =>
-  sharedTrackup({
-    find: async () => ((await TrackupGroup.findById(key).lean()) as { trackupNumber: string } | null)?.trackupNumber ?? null,
-    used: async (trackupNumber) => !!(await TrackingVehicle.exists({ trackupNumber }).setOptions({ withDeleted: true })),
-    claim: async (trackupNumber) => {
-      await TrackupGroup.create({ _id: key, trackupNumber });
-    },
-  }, nextJobSheetNumber);
+const trackupUsed = async (trackupNumber: string) => !!(await TrackingVehicle.exists({ trackupNumber }).setOptions({ withDeleted: true }));
 
 export async function createTracking(
   actor: Actor,
@@ -95,11 +86,12 @@ export async function createTracking(
   // one entry per vehicle, in list order, so every vehicle of the request gets its type
   const types = (v.details.vehicleTypes as VehicleTypeQty[]).flatMap((t) => Array<VehicleTypeQty>(t.quantity).fill(t));
   try {
+    // new Job Sheet Numbers for every request: one per vehicle type, never taken from an earlier request
     const trackups = new Map<string, string>();
     for (const [i, type] of types.entries()) {
       let trackupNumber = trackups.get(type.code);
       if (!trackupNumber) {
-        trackupNumber = await trackupFor(`${String(body.projectType)}:${v.projectCode}:${type.code}`);
+        trackupNumber = await freshTrackup(trackupUsed, nextJobSheetNumber);
         trackups.set(type.code, trackupNumber);
       }
       await allocatePif({
