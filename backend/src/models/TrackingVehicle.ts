@@ -5,7 +5,7 @@ const vehicleSchema = new Schema(
   {
     project: { type: Schema.Types.ObjectId, ref: "TrackingProject", required: true, index: true },
     vehicleIndex: { type: Number, required: true },
-    trackupNumber: { type: String, required: true, index: true }, // shared by the vehicles of one type in a project
+    trackupNumber: { type: String, required: true, index: true }, // shared by the vehicles of one type in one request (older records: wider or per vehicle)
     pifNumber: { type: String, required: true, unique: true },
     // requested vehicle type (absent on requests created before vehicle types existed)
     vehicleTypeCode: String,

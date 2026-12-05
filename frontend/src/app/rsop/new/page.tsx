@@ -487,7 +487,7 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
       {confirm && (
         <ConfirmDialog
           title="Create tracking numbers?"
-          message={`This will generate one Trackup Number per vehicle type and a unique PIF Number for each of ${f.numberOfVans} vehicle(s) for ${f.billingName}: ${vehicleTypesText(types.list)}. Numbers cannot be regenerated afterwards.`}
+          message={`This will generate a new Trackup Number per vehicle type and a unique PIF Number for each of ${f.numberOfVans} vehicle(s) for ${f.billingName}: ${vehicleTypesText(types.list)}. Numbers cannot be regenerated afterwards.`}
           confirmLabel="Create"
           busy={busy}
           onConfirm={create}
@@ -597,7 +597,7 @@ function SignageForm({ onReset }: { onReset: () => void }) {
       {confirm && (
         <ConfirmDialog
           title="Create tracking numbers?"
-          message={`This will generate one Trackup Number per vehicle type and a unique PIF Number for each of ${f.numberOfVehicles || 0} vehicle(s) for ${f.client || "this client"}: ${vehicleTypesText(types.list)}. Numbers cannot be regenerated afterwards.`}
+          message={`This will generate a new Trackup Number per vehicle type and a unique PIF Number for each of ${f.numberOfVehicles || 0} vehicle(s) for ${f.client || "this client"}: ${vehicleTypesText(types.list)}. Numbers cannot be regenerated afterwards.`}
           confirmLabel="Create"
           busy={busy}
           onConfirm={create}

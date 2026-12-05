@@ -7,7 +7,7 @@ import {
   formatPifNumber,
 } from "../src/utils/numbers.js";
 import { countDays } from "../src/utils/days.js";
-import { allocatePif, sharedTrackup, type PifStore, type TrackupStore } from "../src/services/numberAllocator.js";
+import { allocatePif, freshTrackup, type PifStore } from "../src/services/numberAllocator.js";
 import { validateTracking } from "../src/validators/tracking.validator.js";
 
 test("financial year: April starts new FY, March belongs to previous", () => {
@@ -37,31 +37,9 @@ test("countDays: inclusive, Sunday halt excludes Sundays", () => {
   assert.equal(countDays("2026-10-26", "2026-10-24", false), 0);
 });
 
-function trackupStore(current: string | null = null, taken: string[] = []): TrackupStore & { value: () => string | null } {
-  let value = current;
-  return {
-    value: () => value,
-    find: async () => value,
-    used: async (n) => taken.includes(n),
-    claim: async (n) => {
-      if (value) throw Object.assign(new Error("dup"), { code: 11000 });
-      value = n;
-    },
-  };
-}
-
-test("sharedTrackup: reuses the group's number, skips used ones, and adopts the winner of a race", async () => {
-  const unused = () => assert.fail("no number is taken for a group that has one");
-  assert.equal(await sharedTrackup(trackupStore("JS-1"), unused), "JS-1");
+test("freshTrackup: skips numbers a vehicle already carries", async () => {
   const seq = ["JS-2", "JS-3"];
-  assert.equal(await sharedTrackup(trackupStore(null, ["JS-2"]), () => seq.shift()!), "JS-3");
-  const raced = trackupStore();
-  const claim = raced.claim;
-  raced.claim = async () => {
-    await claim("JS-9"); // someone else claims the group first
-    throw Object.assign(new Error("dup"), { code: 11000 });
-  };
-  assert.equal(await sharedTrackup(raced, () => "JS-8"), "JS-9");
+  assert.equal(await freshTrackup(async (n) => n === "JS-2", () => seq.shift()!), "JS-3");
 });
 
 function pifStore(taken: string[] = []): PifStore & { rows: string[] } {

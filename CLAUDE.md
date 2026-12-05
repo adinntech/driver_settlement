@@ -20,7 +20,7 @@ RSOP tracking request -> RBP budget -> RSOM approval -> RBP vehicle/driver allot
 
 ## Business rules that are easy to break
 - Project Code: 8 digits. One code per project type belongs to one client; later requests under it join that project.
-- Trackup Number is **shared** by all vehicles of one type within a project; **PIF Number is unique per vehicle**. Identify a vehicle by PIF or `trackingVehicle` id, never by Trackup. Older records have one Trackup per vehicle and must keep working. There is no display number.
+- Trackup Number (the JS number) is **new for every tracking request** and shared by its vehicles of one type; **PIF Number is unique per vehicle**. Identify a vehicle by PIF or `trackingVehicle` id, never by Trackup. Older records have one Trackup per vehicle, or one per type across a whole project, and must keep working. There is no display number.
 - Vehicle type quantities must equal the vehicle count. The list is duplicated in `backend/src/utils/vehicleTypes.ts` and `frontend/src/utils/vehicleTypes.ts`.
 - Business dates are IST `YYYY-MM-DD` strings.
 - The server is authoritative: totals, identifiers and names are never taken from the browser. Several validations are mirrored in the frontend; change both.
