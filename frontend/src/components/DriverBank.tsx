@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useApi } from "@/hooks/useApi";
 import { request } from "@/services/api";
 import {
-  bankChanged, bankFormFrom, maskAccount, sanitizeBankText, sanitizeDigits, sanitizeIfsc, toBankPayload, validateBankForm, type BankForm, type BankView,
+  bankChanged, bankFormFrom, sanitizeBankText, sanitizeDigits, sanitizeIfsc, toBankPayload, validateBankForm, type BankForm, type BankView,
 } from "@/utils/driverBank";
 
 const KV = ({ k, v }: { k: string; v: React.ReactNode }) => (
@@ -16,7 +16,7 @@ const KV = ({ k, v }: { k: string; v: React.ReactNode }) => (
 );
 
 /**
- * Presentational bank panel: read-only (account number masked) with Edit Bank Details, or the four editable fields with Save / Cancel.
+ * Presentational bank panel: read-only (full account number) with Edit Bank Details, or the four editable fields with Save / Cancel.
  * Everything is driven by props so it renders the same in tests and in the dialogs.
  */
 export function DriverBankPanel({
@@ -37,7 +37,7 @@ export function DriverBankPanel({
           <dl className="kv" data-mode="view">
             <KV k="Account Holder Name" v={bank.accountName} />
             <KV k="Bank Name" v={bank.bankName} />
-            <KV k="Account Number" v={bank.accountNumber ? maskAccount(bank.accountNumber) : null} />
+            <KV k="Account Number" v={bank.accountNumber || null} />
             <KV k="IFSC Code" v={bank.ifscCode} />
           </dl>
         ) : (

@@ -7,9 +7,9 @@ import { Driver } from "../models/Driver.js";
 import { PAYMENT_MODE_LABEL, SettlementPayment } from "../models/SettlementPayment.js";
 import { Vehicle } from "../models/Vehicle.js";
 import { AppError } from "../utils/AppError.js";
-import { maskTail, unseal } from "../utils/secureField.js";
+import { unseal } from "../utils/secureField.js";
 import { asVertical, verticalLabel } from "../utils/vertical.js";
-import { isHighlightedExpense, savedDeductionLines } from "../utils/settlement.js";
+import { dailyReasonLines, isHighlightedExpense, savedDeductionLines } from "../utils/settlement.js";
 import { CATEGORY_LABEL, ensureDseNumber } from "./settlement.service.js";
 import { budgetComparisonFor, budgetLines, budgetStatusLabel } from "./settlementBudget.service.js";
 
@@ -34,20 +34,33 @@ const REF_COLS: Col[] = [
   { header: "Payment Mode", key: "paymentMode", width: 14 }, { header: "Mode of Payment", key: "paymentBank", width: 20 },
 ];
 
-export async function approvedPaymentRows(q: ReportQuery, statuses: string[] = ["APPROVED", "COMPLETED"]) {
+/** The full account number saved (encrypted) on the payment; blank when it cannot be read, never the masked form. */
+const fullAccount = (p: any): string => unseal(p.bank?.account) ?? "";
+
+async function approvedPaymentDocs(q: ReportQuery, statuses: string[]) {
   const filter: any = { status: { $in: statuses } };
   if (q.category === "DAILY" || q.category === "FINAL") filter.category = q.category;
   if (asVertical(q.projectType)) filter.projectType = q.projectType;
   if (q.from && YMD.test(q.from)) filter.toDate = { $gte: q.from };
   if (q.to && YMD.test(q.to)) filter.fromDate = { $lte: q.to };
   const rows: any[] = await SettlementPayment.find(filter).sort({ reviewedAt: -1 }).limit(5000).lean();
-  return rows.map((p) => ({
+  return rows;
+}
+
+/** Daily payments only: every saved reason with its description and amount, in one cell. Blank for Final Settlements. */
+const reasonText = (p: any): string =>
+  p.category === "DAILY" ? dailyReasonLines(p.data).map((l) => `${l.reason}${l.description ? ` - ${l.description}` : ""}: ${l.type === "Deduction" ? "-" : ""}${l.amount}`).join("; ") : "";
+
+const approvedPaymentRow = (p: any) => ({
     _id: String(p._id), paymentNumber: p.paymentNumber, category: CATEGORY_LABEL[p.category as "DAILY" | "FINAL"], status: p.status, trackupNumber: p.trackupNumber, pifNumber: p.pifNumber ?? "", jsNumber: p.jsNumber ?? "",
     clientName: p.clientName ?? "", projectType: verticalLabel(p.projectType), vehicleNo: p.vehicleNo ?? "", driverNumber: p.driverNumber ?? "", driverName: p.driverName ?? "", fromDate: p.fromDate, toDate: p.toDate,
-    amount: p.amount, accountName: p.bank?.accountName ?? "", bankName: p.bank?.bankName ?? "", ifscCode: p.bank?.ifscCode ?? "", accountNumber: p.bank?.accountMasked ?? "",
+    amount: p.amount, reason: reasonText(p), accountName: p.bank?.accountName ?? "", bankName: p.bank?.bankName ?? "", ifscCode: p.bank?.ifscCode ?? "", accountNumber: fullAccount(p),
     submittedBy: p.submittedBy, approvedBy: p.reviewedBy ?? "", approvedAt: p.reviewedOn ?? p.reviewedAt ?? null,
     ...payRef(p),
-  }));
+});
+
+export async function approvedPaymentRows(q: ReportQuery, statuses: string[] = ["APPROVED", "COMPLETED"]) {
+  return (await approvedPaymentDocs(q, statuses)).map((p) => approvedPaymentRow(p));
 }
 
 export async function driverListRows(q: ReportQuery) {
@@ -64,7 +77,7 @@ export async function driverListRows(q: ReportQuery) {
   const byDriver = new Map(finals.map((f: any) => [String(f._id), f]));
   return drivers.map((d: any) => ({
     _id: String(d._id), driverNumber: d.driverNumber, driverName: d.driverName, driverType: d.driverType ?? "", mobileNumber: d.mobileNumber ?? "", status: d.status ?? "",
-    availability: d.availability?.status ?? "", projectType: verticalLabel(d.availability?.project?.projectType), perDaySalary: d.salary ?? 0, bankName: d.bankName ?? "", ifscCode: d.ifscCode ?? "", accountNumber: maskTail(d.accountNumber) ?? "",
+    availability: d.availability?.status ?? "", projectType: verticalLabel(d.availability?.project?.projectType), perDaySalary: d.salary ?? 0, bankName: d.bankName ?? "", ifscCode: d.ifscCode ?? "", accountNumber: d.accountNumber ?? "",
     settlements: (byDriver.get(String(d._id)) as any)?.n ?? 0, settledAmount: Math.round(((byDriver.get(String(d._id)) as any)?.net ?? 0) * 100) / 100,
   }));
 }
@@ -198,7 +211,7 @@ export async function driverSalaryRows(q: ReportQuery) {
 
 interface Col { header: string; key: string; width?: number; money?: boolean; date?: boolean }
 
-async function workbook(title: string, cols: Col[], rows: Record<string, unknown>[]): Promise<Buffer> {
+async function workbook(title: string, cols: Col[], rows: Record<string, unknown>[], extra?: (wb: ExcelJS.Workbook) => void): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = `${config.companyName} Driver Settlement`;
   wb.created = new Date();
@@ -217,39 +230,83 @@ async function workbook(title: string, cols: Col[], rows: Record<string, unknown
     total.font = { bold: true };
   }
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+  extra?.(wb);
   return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+// ------------------------------------------------------------------------------------------------ expense lines
+
+/** One row per item saved on a payment, with its own reason, description and amount (read from the saved data only). */
+export function expenseLines(p: any): Record<string, unknown>[] {
+  const d = p.data ?? {};
+  const lines: { type: string; reason: string; description?: unknown; date?: unknown; quantity?: unknown; cost?: unknown; amount: unknown; approved?: unknown }[] = [];
+  if (p.category === "DAILY") {
+    lines.push(...dailyReasonLines(d));
+  } else {
+    for (const e of d.expenses ?? []) lines.push({ type: "Expense", reason: e.label ?? e.category ?? "", description: e.description, quantity: e.quantity, cost: e.cost, amount: e.claimed, approved: e.approved });
+  }
+  return lines.map((l) => ({
+    paymentNumber: p.paymentNumber, category: CATEGORY_LABEL[p.category as "DAILY" | "FINAL"], status: p.status, fromDate: p.fromDate ?? "", toDate: p.toDate ?? "",
+    driverNumber: p.driverNumber ?? "", driverName: p.driverName ?? "", clientName: p.clientName ?? "", projectType: verticalLabel(p.projectType), vehicleNo: p.vehicleNo ?? "", pifNumber: p.pifNumber ?? "",
+    lineType: l.type, reason: l.reason, description: l.description ?? "", lineDate: l.date ?? "", quantity: l.quantity ?? "", cost: l.cost ?? "", amount: l.amount ?? 0, approvedAmount: l.approved ?? "",
+    submittedBy: p.submittedBy ?? "", submittedAt: p.submittedOn ?? p.submittedAt ?? null, approvedBy: p.reviewedBy ?? "", approvedAt: p.reviewedOn ?? p.reviewedAt ?? null,
+  }));
+}
+
+const LINE_COLS: Col[] = [
+  { header: "Payment No", key: "paymentNumber", width: 20 }, { header: "Category", key: "category", width: 24 }, { header: "Status", key: "status" }, { header: "From", key: "fromDate" }, { header: "To", key: "toDate" },
+  { header: "Driver Code", key: "driverNumber" }, { header: "Driver Name", key: "driverName", width: 22 }, { header: "Client", key: "clientName", width: 24 }, { header: "Vertical", key: "projectType" },
+  { header: "Vehicle No", key: "vehicleNo", width: 14 }, { header: "PIF No", key: "pifNumber", width: 14 }, { header: "Line Type", key: "lineType" }, { header: "Reason / Category", key: "reason", width: 22 },
+  { header: "Description", key: "description", width: 32 }, { header: "Date", key: "lineDate" }, { header: "Qty / Days / Hrs", key: "quantity", width: 16 }, { header: "Cost", key: "cost", money: true },
+  { header: "Amount (INR)", key: "amount", money: true, width: 16 }, { header: "Approved Amount", key: "approvedAmount", money: true, width: 16 },
+  { header: "Submitted By", key: "submittedBy" }, { header: "Submitted On", key: "submittedAt", date: true, width: 18 }, { header: "Approved By", key: "approvedBy" }, { header: "Approved On", key: "approvedAt", date: true, width: 18 },
+];
+
+/** Adds the "Expense Lines" sheet: every item of every payment in the file, so no payment shows only its total. */
+function expenseLinesSheet(wb: ExcelJS.Workbook, payments: any[]) {
+  const rows = payments.flatMap(expenseLines);
+  const ws = wb.addWorksheet("Expense Lines", { views: [{ state: "frozen", ySplit: 1 }] });
+  ws.columns = LINE_COLS.map((c) => ({ header: c.header, key: c.key, width: c.width ?? Math.max(12, c.header.length + 2) }));
+  for (const r of rows) ws.addRow(Object.fromEntries(LINE_COLS.map((c) => [c.key, c.date ? ist(r[c.key] as any) : r[c.key] ?? ""])));
+  const head = ws.getRow(1);
+  head.font = { bold: true, color: { argb: "FFFFFFFF" } };
+  head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F3A5F" } };
+  LINE_COLS.forEach((c, i) => {
+    if (c.money) ws.getColumn(i + 1).numFmt = "#,##0.00";
+  });
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: LINE_COLS.length } };
 }
 
 export const PAYMENT_COLS: Col[] = [
   { header: "Payment No", key: "paymentNumber", width: 20 }, { header: "Category", key: "category", width: 24 }, { header: "Status", key: "status" }, { header: "Trackup No", key: "trackupNumber", width: 16 }, { header: "PIF No", key: "pifNumber", width: 14 },
   { header: "JS No", key: "jsNumber" }, { header: "Client", key: "clientName", width: 24 }, { header: "Vertical", key: "projectType" }, { header: "Vehicle No", key: "vehicleNo", width: 14 },
   { header: "Driver Code", key: "driverNumber" }, { header: "Driver Name", key: "driverName", width: 22 }, { header: "From", key: "fromDate" }, { header: "To", key: "toDate" },
-  { header: "Amount (INR)", key: "amount", money: true, width: 16 }, { header: "Account Name", key: "accountName", width: 22 }, { header: "Bank", key: "bankName", width: 22 }, { header: "IFSC", key: "ifscCode" },
+  { header: "Amount (INR)", key: "amount", money: true, width: 16 }, { header: "Reason", key: "reason", width: 40 }, { header: "Account Name", key: "accountName", width: 22 }, { header: "Bank", key: "bankName", width: 22 }, { header: "IFSC", key: "ifscCode" },
   { header: "Account Number", key: "accountNumber", width: 20 }, { header: "Submitted By", key: "submittedBy" }, { header: "Approved By", key: "approvedBy" }, { header: "Approved On", key: "approvedAt", date: true, width: 18 },
 ];
 
-/** RSA accounts export: approved entries only, with the full account number (the file goes to the accounts team). */
+/** RSA accounts export, with the full account number (the file goes to the accounts team) and every payment's item lines. */
 export async function accountsExport(rows: any[], sheet = "Approved Payments") {
   const shaped = rows.map((p) => ({
     paymentNumber: p.paymentNumber, category: CATEGORY_LABEL[p.category as "DAILY" | "FINAL"], status: p.status, trackupNumber: p.trackupNumber, pifNumber: p.pifNumber ?? "", jsNumber: p.jsNumber ?? "", clientName: p.clientName ?? "",
     projectType: verticalLabel(p.projectType), vehicleNo: p.vehicleNo ?? "", driverNumber: p.driverNumber ?? "", driverName: p.driverName ?? "", fromDate: p.fromDate, toDate: p.toDate, amount: p.amount,
-    accountName: p.bank?.accountName ?? "", bankName: p.bank?.bankName ?? "", ifscCode: p.bank?.ifscCode ?? "", accountNumber: (p.status === "APPROVED" ? unseal(p.bank?.account) : null) ?? p.bank?.accountMasked ?? "", // full number only on payable rows
+    reason: reasonText(p), accountName: p.bank?.accountName ?? "", bankName: p.bank?.bankName ?? "", ifscCode: p.bank?.ifscCode ?? "", accountNumber: fullAccount(p),
     submittedBy: p.submittedBy, approvedBy: p.reviewedBy ?? "", approvedAt: p.reviewedOn ?? p.reviewedAt,
   }));
-  return workbook(sheet, PAYMENT_COLS, shaped);
+  return workbook(sheet, PAYMENT_COLS, shaped, (wb) => expenseLinesSheet(wb, rows));
 }
 
 export async function reportWorkbook(kind: string, q: ReportQuery): Promise<{ name: string; buffer: Buffer }> {
   if (kind === "approved-payments") {
-    const rows = await approvedPaymentRows(q);
-    return { name: "approved-payment-report", buffer: await workbook("Approved Payments", [...PAYMENT_COLS, ...REF_COLS], rows) };
+    const docs = await approvedPaymentDocs(q, ["APPROVED", "COMPLETED"]);
+    return { name: "approved-payment-report", buffer: await workbook("Approved Payments", [...PAYMENT_COLS, ...REF_COLS], docs.map((p) => approvedPaymentRow(p)), (wb) => expenseLinesSheet(wb, docs)) };
   }
   if (kind === "vehicle-mis") return { name: "vehicle-mis", buffer: await vehicleMisWorkbook(await vehicleMisRows(q)) };
   if (kind === "driver-list")
     return { name: "driver-list-report", buffer: await workbook("Drivers", [
       { header: "Driver Code", key: "driverNumber" }, { header: "Driver Name", key: "driverName", width: 22 }, { header: "Type", key: "driverType", width: 18 }, { header: "Mobile", key: "mobileNumber", width: 16 },
       { header: "Status", key: "status" }, { header: "Availability", key: "availability", width: 16 }, { header: "Vertical", key: "projectType" }, { header: "Per Day Salary", key: "perDaySalary", money: true }, { header: "Bank", key: "bankName", width: 22 },
-      { header: "IFSC", key: "ifscCode" }, { header: "Account (masked)", key: "accountNumber", width: 20 }, { header: "Settlements", key: "settlements" }, { header: "Settled Amount", key: "settledAmount", money: true },
+      { header: "IFSC", key: "ifscCode" }, { header: "Account Number", key: "accountNumber", width: 20 }, { header: "Settlements", key: "settlements" }, { header: "Settled Amount", key: "settledAmount", money: true },
     ], await driverListRows(q)) };
   if (kind === "driver-salary")
     return { name: "driver-salary-report", buffer: await workbook("Driver Salary", [
@@ -425,7 +482,7 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
   const by = y + 22;
   doc.rect(52, by, 497, 13).fill(GREY);
   const bc = [52, 130, 245, 352, 478, 549];
-  const bank = [p.driverNumber ?? "", p.bank?.accountName || p.driverName || "", unseal(p.bank?.account) ?? p.bank?.accountMasked ?? "", p.bank?.bankName ?? "", p.bank?.ifscCode ?? ""];
+  const bank = [p.driverNumber ?? "", p.bank?.accountName || p.driverName || "", fullAccount(p), p.bank?.bankName ?? "", p.bank?.ifscCode ?? ""];
   ["Driver Code", "Driver Name", "Account No", "Bank", "IFC Code"].forEach((h, i) => {
     txt(h, bc[i], by + 3.5, { bold: true, w: bc[i + 1] - bc[i], align: "center" });
     txt(fit(String(bank[i]).toUpperCase(), bc[i + 1] - bc[i] - 4, true), bc[i], by + 18, { bold: true, w: bc[i + 1] - bc[i], align: "center" });

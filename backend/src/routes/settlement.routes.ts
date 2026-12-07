@@ -61,7 +61,7 @@ router.post("/projects/:tvId/previous-data/:entryId/corrections", RSA_ONLY, wrap
 router.get("/projects/:tvId/budget", ENTRY, wrap(async (req, res) => void ok(res, "Budget fetched", await viewBudget(String(req.params.tvId)))));
 router.get("/projects/:tvId/driver", ENTRY, wrap(async (req, res) => void ok(res, "Driver fetched", await viewDriver(String(req.params.tvId)))));
 router.get("/projects/:tvId/payments-pdf", ENTRY, wrap(async (req, res) => {
-  const r = await paymentDetailsPdf(String(req.params.tvId), req.user!.role);
+  const r = await paymentDetailsPdf(String(req.params.tvId));
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="${r.name}"`);
   res.setHeader("Cache-Control", "no-store");

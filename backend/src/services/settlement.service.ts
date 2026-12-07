@@ -17,8 +17,8 @@ import { suspenseFor } from "./paymentDetailsPdf.service.js";
 import { countedHistorical, describeHistorical } from "../models/HistoricalSuspense.js";
 import { financialYear } from "../utils/numbers.js";
 import { kmAllowanceOf } from "../utils/kmAllowance.js";
-import { maskTail, seal } from "../utils/secureField.js";
-import { daysBetween, dailyData, finalData, finalPeriod, FINAL_EXPENSE_CATEGORIES, DEDUCTION_LABELS, validateDailyInput, validateFinalInput } from "../utils/settlement.js";
+import { maskTail, seal, unseal } from "../utils/secureField.js";
+import { daysBetween, dailyData, dailyReasonLines, finalData, finalPeriod, FINAL_EXPENSE_CATEGORIES, DEDUCTION_LABELS, validateDailyInput, validateFinalInput } from "../utils/settlement.js";
 import { notifyRole, notifyUsername } from "./notification.service.js";
 import { checkAdvanceEligibility, listEligibleProjects, projectContext, viewBudget, viewDriver, type EligibleQuery } from "./rsa.service.js";
 import { dataEntry } from "../config/dataEntry.js";
@@ -126,7 +126,7 @@ export async function settlementContext(tvId: string) {
     trackingVehicle: ctx.trackingVehicle, trackupNumber: ctx.trackupNumber, pifNumber: ctx.pifNumber, clientName: ctx.clientName, projectType: ctx.projectType,
     vehicleNo: ctx.vehicle.vehicleNo, driverNumber: ctx.driver.driverNumber, driverName: ctx.driver.driverName, approvedBudgetAmount: ctx.approvedBudgetAmount, budgetVersion: ctx.budgetVersion,
     campaign: { ...camp, jsNumber: ctx.trackupNumber }, // the system-issued Job Sheet No
-    bank: { accountName: driver?.accountName ?? null, bankName: driver?.bankName ?? null, ifscCode: driver?.ifscCode ?? null, accountMasked: maskTail(driver?.accountNumber) },
+    bank: { accountName: driver?.accountName ?? null, bankName: driver?.bankName ?? null, ifscCode: driver?.ifscCode ?? null, accountNumber: driver?.accountNumber ?? null },
     existingFinal: existingFinal ? { paymentNumber: existingFinal.paymentNumber, status: existingFinal.status } : null,
     suspense: { rows: suspense.rows, total: suspense.total }, // every line behind prefill.suspenseAmount
     // the driver advances and the on-road report (existing payment records of this driver on this vehicle)
@@ -163,7 +163,8 @@ const shape = (p: any) => ({
   _id: String(p._id), paymentNumber: p.paymentNumber, category: p.category, categoryLabel: CATEGORY_LABEL[p.category as PaymentCategory], status: p.status, version: p.version,
   trackingVehicle: String(p.trackingVehicle), trackupNumber: p.trackupNumber, pifNumber: p.pifNumber ?? null, jsNumber: p.jsNumber ?? null, clientName: p.clientName ?? null, projectType: p.projectType,
   vehicleNo: p.vehicleNo ?? null, driverNumber: p.driverNumber ?? null, driverName: p.driverName ?? null, fromDate: p.fromDate, toDate: p.toDate, amount: p.amount,
-  bank: p.bank ? { accountName: p.bank.accountName ?? null, bankName: p.bank.bankName ?? null, ifscCode: p.bank.ifscCode ?? null, accountMasked: p.bank.accountMasked ?? null } : null,
+  bank: p.bank ? { accountName: p.bank.accountName ?? null, bankName: p.bank.bankName ?? null, ifscCode: p.bank.ifscCode ?? null, accountNumber: unseal(p.bank.account) ?? null } : null,
+  reasons: p.category === "DAILY" ? dailyReasonLines(p.data) : null, // the saved item reasons (Daily only)
   submittedBy: p.submittedBy, submittedRole: p.submittedRole ?? "RBP", submittedOn: p.submittedOn ?? null, reviewedOn: p.reviewedOn ?? null, submittedAt: p.submittedAt, reviewedBy: p.reviewedBy ?? null, reviewedRole: p.reviewedRole ?? null, reviewedAt: p.reviewedAt ?? null,
   rejectionReason: p.rejectionReason ?? null, previousData: !!p.previousDataEntry, approver: APPROVER[p.category as PaymentCategory], exportedAt: p.exportedAt ?? null, exportCount: p.exportCount ?? 0,
   completion: p.completion ? { referenceNumber: p.completion.referenceNumber, referenceDate: p.completion.referenceDate ?? null, paymentDate: p.completion.paymentDate, paymentMode: p.completion.paymentMode, bankName: p.completion.bankName ?? null, transactionMasked: p.completion.transactionMasked ?? null, remarks: p.completion.remarks ?? null, completedBy: p.completion.completedBy, completedAt: p.completion.completedAt } : null,
@@ -580,7 +581,7 @@ export async function finalEditContext(id: string, user: { role: RoleKey }) {
       trackingVehicle: tvId, trackupNumber: p.trackupNumber, pifNumber: p.pifNumber ?? null, clientName: p.clientName ?? null, projectType: p.projectType,
       vehicleNo: p.vehicleNo ?? null, driverNumber: p.driverNumber ?? null, driverName: p.driverName ?? null,
       campaign: { ...camp, jsNumber: p.trackupNumber },
-      bank: shape(p).bank ?? { accountName: null, bankName: null, ifscCode: null, accountMasked: null },
+      bank: shape(p).bank ?? { accountName: null, bankName: null, ifscCode: null, accountNumber: null },
       existingFinal: null,
       suspense: { rows: suspense.rows, total: suspense.total },
       dailyPayments: daily.map((x: any) => ({ paymentNumber: x.paymentNumber, status: x.status, fromDate: x.fromDate, toDate: x.toDate, amount: x.amount, salaryAdvance: x.data?.salaryAdvance ?? 0, diesel: x.data?.dieselTotal ?? 0, food: x.data?.foodAmount ?? 0 })),

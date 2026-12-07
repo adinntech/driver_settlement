@@ -20,7 +20,7 @@ import { formatDate, formatDateTime, formatInr } from "@/utils/format";
 import { kmText } from "@/utils/kmAllowance";
 import {
   ACTION_LABEL, CATEGORY_SHORT, STATUS_LABEL, actionsFor, isHighlightedExpense, modeLabel, paymentsBase, emptyQueueFilters, queueQuery, type PaymentCategory, type QueueFilters, type SettlementDetail, type SettlementPage,
-  type SettlementRow, type SettlementStatus, type SuspenseRecords,
+  type ReasonLine, type SettlementRow, type SettlementStatus, type SuspenseRecords,
 } from "@/utils/settlement";
 import { PaymentEntryForm, PaymentEntryModal } from "@/components/settlement/PaymentEntry";
 import BulkApproveModal from "@/components/settlement/BulkApproveModal";
@@ -114,6 +114,8 @@ export function PaymentQueue({ mode, defaultCategory = "", toolbar, reloadKey = 
   const selected = eligible.filter((p) => picked.has(p._id));
   const allPicked = eligible.length > 0 && selected.length === eligible.length;
   const bulk = mode === "queue" && user?.role === "RSOM";
+  // Every payment table (Driver Payments, Payment Completed, RSOM and RSO approvals): the saved reasons of Daily payments; hidden while only Final Settlements are listed
+  const showReason = f.category !== "FINAL";
   const clearPicked = () => setPicked(new Set());
   const toggle = (id: string) => setPicked((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; });
   // report the filters the table is showing (the search once its debounce has settled)
@@ -181,7 +183,7 @@ export function PaymentQueue({ mode, defaultCategory = "", toolbar, reloadKey = 
                       </th>
                     )}
                     {/* completed: the payment details replace Period / Submitted (both stay in View) so they fit without scrolling */}
-                    {(mode === "completed" ? [COLS[0], COLS[2], { key: "drv", label: "Driver / Vehicle", sort: "driverName" }, COLS[6], { key: "ref", label: "Reference No." }, { key: "paid", label: "Paid On · Mode of Payment" }, COLS[9]] : COLS).flatMap((c, i) => (i === 1 ? [{ key: "vert", label: "Vertical" }, c] : [c])).map((c) => (
+                    {(mode === "completed" ? [COLS[0], COLS[2], { key: "drv", label: "Driver / Vehicle", sort: "driverName" }, COLS[6], { key: "ref", label: "Reference No." }, { key: "paid", label: "Paid On · Mode of Payment" }, COLS[9]] : COLS).flatMap((c) => (showReason && c.key === "amt" ? [c, { key: "why", label: "Reason" }] : [c])).flatMap((c, i) => (i === 1 ? [{ key: "vert", label: "Vertical" }, c] : [c])).map((c) => (
                       <th key={c.key} aria-sort={"sort" in c && c.sort && f.sort === c.sort ? (f.dir === "asc" ? "ascending" : "descending") : undefined}>
                         {"sort" in c && c.sort ? (
                           <button type="button" className="ds-sort" onClick={() => sortBy(c.sort)}>
@@ -211,6 +213,7 @@ export function PaymentQueue({ mode, defaultCategory = "", toolbar, reloadKey = 
                       )}
                       {mode !== "completed" && <td className="ds-nowrap">{formatDate(p.fromDate)}<br /><small className="muted">to {formatDate(p.toDate)}</small></td>}
                       <td className="ds-amt">{formatInr(p.amount)}</td>
+                      {showReason && <td>{p.category === "DAILY" ? <ReasonList lines={p.reasons} /> : "-"}</td>}
                       {mode !== "completed" && <td><div>{p.submittedBy}{p.submittedRole && p.submittedRole !== p.submittedBy && <small className="muted"> · {p.submittedRole}</small>}</div><small className="muted">{formatDateTime(p.submittedOn ?? p.submittedAt)}</small></td>}
                       {mode === "completed" ? (
                         <>
@@ -321,11 +324,11 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
             <KV items={[
               ["Trackup No", p.trackupNumber], ["PIF No", p.pifNumber], ["JS No", p.jsNumber], ["Client", p.clientName], ["Project Type", p.projectType === "ROADSHOW" ? "RoadShow" : "Signage"],
               ["Vehicle No", p.vehicleNo], ["Driver", `${d(p.driverName)} (${d(p.driverNumber)})`], ["Period", `${formatDate(p.fromDate)} to ${formatDate(p.toDate)}`],
-              ["Bank", p.bank ? `${d(p.bank.bankName)} · ${d(p.bank.accountMasked)} · ${d(p.bank.ifscCode)}` : "-"],
+              ["Bank", p.bank ? `${d(p.bank.bankName)} · ${d(p.bank.accountNumber)} · ${d(p.bank.ifscCode)}` : "-"],
             ]} />
           </section>
           {p.budgetComparison && <BudgetComparisonCards c={p.budgetComparison} netAmount={p.data.netAmount} />}
-          {p.category === "DAILY" ? <DailyBreakdown data={p.data} /> : <FinalBreakdown data={p.data} />}
+          {p.category === "DAILY" ? <DailyBreakdown data={p.data} reasons={p.reasons} /> : <FinalBreakdown data={p.data} />}
 
           {p.status === "APPROVED" && !p.completion && (
             <section className="ds-sec">
@@ -379,8 +382,18 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
   );
 }
 
+/** Every saved reason of a Daily payment, one per line, so several reasons never run together. */
+export function ReasonList({ lines }: { lines?: ReasonLine[] | null }) {
+  if (!lines?.length) return <span className="muted">Not recorded</span>;
+  return (
+    <ul className="ds-reasons">
+      {lines.map((l, i) => <li key={i}><b>{l.reason}</b>{l.description ? ` - ${l.description}` : ""} <small className="muted">{l.type === "Deduction" ? "−" : ""}{formatInr(l.amount)}</small></li>)}
+    </ul>
+  );
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function DailyBreakdown({ data }: { data: Record<string, any> }) {
+function DailyBreakdown({ data, reasons }: { data: Record<string, any>; reasons?: ReasonLine[] | null }) {
   return (
     <section className="ds-sec">
       <h4>Daily payment</h4>
@@ -388,11 +401,10 @@ function DailyBreakdown({ data }: { data: Record<string, any> }) {
         ["Payment For", data.paymentFor === "SIGNAGE" ? "Signage" : "RoadShow"], ["Cash in Hand", data.cashInHand ? "Yes" : "No"], ["Fuel Cost", formatInr(data.dieselTotal)],
         ["Food", formatInr(data.foodAmount)], ["Salary Advance", formatInr(data.salaryAdvance)],
       ]} />
-      {!!data.expenses?.length && (
+      {!!reasons?.length && (
         <table className="table ds-mini">
-          <thead><tr><th>Detail</th><th>Description</th><th>Deduct</th><th className="ds-amt">Amount</th></tr></thead>
-          {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-          <tbody>{data.expenses.map((e: any, i: number) => <tr key={i}><td>{e.optionLabel}</td><td>{d(e.description)}</td><td>{e.deduct ? "Yes" : "No"}</td><td className="ds-amt">{e.deduct ? "−" : ""}{formatInr(e.amount)}</td></tr>)}</tbody>
+          <thead><tr><th>Reason</th><th>Description</th><th>Date</th><th>Deduct</th><th className="ds-amt">Amount</th></tr></thead>
+          <tbody>{reasons.map((l, i) => <tr key={i}><td>{l.reason}</td><td>{d(l.description)}</td><td>{l.date ? formatDate(l.date) : "-"}</td><td>{l.type === "Deduction" ? "Yes" : "No"}</td><td className="ds-amt">{l.type === "Deduction" ? "−" : ""}{formatInr(l.amount)}</td></tr>)}</tbody>
         </table>
       )}
       <div className="ds-totals"><span>Total <b>{formatInr(data.total)}</b></span><span>Deductions <b>{formatInr(data.deductTotal)}</b></span><span className="ds-grand">Total Payable <b>{formatInr(data.totalPayable)}</b></span></div>

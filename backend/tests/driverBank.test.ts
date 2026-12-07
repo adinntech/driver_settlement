@@ -152,14 +152,14 @@ test("fetch: the selected driver's saved bank details load (full for editing, ma
   assert.equal(r.status, 200);
   assert.deepEqual(keys(r.body), ["data", "message", "success"]);
   assert.deepEqual([r.body.data.accountName, r.body.data.bankName, r.body.data.accountNumber, r.body.data.ifscCode], ["Murugan K", "State Bank of India", "123456789012", "SBIN0001234"]);
-  assert.equal(r.body.data.accountNumberMasked, "XXXXXXXX9012");
+  assert.equal(r.body.data.accountNumberMasked, undefined, "the API returns the full number only, no masked copy");
   assert.equal(r.body.data.hasBankDetails, true);
   assert.equal(r.body.data.driverId, d._id);
   assert.equal(r.body.data.driverNumber, d.driverNumber);
   const none = await mkDriver();
   const n = await call(`/vehicle-allotments/drivers/${none._id}/bank`, "GET", undefined, t);
   assert.equal(n.status, 200);
-  assert.deepEqual([n.body.data.accountName, n.body.data.bankName, n.body.data.accountNumber, n.body.data.ifscCode, n.body.data.hasBankDetails, n.body.data.accountNumberMasked], [null, null, null, null, false, null]);
+  assert.deepEqual([n.body.data.accountName, n.body.data.bankName, n.body.data.accountNumber, n.body.data.ifscCode, n.body.data.hasBankDetails], [null, null, null, null, false]);
   assert.equal((await call("/vehicle-allotments/drivers/zzz/bank", "GET", undefined, t)).status, 400);
   const nf = await call(`/vehicle-allotments/drivers/${"0".repeat(24)}/bank`, "GET", undefined, t);
   assert.equal(nf.status, 404);
@@ -183,7 +183,7 @@ test("edit during assignment: updates only the selected driver, records masked h
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(keys(r.body), ["data", "message", "success"]);
   assert.equal(r.body.message, "Driver bank details updated successfully");
-  assert.deepEqual([r.body.data.bankName, r.body.data.accountNumber, r.body.data.ifscCode, r.body.data.accountNumberMasked], ["HDFC Bank", "555566667777", "HDFC0004321", "XXXXXXXX7777"]);
+  assert.deepEqual([r.body.data.bankName, r.body.data.accountNumber, r.body.data.ifscCode], ["HDFC Bank", "555566667777", "HDFC0004321"]);
   const after = await drv(d._id);
   assert.deepEqual(await bankOf(d._id), { accountName: "Murugan K", bankName: "HDFC Bank", accountNumber: "555566667777", ifscCode: "HDFC0004321" });
   assert.deepEqual([after.driverName, after.driverNumber, after.mobileNumber, after.driverType, after.availability.status, after.licenceNumber ?? null], [before.driverName, before.driverNumber, before.mobileNumber, before.driverType, "AVAILABLE", before.licenceNumber ?? null]);

@@ -119,7 +119,7 @@ function DriverPanel({ tv, onClose }: { tv: string; onClose: () => void }) {
         <>
           <dl className="ds-kv">
             <Row k="Driver" v={`${r.data.driverName} (${r.data.driverNumber})`} /><Row k="Type" v={r.data.driverType} /><Row k="Mobile" v={r.data.mobileNumber} />
-            <Row k={salaryLabel(r.data.driverType)} v={formatInr(r.data.perDaySalary)} /><Row k="Bank" v={r.data.bank.bankName} /><Row k="Account" v={r.data.bank.accountNumberMasked} /><Row k="IFSC" v={r.data.bank.ifscCode} />
+            <Row k={salaryLabel(r.data.driverType)} v={formatInr(r.data.perDaySalary)} /><Row k="Bank" v={r.data.bank.bankName} /><Row k="Account" v={r.data.bank.accountNumber} /><Row k="IFSC" v={r.data.bank.ifscCode} />
             <Row k="Allotted" v={formatDateTime(r.data.allotment.driverAssignedAt)} />
           </dl>
           <h4 className="ds-h4">Advances</h4>
@@ -624,7 +624,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
           <h2>Bank Details</h2>
           <dl>
             <div><dt>AccountName</dt><dd>{d(ctx.bank.accountName ?? ctx.driverName)}</dd></div>
-            <div><dt>Account No</dt><dd>{d(ctx.bank.accountMasked)}</dd></div>
+            <div><dt>Account No</dt><dd>{d(ctx.bank.accountNumber)}</dd></div>
             <div><dt>Bank</dt><dd>{d(ctx.bank.bankName)}</dd></div>
             <div><dt>IFC Code</dt><dd>{d(ctx.bank.ifscCode)}</dd></div>
           </dl>

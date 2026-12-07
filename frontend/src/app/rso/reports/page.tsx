@@ -21,7 +21,7 @@ const REPORTS: { kind: Kind; label: string; hint: string; dates: boolean; cols: 
     kind: "approved-payments", label: "Approved Payment Report", hint: "Approved and paid daily and final payments.", dates: true,
     cols: [
       { key: "paymentNumber", label: "Payment No" }, { key: "category", label: "Category" }, { key: "projectType", label: "Vertical" }, { key: "status", label: "Status" }, { key: "clientName", label: "Client" }, { key: "vehicleNo", label: "Vehicle" },
-      { key: "driverName", label: "Driver" }, { key: "fromDate", label: "From", type: "date" }, { key: "toDate", label: "To", type: "date" }, { key: "amount", label: "Amount", type: "money" },
+      { key: "driverName", label: "Driver" }, { key: "fromDate", label: "From", type: "date" }, { key: "toDate", label: "To", type: "date" }, { key: "amount", label: "Amount", type: "money" }, { key: "reason", label: "Reason (Daily)" },
       { key: "approvedBy", label: "Approved By" }, { key: "approvedAt", label: "Approved On", type: "datetime" }, { key: "referenceNumber", label: "Ref. No." },
       { key: "referenceDate", label: "Ref. Date", type: "date" }, { key: "paymentMode", label: "Mode" }, { key: "paymentDate", label: "Pay. Date", type: "date" },
     ],
@@ -38,7 +38,7 @@ const REPORTS: { kind: Kind; label: string; hint: string; dates: boolean; cols: 
       { key: "specification", label: "Specification" },
     ],  },
   {
-    kind: "driver-list", label: "Driver List Report", hint: "All drivers with salary, bank (masked) and settlement totals.", dates: false,
+    kind: "driver-list", label: "Driver List Report", hint: "All drivers with salary, bank account and settlement totals.", dates: false,
     cols: [
       { key: "driverNumber", label: "Driver Code" }, { key: "driverName", label: "Name" }, { key: "projectType", label: "Vertical" }, { key: "driverType", label: "Type" }, { key: "mobileNumber", label: "Mobile" }, { key: "status", label: "Status" },
       { key: "availability", label: "Availability" }, { key: "perDaySalary", label: "Per Day Salary", type: "money" }, { key: "bankName", label: "Bank" }, { key: "accountNumber", label: "Account" },

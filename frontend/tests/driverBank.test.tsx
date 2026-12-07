@@ -7,30 +7,30 @@ import { DriverBankPanel } from "../src/components/DriverBank";
 import type { Allotment, AllotmentDetailData } from "../src/types/domain";
 import { emptyChangeDriverForm, toChangeDriverPayload, validateChangeDriverForm } from "../src/utils/allotment";
 import {
-  bankChanged, bankFormFrom, deductionValue, emptyBankForm, formatDeduction, maskAccount, sanitizeBankText, sanitizeDeduction, sanitizeDigits, sanitizeIfsc, toBankPayload,
+  bankChanged, bankFormFrom, deductionValue, emptyBankForm, formatDeduction, sanitizeBankText, sanitizeDeduction, sanitizeDigits, sanitizeIfsc, toBankPayload,
   validateBankForm, validateDeduction, type BankView,
 } from "../src/utils/driverBank";
 
 const noop = () => {};
 const view = (over: Partial<BankView> = {}): BankView => ({
   driverId: "d".repeat(24), driverNumber: "DR-4821", driverName: "Murugan K", accountName: "Murugan K", bankName: "State Bank of India", accountNumber: "123456789012", ifscCode: "SBIN0001234",
-  accountNumberMasked: "XXXXXXXX9012", hasBankDetails: true, ...over,
+  hasBankDetails: true, ...over,
 });
 const panel = (bank: BankView, over: Partial<Parameters<typeof DriverBankPanel>[0]> = {}) =>
   renderToStaticMarkup(<DriverBankPanel bank={bank} editing={false} form={bankFormFrom(bank)} onEdit={noop} onChange={noop} onSave={noop} onCancel={noop} {...over} />);
 
 // ================================================================== bank details (assign / change)
-test("saved bank details auto-populate read-only: holder, bank, masked account number, IFSC, with Edit Bank Details", () => {
+test("saved bank details auto-populate read-only: holder, bank, full account number, IFSC, with Edit Bank Details", () => {
   const html = panel(view());
-  for (const v of ["Bank Details · DR-4821", "Account Holder Name", "Murugan K", "Bank Name", "State Bank of India", "Account Number", "XXXXXXXX9012", "IFSC Code", "SBIN0001234", "Edit Bank Details"]) assert.ok(html.includes(v), v);
-  assert.ok(!html.includes("123456789012")); // the full number is not shown in the normal view
+  for (const v of ["Bank Details · DR-4821", "Account Holder Name", "Murugan K", "Bank Name", "State Bank of India", "Account Number", "123456789012", "IFSC Code", "SBIN0001234", "Edit Bank Details"]) assert.ok(html.includes(v), v);
+  assert.ok(!/X{4,}/.test(html), "the account number is never masked"); // regression: masking must not return
   assert.ok(!html.includes("Save Bank Details"));
   assert.ok(html.includes('data-mode="view"'));
   assert.ok(!/branch/i.test(html)); // no invented bank fields
 });
 
 test("missing bank details: a clear note, an Add action, and the driver can still be assigned without them", () => {
-  const html = panel(view({ accountName: null, bankName: null, accountNumber: null, ifscCode: null, accountNumberMasked: null, hasBankDetails: false }));
+  const html = panel(view({ accountName: null, bankName: null, accountNumber: null, ifscCode: null, hasBankDetails: false }));
   assert.ok(html.includes('data-mode="empty"') && html.includes("assign without them") && html.includes("Add Bank Details"));
   assert.ok(!html.includes("undefined") && !html.includes("null"));
   assert.deepEqual(validateBankForm(emptyBankForm()), []); // nothing is mandatory
@@ -57,7 +57,7 @@ test("cancel restores the saved values; an untouched form is not a change; trimm
 
 test("each driver's panel is built from that driver's own record: switching driver never carries the previous values over", () => {
   const first = view();
-  const second = view({ driverId: "e".repeat(24), driverNumber: "DR-7310", accountName: "Selvam R", bankName: "ICICI", accountNumber: "444455556666", accountNumberMasked: "XXXXXXXX6666", ifscCode: "ICIC0002222" });
+  const second = view({ driverId: "e".repeat(24), driverNumber: "DR-7310", accountName: "Selvam R", bankName: "ICICI", accountNumber: "444455556666", ifscCode: "ICIC0002222" });
   const a = panel(first, { editing: true });
   const b = panel(second, { editing: true, form: bankFormFrom(second) });
   assert.ok(a.includes(`data-driver="${"d".repeat(24)}"`) && b.includes(`data-driver="${"e".repeat(24)}"`));
@@ -66,7 +66,7 @@ test("each driver's panel is built from that driver's own record: switching driv
   assert.deepEqual(bankFormFrom(second), { accountName: "Selvam R", bankName: "ICICI", accountNumber: "444455556666", ifscCode: "ICIC0002222" });
 });
 
-test("bank validation mirrors the server; keyboard sanitisers; masking", () => {
+test("bank validation mirrors the server; keyboard sanitisers", () => {
   assert.deepEqual(validateBankForm(bankFormFrom(view())), []);
   assert.ok(validateBankForm({ ...bankFormFrom(view()), accountNumber: "12345" }).includes("Account number must be 6 to 20 digits"));
   assert.ok(validateBankForm({ ...bankFormFrom(view()), ifscCode: "SBIN1234" }).some((m) => /IFSC/.test(m)));
@@ -74,9 +74,6 @@ test("bank validation mirrors the server; keyboard sanitisers; masking", () => {
   assert.equal(sanitizeDigits("12ab-34"), "1234");
   assert.equal(sanitizeIfsc("sbin 0001234!"), "SBIN0001234");
   assert.equal(sanitizeBankText("State <b>Bank"), "State bBank");
-  assert.equal(maskAccount("123456789012"), "XXXXXXXX9012");
-  assert.equal(maskAccount("1234"), "XXXX");
-  assert.equal(maskAccount(null), "—");
 });
 
 // ================================================================== dialogs

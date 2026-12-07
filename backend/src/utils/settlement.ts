@@ -60,6 +60,24 @@ export function dailyData(d: DailyInput) {
   };
 }
 
+export interface DailyReasonLine { type: "Payment" | "Deduction"; reason: string; description: string | null; date: string | null; amount: number }
+
+/**
+ * Every item of a SAVED daily payment, each with its own reason (Diesel, Food, Salary Advance or the expense option the user
+ * picked) and description. Read from the stored data only; missing parts add no lines. Not the payment category.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- stored payment data (Mixed)
+export function dailyReasonLines(d: any): DailyReasonLine[] {
+  const lines: DailyReasonLine[] = [];
+  if (!d) return lines;
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  for (const x of d.dieselEntries ?? []) lines.push({ type: "Payment", reason: "Diesel", description: text([x.mode, x.reference].filter(Boolean).join(" · ")), date: text(x.date), amount: x.amount ?? 0 });
+  if (d.foodAmount) lines.push({ type: "Payment", reason: "Food", description: null, date: null, amount: d.foodAmount });
+  if (d.salaryAdvance) lines.push({ type: "Payment", reason: "Salary Advance", description: null, date: null, amount: d.salaryAdvance });
+  for (const e of d.expenses ?? []) lines.push({ type: e.deduct ? "Deduction" : "Payment", reason: e.optionLabel ?? e.optionKey ?? "Other", description: text(e.description), date: null, amount: e.amount ?? 0 });
+  return lines;
+}
+
 // ------------------------------------------------------------------------------------------------------------- final settlement
 
 export const FINAL_EXPENSE_CATEGORIES = EXPENSE_OPTIONS.filter((o) => ["FUEL", "FLEET_BALANCE", "TOLL", "FOOD_ALLOWANCE", "TRAVEL", "PERMIT", "SERVICE", "OTHERS"].includes(o.key));

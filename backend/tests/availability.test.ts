@@ -564,7 +564,7 @@ test("auto release respects the current state: extended, Vehicle Issue, manual c
   const ext = await fresh({ trackupNumber: au[5] });
   // extended through the API: the old time no longer applies
   await setNext(ext._id, "2026-11-20T09:00");
-  const e = await call(`/vehicles/${ext._id}`, "PUT", { ...ext, availability: use({ trackupNumber: ext.availability.project.trackupNumber }, { expectedReleaseDate: "2026-12-05", expectedReleaseTime: "10:00", nextAvailableDate: "2026-12-06", nextAvailableTime: "10:00" }) }, t.rbp);
+  const e = await call(`/vehicles/${ext._id}`, "PUT", { ...ext, availability: use({ trackupNumber: ext.availability.project.trackupNumber }, { expectedReleaseDate: d(10), expectedReleaseTime: "10:00", nextAvailableDate: d(11), nextAvailableTime: "10:00" }) }, t.rbp);
   assert.equal(e.status, 200, JSON.stringify(e.body));
   await releaseDueVehicles(AUTO_NOW);
   assert.equal((await Vehicle.findById(ext._id).lean() as any).availability.status, "IN_USE");

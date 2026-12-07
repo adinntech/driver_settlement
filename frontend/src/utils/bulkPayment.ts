@@ -1,6 +1,6 @@
 import { dataEntry } from "./dataEntry";
 /**
- * Bulk Payment (RBP, On Road Vehicles): one ordinary Daily Vehicle Payment per selected vehicle, posted to the existing
+ * Bulk Payment (RBP and RSA, On Road Vehicles): one ordinary Daily Vehicle Payment per selected vehicle, posted to the existing
  * endpoint. The server resolves vehicle, driver and campaign, applies its usual rules and sends each one to RSOM.
  */
 export const BULK_REASONS = ["Fuel", "Food", "Toll", "Travel", "Permit", "Service", "Others"] as const;

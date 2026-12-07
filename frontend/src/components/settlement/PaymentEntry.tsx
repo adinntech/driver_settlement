@@ -102,7 +102,7 @@ export function PaymentEntryForm({ p, onCancel, onDone, inline = false }: { p: S
         </dl>
         <p className="pe-meta">
           <span><Icon d={ICONS.calendar} />{formatDate(p.fromDate)} – {formatDate(p.toDate)}</span>
-          {p.bank?.accountMasked && <span><Icon d={ICONS.bank} />Pay to {p.bank.accountName ?? p.driverName ?? ""} · {p.bank.bankName ?? ""} {p.bank.accountMasked}</span>}
+          {p.bank?.accountNumber && <span><Icon d={ICONS.bank} />Pay to {p.bank.accountName ?? p.driverName ?? ""} · {p.bank.bankName ?? ""} {p.bank.accountNumber}</span>}
         </p>
       </section>
 

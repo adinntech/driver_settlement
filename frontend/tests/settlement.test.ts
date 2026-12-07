@@ -9,7 +9,7 @@ dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules 
 const ctx = {
   trackingVehicle: "a".repeat(24), trackupNumber: "TRK-1", pifNumber: "PIF-1", clientName: "Client", projectType: "ROADSHOW", vehicleNo: "MH12AB1234", driverNumber: "DR-1", driverName: "Ravi",
   approvedBudgetAmount: 50000, budgetVersion: 1, campaign: { fromDate: "2026-11-01", toDate: "2026-11-30", totalDays: 30, location: "Pune", jsNumber: "JS-9", reportingDate: "2026-11-01" },
-  bank: { accountName: null, bankName: null, ifscCode: null, accountMasked: null }, existingFinal: null,
+  bank: { accountName: null, bankName: null, ifscCode: null, accountNumber: null }, existingFinal: null,
   prefill: { jsNumber: "JS-9", location: "Pune", fixedMileage: 8, perDaySalary: 800, perDayFood: 250, haltDayPay: 300, driverChangeAmount: 750, suspenseAmount: 1000 },
 } as unknown as SettlementContext;
 

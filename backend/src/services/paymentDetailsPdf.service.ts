@@ -7,7 +7,7 @@ import { DriverAdvance } from "../models/DriverAdvance.js";
 import { PAYMENT_MODE_LABEL, SettlementPayment } from "../models/SettlementPayment.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { AppError } from "../utils/AppError.js";
-import { maskTail, unseal } from "../utils/secureField.js";
+import { unseal } from "../utils/secureField.js";
 import { verticalLabel } from "../utils/vertical.js";
 import { projectContext } from "./rsa.service.js";
 import { businessRange } from "../utils/businessDate.js";
@@ -142,15 +142,15 @@ export async function suspenseFor(trackingVehicle: string, driver: string, campa
 const campaignFrom = (proj: any): string | null => (proj?.projectType === "ROADSHOW" ? proj?.details?.startDate : proj?.details?.fromDate) ?? null;
 const fileName = (vehicleNo: unknown) => `payment-details-${String(vehicleNo ?? "vehicle").replace(/[^A-Za-z0-9]/g, "")}.pdf`;
 
-/** From the Final Settlement form. The full account number only for RSA (who pays); RBP gets it masked, as on screen. */
-export async function paymentDetailsPdf(tvId: string, role: string): Promise<{ name: string; buffer: Buffer }> {
+/** From the Final Settlement form, with the driver's full account number. */
+export async function paymentDetailsPdf(tvId: string): Promise<{ name: string; buffer: Buffer }> {
   const ctx = await projectContext(tvId);
   const [proj, driver]: any[] = await Promise.all([TrackingProject.findById(ctx._raw.project).lean(), Driver.findById(ctx._raw.driver).lean()]);
   const { groups } = await suspenseFor(tvId, ctx._raw.driver, campaignFrom(proj));
   const buffer = await renderPaymentDetails({
     vertical: verticalLabel(ctx.projectType),
     client: ctx.clientName ?? "", vehicle: ctx.vehicle.vehicleNo ?? "", driver: [ctx.driver.driverNumber, ctx.driver.driverName].filter(Boolean).join("/"),
-    accountName: driver?.accountName ?? "", accountNo: (role === "RSA" ? driver?.accountNumber : maskTail(driver?.accountNumber)) ?? "", bank: driver?.bankName ?? "",
+    accountName: driver?.accountName ?? "", accountNo: driver?.accountNumber ?? "", bank: driver?.bankName ?? "",
   }, groups);
   return { name: fileName(ctx.vehicle.vehicleNo), buffer };
 }
@@ -173,7 +173,7 @@ export async function settlementSuspense(id: string) {
 const settlementHead = (p: any): DetailHead => ({
   vertical: verticalLabel(p.projectType),
   client: p.clientName ?? "", vehicle: p.vehicleNo ?? "", driver: [p.driverNumber, p.driverName].filter(Boolean).join("/"),
-  accountName: p.bank?.accountName ?? "", accountNo: unseal(p.bank?.account) ?? p.bank?.accountMasked ?? "", bank: p.bank?.bankName ?? "",
+  accountName: p.bank?.accountName ?? "", accountNo: unseal(p.bank?.account) ?? "", bank: p.bank?.bankName ?? "",
 });
 
 export async function settlementSuspensePdf(id: string): Promise<{ name: string; buffer: Buffer }> {
