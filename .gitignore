@@ -93,3 +93,9 @@ Thumbs.db
 ehthumbs.db
 desktop.ini
 $RECYCLE.BIN/
+
+# ---------------------------------------------------------------- local tooling
+/.next/
+/package-lock.json
+.claude/
+graphify-out/
