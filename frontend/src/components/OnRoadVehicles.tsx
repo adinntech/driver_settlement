@@ -43,8 +43,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
   const qs = new URLSearchParams({ page: String(page), limit: "25", ...(dq.trim() ? { q: dq.trim() } : {}), ...(type ? { projectType: type } : {}) });
   const list = useApi<{ items: OnRoadRow[]; total: number; page: number; limit: number }>(`/settlements/on-road?${qs}`);
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.limit)) : 1;
-  // Bulk Payment is RBP only. Only rows on screen count as selected; changing page or filter clears the selection.
-  const bulk = role === "RBP";
+  // Bulk Payment (RBP and RSA). Only rows on screen count as selected; changing page or filter clears the selection.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [paying, setPaying] = useState<OnRoadRow[] | null>(null);
   const rows = list.data?.items ?? [];
@@ -86,20 +85,18 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
             <table className="table" data-section="on-road-vehicles">
               <thead>
                 <tr>
-                  {bulk && (
-                    <th>
-                      <input type="checkbox" aria-label="Select all vehicles" checked={allPicked}
-                        ref={(el) => { if (el) el.indeterminate = selected.length > 0 && !allPicked; }}
-                        onChange={() => setPicked(new Set(allPicked ? [] : rows.map((r) => r.trackingVehicle)))} />
-                    </th>
-                  )}
+                  <th>
+                    <input type="checkbox" aria-label="Select all vehicles" checked={allPicked}
+                      ref={(el) => { if (el) el.indeterminate = selected.length > 0 && !allPicked; }}
+                      onChange={() => setPicked(new Set(allPicked ? [] : rows.map((r) => r.trackingVehicle)))} />
+                  </th>
                   <th>Trackup No</th><th>PIF No</th><th>Client</th><th>Vertical</th><th>Vehicle No</th><th>Driver</th><th>Campaign</th><th>Delivered</th><th>Daily Payments</th><th />
                 </tr>
               </thead>
               <tbody>
                 {list.data.items.map((r) => (
                   <tr key={r.clearanceId}>
-                    {bulk && <td><input type="checkbox" aria-label={`Select PIF ${r.pifNumber}`} checked={picked.has(r.trackingVehicle)} onChange={() => toggle(r.trackingVehicle)} /></td>}
+                    <td><input type="checkbox" aria-label={`Select PIF ${r.pifNumber}`} checked={picked.has(r.trackingVehicle)} onChange={() => toggle(r.trackingVehicle)} /></td>
                     <td className="num">{r.trackupNumber}</td>
                     <td className="num">{r.pifNumber}</td>
                     <td>{r.clientName ?? "—"}</td>

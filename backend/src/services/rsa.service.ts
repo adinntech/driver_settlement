@@ -15,7 +15,6 @@ import { calculateAdvance, isValidWorkingDays, MAX_WORKING_DAYS } from "../utils
 import { AppError } from "../utils/AppError.js";
 import { financialYear } from "../utils/numbers.js";
 import { calculatePayable, rupees, validatePaymentInput } from "../utils/rsaPayment.js";
-import { maskAccount } from "../validators/driverBank.validator.js";
 import { businessRange } from "../utils/businessDate.js";
 
 /**
@@ -297,7 +296,7 @@ export async function viewBudget(tvId: string) {
   };
 }
 
-/** The allocated driver, read-only. The bank account number is always masked here. */
+/** The allocated driver, read-only, with the full bank account number. */
 export async function viewDriver(tvId: string) {
   const ctx = await projectContext(tvId);
   const d: any = await Driver.findById(ctx._raw.driver).lean();
@@ -309,7 +308,7 @@ export async function viewDriver(tvId: string) {
   const av = d.availability ?? null;
   return {
     driverNumber: d.driverNumber, driverName: d.driverName, driverType: d.driverType, mobileNumber: d.mobileNumber, perDaySalary: d.salary ?? 0,
-    bank: { accountName: d.accountName ?? null, bankName: d.bankName ?? null, accountNumberMasked: maskAccount(d.accountNumber), ifscCode: d.ifscCode ?? null },
+    bank: { accountName: d.accountName ?? null, bankName: d.bankName ?? null, accountNumber: d.accountNumber ?? null, ifscCode: d.ifscCode ?? null },
     availability: av ? { status: av.status ?? null, projectName: av.project?.projectName ?? null, trackupNumber: av.project?.trackupNumber ?? null, projectFrom: av.project?.startDate ?? null, projectTo: av.project?.endDate ?? null } : null,
     advances: advances.map((a: any) => ({ _id: String(a._id), advanceOn: a.advanceOn ?? null, submittedAt: a.submittedAt, workingDays: a.workingDays, perDaySalary: a.perDaySalary, eligibleAdvanceAmount: a.eligibleAdvanceAmount, finalAdvanceAmount: a.finalAdvanceAmount, submittedBy: a.submittedBy })),
     allotment: {

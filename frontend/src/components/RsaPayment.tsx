@@ -308,7 +308,7 @@ export function BudgetModal({ tvId, onClose }: { tvId: string; onClose: () => vo
 
 interface DriverView {
   driverNumber: string; driverName: string; driverType: string; mobileNumber: string; perDaySalary: number;
-  bank: { accountName: string | null; bankName: string | null; accountNumberMasked: string | null; ifscCode: string | null };
+  bank: { accountName: string | null; bankName: string | null; accountNumber: string | null; ifscCode: string | null };
   availability: { status: string | null; projectName: string | null; trackupNumber: string | null; projectFrom: string | null; projectTo: string | null } | null;
   advances: { _id: string; advanceOn?: string | null; submittedAt: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number; finalAdvanceAmount: number; submittedBy: string }[];
   allotment: { vehicleNo: string | null; trackupNumber: string; allottedAt: string | null; driverAssignedAt: string | null; driverAssignedBy: string | null; driverActive: boolean; driverReleasedAt: string | null };
@@ -327,7 +327,7 @@ export function DriverBody({ d }: { d: DriverView }) {
       </dl>
       <h4 className="sub">Bank details</h4>
       <dl className="kv">
-        <KV k="Account Holder" v={d.bank.accountName} /><KV k="Bank Name" v={d.bank.bankName} /><KV k="Account Number" v={d.bank.accountNumberMasked} /><KV k="IFSC Code" v={d.bank.ifscCode} />
+        <KV k="Account Holder" v={d.bank.accountName} /><KV k="Bank Name" v={d.bank.bankName} /><KV k="Account Number" v={d.bank.accountNumber} /><KV k="IFSC Code" v={d.bank.ifscCode} />
       </dl>
       <h4 className="sub">Allotment</h4>
       <dl className="kv">

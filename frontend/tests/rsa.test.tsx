@@ -251,18 +251,18 @@ test("View Budget: approved amount, version, RSOM approval, version history; no 
   assert.ok(!html.includes("<input") && !html.includes("<button") && !html.includes("<textarea"));
 });
 
-test("View Driver: details, masked bank number, availability, allotment and advance history; no inputs (read-only)", () => {
+test("View Driver: details, full bank account number, availability, allotment and advance history; no inputs (read-only)", () => {
   const d = {
     driverNumber: "DR-4821", driverName: "SAMPATH M", driverType: "ACTING_DRIVER", mobileNumber: "+91 9876543210", perDaySalary: 370,
-    bank: { accountName: "SAMPATH M", bankName: "SBI", accountNumberMasked: "XXXXXXXX9012", ifscCode: "SBIN0001234" },
+    bank: { accountName: "SAMPATH M", bankName: "SBI", accountNumber: "123456789012", ifscCode: "SBIN0001234" },
     availability: { status: "IN_USE", projectName: "P", trackupNumber: "JS-1", projectFrom: "2026-11-24", projectTo: "2026-12-02" },
     advances: [{ _id: "a1", submittedAt: "2026-11-24T04:30:00.000Z", workingDays: 10, perDaySalary: 370, eligibleAdvanceAmount: 3700, finalAdvanceAmount: 1500, submittedBy: "RBP" }],
     allotment: { vehicleNo: "TN58BK3088", trackupNumber: "JS-1", allottedAt: "2026-11-24T04:30:00.000Z", driverAssignedAt: "2026-11-24T04:31:00.000Z", driverAssignedBy: "RBP", driverActive: true, driverReleasedAt: null },
   };
   const html = renderToStaticMarkup(<DriverBody d={d} />);
-  for (const v of ["DR-4821", "SAMPATH M", "Acting Driver", "+91 9876543210", "₹370.00", "In Use – Another Project", "XXXXXXXX9012", "SBIN0001234", "TN58BK3088", "Assigned", "Advance history", "₹3,700.00", "₹1,500.00", "Read-only"]) assert.ok(html.includes(v), v);
-  assert.ok(!html.includes("123456789012") && !html.includes("<input") && !html.includes("<button"));
-  const bare = renderToStaticMarkup(<DriverBody d={{ ...d, availability: null, advances: [], bank: { accountName: null, bankName: null, accountNumberMasked: null, ifscCode: null }, perDaySalary: 0 }} />);
+  for (const v of ["DR-4821", "SAMPATH M", "Acting Driver", "+91 9876543210", "₹370.00", "In Use – Another Project", "123456789012", "SBIN0001234", "TN58BK3088", "Assigned", "Advance history", "₹3,700.00", "₹1,500.00", "Read-only"]) assert.ok(html.includes(v), v);
+  assert.ok(!/X{4,}/.test(html) && !html.includes("<input") && !html.includes("<button"));
+  const bare = renderToStaticMarkup(<DriverBody d={{ ...d, availability: null, advances: [], bank: { accountName: null, bankName: null, accountNumber: null, ifscCode: null }, perDaySalary: 0 }} />);
   assert.ok(bare.includes("No advances yet") && !bare.includes("undefined") && !bare.includes("null"));
 });
 
@@ -274,7 +274,7 @@ test("Check Advance Eligibility result shows days, salary, eligible, half and th
 test("View Driver names the saved salary by driver type: monthly for company, per day for acting; same value", () => {
   const view = (driverType: string) => renderToStaticMarkup(<DriverBody d={{
     driverNumber: "DR-1", driverName: "A", driverType, mobileNumber: "+91 9000000000", perDaySalary: 18000,
-    bank: { accountName: null, bankName: null, accountNumberMasked: null, ifscCode: null }, availability: null, advances: [],
+    bank: { accountName: null, bankName: null, accountNumber: null, ifscCode: null }, availability: null, advances: [],
     allotment: { vehicleNo: null, trackupNumber: "T", allottedAt: null, driverAssignedAt: null, driverAssignedBy: null, driverActive: true, driverReleasedAt: null },
   }} />);
   const company = view("COMPANY_DRIVER");

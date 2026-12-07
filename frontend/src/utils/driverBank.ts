@@ -4,7 +4,7 @@ import { formatInr } from "./format";
 /** The bank fields Driver Management already has (no new bank fields). */
 export interface BankForm { accountName: string; bankName: string; accountNumber: string; ifscCode: string }
 export interface BankView extends Record<keyof BankForm, string | null> {
-  driverId: string; driverNumber: string; driverName: string; accountNumberMasked: string | null; hasBankDetails: boolean;
+  driverId: string; driverNumber: string; driverName: string; hasBankDetails: boolean;
 }
 
 export const emptyBankForm = (): BankForm => ({ accountName: "", bankName: "", accountNumber: "", ifscCode: "" });
@@ -13,11 +13,6 @@ const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 /** Form values from the driver's SAVED bank record (the one just fetched for the selected driver, never another driver's). */
 export const bankFormFrom = (b: Partial<BankView> | null | undefined): BankForm =>
   b ? { accountName: s(b.accountName), bankName: s(b.bankName), accountNumber: s(b.accountNumber), ifscCode: s(b.ifscCode) } : emptyBankForm();
-
-export const maskAccount = (n: string | null | undefined): string => {
-  if (!n) return "—";
-  return n.length <= 4 ? "X".repeat(n.length) : `${"X".repeat(n.length - 4)}${n.slice(-4)}`;
-};
 
 // ---- keyboard sanitisers (same behaviour as the Driver Management form)
 export const sanitizeBankText = (raw: string): string => raw.replace(/[<>]/g, "").slice(0, 80);

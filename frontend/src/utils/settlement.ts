@@ -8,15 +8,19 @@ import { dataEntry } from "./dataEntry";
 export type PaymentCategory = "DAILY" | "FINAL";
 export type SettlementStatus = "PENDING" | "APPROVED" | "REJECTED" | "COMPLETED";
 
+/** One saved item of a Daily payment (Diesel, Food, Salary Advance or the chosen expense option), as the server reads it. */
+export interface ReasonLine { type: "Payment" | "Deduction"; reason: string; description: string | null; date: string | null; amount: number }
+
 export interface SettlementRow {
   submittedOn?: string | null;
   reviewedOn?: string | null;
   _id: string; paymentNumber: string; category: PaymentCategory; categoryLabel: string; status: SettlementStatus; version: number; submittedRole?: "RBP" | "RSA";
   trackingVehicle: string; trackupNumber: string; pifNumber: string | null; jsNumber: string | null; clientName: string | null; projectType: "ROADSHOW" | "SIGNAGE";
   vehicleNo: string | null; driverNumber: string | null; driverName: string | null; fromDate: string; toDate: string; amount: number;
-  bank: { accountName: string | null; bankName: string | null; ifscCode: string | null; accountMasked: string | null } | null;
+  bank: { accountName: string | null; bankName: string | null; ifscCode: string | null; accountNumber: string | null } | null;
   previousData?: boolean; submittedBy: string; submittedAt: string; reviewedBy: string | null; reviewedRole: string | null; reviewedAt: string | null; rejectionReason: string | null;
   approver: "RSOM" | "RSO"; exportedAt: string | null; exportCount: number;
+  reasons?: ReasonLine[] | null; // Daily only: every saved item with its own reason
   completion: null | { referenceNumber: string; referenceDate?: string | null; paymentDate: string; paymentMode: string; bankName: string | null; transactionMasked: string | null; remarks: string | null; completedBy: string; completedAt: string };
 }
 /** Payment modes of the RSA payment Entry popup. Older completed records may carry NEFT / RTGS / IMPS / UPI. */
@@ -62,7 +66,7 @@ export interface SettlementContext {
   advances?: { source: string; date: string; amount: number; note: string }[];
   previousPayments?: { source: string; paymentNumber: string; status: string; date: string; amount: number; mode: string; bankName: string | null; referenceNumber?: string | null }[];
   dailyPayments?: { paymentNumber: string; status: string; fromDate: string; toDate: string; amount: number; salaryAdvance: number; diesel: number; food: number }[];
-  bank: { accountName: string | null; bankName: string | null; ifscCode: string | null; accountMasked: string | null };
+  bank: { accountName: string | null; bankName: string | null; ifscCode: string | null; accountNumber: string | null };
   existingFinal: { paymentNumber: string; status: string } | null;
   suspense?: SuspenseRecords;
   prefill: Record<string, number | string | null>;

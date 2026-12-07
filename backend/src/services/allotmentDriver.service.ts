@@ -242,9 +242,9 @@ export const bankSnapshot = (d: any) => {
   const b = bankOf(d);
   return { accountName: b.accountName, bankName: b.bankName, accountNumberMasked: maskAccount(b.accountNumber), ifscCode: b.ifscCode, hasBankDetails: !!(b.accountName || b.bankName || b.accountNumber || b.ifscCode) };
 };
-const bankView = (d: any) => ({ driverId: String(d._id), driverNumber: d.driverNumber, driverName: d.driverName, ...bankOf(d), accountNumberMasked: maskAccount(d.accountNumber), hasBankDetails: bankSnapshot(d).hasBankDetails });
+const bankView = (d: any) => ({ driverId: String(d._id), driverNumber: d.driverNumber, driverName: d.driverName, ...bankOf(d), hasBankDetails: bankSnapshot(d).hasBankDetails });
 
-/** Saved bank details of a driver (RBP only). The full number is returned only here, for the edit form; lists and history use the masked value. */
+/** Saved bank details of a driver (RBP only), with the full account number. History keeps the masked value. */
 export async function getDriverBank(driverId: string) {
   if (!validId(driverId)) throw new AppError("Invalid driver id", 400);
   const d: any = await Driver.findById(driverId).select("driverNumber driverName accountName bankName accountNumber ifscCode").lean();

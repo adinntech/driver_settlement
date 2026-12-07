@@ -490,7 +490,7 @@ test("View Budget: approved amount, approved version, version history and RSOM a
   assert.equal((await rsa(`/projects/${tv(E)}/budget`)).status, 409); // not approved: not viewable here
 });
 
-test("View Driver: read-only details with masked bank, availability, advance history and allotment; Check Advance Eligibility calculates only", async () => {
+test("View Driver: read-only details with the full bank account number, availability, advance history and allotment; Check Advance Eligibility calculates only", async () => {
   const rbp = (await T()).rbp;
   const adv = await call(`/drivers/${drvA._id}/advances`, "POST", { workingDays: 10, idempotencyKey: "rsa-seed-advance-1" }, rbp);
   assert.equal(adv.status, 201, JSON.stringify(adv.body));
@@ -498,8 +498,7 @@ test("View Driver: read-only details with masked bank, availability, advance his
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const x = r.body.data;
   assert.deepEqual([x.driverNumber, x.driverName, x.driverType, x.mobileNumber, x.perDaySalary], [drvA.driverNumber, "Sampath Madhu", "COMPANY_DRIVER", drvA.mobileNumber, 370]);
-  assert.deepEqual(x.bank, { accountName: "Rsa Driver", bankName: "SBI", accountNumberMasked: "XXXXXXXX9012", ifscCode: "SBIN0001234" });
-  assert.ok(!JSON.stringify(r.body).includes("123456789012")); // the full account number never reaches RSA
+  assert.deepEqual(x.bank, { accountName: "Rsa Driver", bankName: "SBI", accountNumber: "123456789012", ifscCode: "SBIN0001234" });
   assert.equal(x.availability.status, "IN_USE");
   assert.equal(x.availability.trackupNumber, A.trackupNumber);
   assert.equal(x.advances.length, 1);

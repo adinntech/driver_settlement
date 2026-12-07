@@ -182,7 +182,7 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
     const c = await api("RBP", "GET", `/settlements/projects/${tvA}`);
     assert.equal(c.status, 200);
     assert.ok(c.body.data.campaign.fromDate && c.body.data.prefill.fixedMileage > 0);
-    assert.ok(!JSON.stringify(c.body.data).match(/"accountNumber"/), "full account number is never returned");
+    assert.ok(c.body.data.bank.accountNumber === null || /^\d{6,20}$/.test(c.body.data.bank.accountNumber), "the full account number, never masked");
     for (const role of ["RSOM", "RSO", "RSOP"]) assert.equal((await api(role, "GET", "/settlements/projects")).status, 403, `${role} cannot use the driver payment picker`);
     assert.equal((await api("RSA", "GET", "/settlements/projects")).status, 200, "RSA shares the Driver Payments module with RBP");
     for (const role of ["RSOM", "RSO"]) assert.equal((await api(role, "POST", `/settlements/projects/${tvA}/daily`, {})).status, 403, `${role} cannot create payments`);
@@ -406,7 +406,7 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
     assert.deepEqual(numbers, new Set(approvedNow.map((p) => p.paymentNumber)), "exactly the approved entries");
     assert.ok(approvedNow.some((p) => p.category === "DAILY") && approvedNow.some((p) => p.category === "FINAL"));
     for (const role of ["RSOP", "RBP", "RSOM", "RSO"]) assert.equal((await api(role, "GET", "/settlements/export/approved")).status, 403, `${role} cannot export`);
-    assert.deepEqual(header, ["Payment No", "Category", "Status", "Trackup No", "PIF No", "JS No", "Client", "Vertical", "Vehicle No", "Driver Code", "Driver Name", "From", "To", "Amount (INR)", "Account Name", "Bank", "IFSC", "Account Number", "Submitted By", "Approved By", "Approved On"], "the accounts export keeps its columns");
+    assert.deepEqual(header, ["Payment No", "Category", "Status", "Trackup No", "PIF No", "JS No", "Client", "Vertical", "Vehicle No", "Driver Code", "Driver Name", "From", "To", "Amount (INR)", "Reason", "Account Name", "Bank", "IFSC", "Account Number", "Submitted By", "Approved By", "Approved On"], "the accounts export keeps its columns");
 
     const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
     const bad = await api("RSA", "POST", `/settlements/${dailyId}/complete`, { referenceNumber: "", paymentDate: today, paymentMode: "EPAYMENT", bankName: "SBI" });
@@ -594,5 +594,56 @@ describe("Driver Payments is one shared module for RBP and RSA", () => {
     for (const role of ["RBP", "RSA", "RSO"]) assert.equal((await api(role, "POST", `/settlements/${p._id}/approve`, {})).status, 403, `${role} cannot approve a daily payment`);
     assert.equal((await api("RBP", "POST", `/settlements/${p._id}/complete`, {})).status, 403, "only RSA completes payments");
     assert.equal((await api("RSOM", "POST", `/settlements/${p._id}/resubmit`, {})).status, 403, "approvers cannot enter or correct payments");
+  });
+
+  test("RSA bulk payment: one Daily payment per vehicle, each with its own reason; retries and bad records never double-pay", async () => {
+    // two vehicles with no Daily payment (and no Final settlement) on their campaign's last day
+    const day = async (tv: string) => (await api("RSA", "GET", `/settlements/projects/${tv}`)).body.data.campaign.toDate as string;
+    const picks: string[] = [];
+    for (const x of (await api("RSA", "GET", "/settlements/projects?limit=50")).body.data.items) {
+      if (picks.length === 2) break;
+      const d = await day(x.trackingVehicle);
+      const busy = await SettlementPayment.countDocuments({ trackingVehicle: x.trackingVehicle, $or: [{ category: "FINAL" }, { category: "DAILY", fromDate: { $lte: d }, toDate: { $gte: d } }] });
+      if (d && !busy) picks.push(x.trackingVehicle);
+    }
+    const [tv1, tv2] = picks;
+    assert.ok(tv1 && tv2, "two project vehicles free on their last campaign day");
+    // the bodies the Bulk Payment popup sends (bulkBody): a reason per vehicle, Others with its description
+    const batch = key();
+    const bodies: [string, object][] = [
+      [tv1, { fromDate: await day(tv1), toDate: await day(tv1), idempotencyKey: `bulk-${batch}-${tv1}`, expenses: [{ optionKey: "OTHERS", amount: "1200", description: "Lodge stay, Madurai" }] }],
+      [tv2, { fromDate: await day(tv2), toDate: await day(tv2), idempotencyKey: `bulk-${batch}-${tv2}`, foodAmount: "450" }],
+    ];
+    const first = await Promise.all(bodies.map(([tv, b]) => api("RSA", "POST", `/settlements/projects/${tv}/daily`, b)));
+    assert.deepEqual(first.map((r) => [r.status, r.body.data.status, r.body.data.submittedRole]), [[201, "PENDING", "RSA"], [201, "PENDING", "RSA"]], "each goes to RSOM as before");
+    // the same popup submitted again: the server returns the saved payment, nothing new is created
+    const again = await Promise.all(bodies.map(([tv, b]) => api("RSA", "POST", `/settlements/projects/${tv}/daily`, b)));
+    assert.deepEqual(again.map((r) => r.status), [200, 200]);
+    assert.deepEqual(again.map((r) => r.body.data._id), first.map((r) => r.body.data._id));
+    assert.equal(await SettlementPayment.countDocuments({ idempotencyKey: { $in: bodies.map(([, b]) => (b as any).idempotencyKey) } }), 2);
+    // an ineligible record fails on its own
+    assert.equal((await api("RSA", "POST", `/settlements/projects/${"0".repeat(24)}/daily`, { fromDate: await day(tv1), toDate: await day(tv1), foodAmount: "1", idempotencyKey: key() })).status, 404);
+
+    // the saved reasons come back with the payment (list and detail); the category stays separate
+    const list = (await api("RSA", "GET", "/settlements?scope=all&limit=100")).body.data.items;
+    const row = (id: string) => list.find((x: any) => x._id === id);
+    assert.deepEqual(row(first[0].body.data._id).reasons, [{ type: "Payment", reason: "Others", description: "Lodge stay, Madurai", date: null, amount: 1200 }]);
+    assert.deepEqual(row(first[1].body.data._id).reasons.map((l: any) => [l.reason, l.amount]), [["Food", 450]]);
+    assert.equal(row(first[0].body.data._id).category, "DAILY");
+    assert.ok(list.filter((x: any) => x.category === "FINAL").every((x: any) => x.reasons === null), "Final settlements carry no daily reasons");
+    assert.equal((await api("RSA", "GET", `/settlements/${first[0].body.data._id}`)).body.data.reasons[0].description, "Lodge stay, Madurai");
+
+    // approved: the accounts Excel has the summary sheet and one Expense Lines row with that reason
+    assert.equal((await api("RSOM", "POST", `/settlements/${first[0].body.data._id}/approve`, {})).status, 200);
+    const x = await api("RSA", "GET", "/settlements/export/approved");
+    assert.equal(x.status, 200);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(x.buf as any);
+    assert.deepEqual(wb.worksheets.map((w) => w.name), ["Approved Payments", "Expense Lines"]);
+    const no = first[0].body.data.paymentNumber;
+    const lines: unknown[][] = [];
+    wb.getWorksheet("Expense Lines")!.eachRow((r) => { if (r.getCell(1).value === no) lines.push((r.values as unknown[]).slice(1)); });
+    assert.equal(lines.length, 1);
+    assert.ok(lines[0].includes("Others") && lines[0].includes("Lodge stay, Madurai") && lines[0].includes(1200));
   });
 });

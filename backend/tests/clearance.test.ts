@@ -262,9 +262,9 @@ test("review details: project, vehicle, driver (bank masked), live driver advanc
   assert.equal(x.vehicle.make, "Tata");
   assert.ok(x.vehicle.allottedAt && x.vehicle.expectedReleaseAt && x.vehicle.nextAvailableAt);
   assert.equal(x.driver.driverNumber, drvA.driverNumber);
-  assert.equal(x.driver.bank.accountNumberMasked.endsWith("9012"), true);
-  assert.equal(x.driver.bank.accountNumber, undefined);
-  assert.ok(!JSON.stringify(x).includes("123456789012")); // the full account number never leaves the server
+  assert.match(x.driver.bank.accountNumber, /^\d{6,}$/); // full number, never masked
+  assert.equal(x.driver.bank.accountNumber.endsWith("9012"), true);
+  assert.equal(x.driver.bank.accountNumberMasked, undefined);
   assert.deepEqual([x.financial.status, x.financial.outstanding, x.canApprove], ["NO_ADVANCE", 0, true]);
   const b = (await rsa(`/${String((await clr(B))._id)}`)).body.data;
   assert.deepEqual([b.financial.status, b.financial.outstanding, b.financial.totalAdvance, b.canApprove], ["UNAVAILABLE", null, 5000, false]);

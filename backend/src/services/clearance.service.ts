@@ -13,7 +13,6 @@ import { Vehicle, DOC_SECTIONS } from "../models/Vehicle.js";
 import { User } from "../models/User.js";
 import { AppError } from "../utils/AppError.js";
 import { verifyAdvances, type AdvanceVerification, type SettlementTxn } from "../utils/advanceVerification.js";
-import { maskAccount } from "../validators/driverBank.validator.js";
 import { parseAttachments } from "../validators/allotment.validator.js";
 import { attachmentUrl } from "./storage.service.js";
 import { notifyRole, notifyUsername } from "./notification.service.js";
@@ -304,7 +303,7 @@ export async function clearanceDetail(id: string) {
       _id: String(c.driver), driverNumber: c.driverNumber, driverName: c.driverName, driverType: drv?.driverType ?? a?.driverType ?? null, mobileNumber: drv?.mobileNumber ?? a?.driverMobile ?? null,
       licenceNumber: drv?.licenceNumber ?? null, licenceType: drv?.licenceType ?? null, licenceExpiryDate: drv?.licenceExpiryDate ?? null,
       availabilityStatus: drv?.availability?.status ?? null, assignedAt: a?.driverAssignedAt ?? null, assignedBy: a?.driverAssignedBy ?? null, remarks: drvEvent?.details?.remarks ?? null,
-      bank: { accountName: drv?.accountName ?? null, bankName: drv?.bankName ?? null, accountNumberMasked: maskAccount(drv?.accountNumber), ifscCode: drv?.ifscCode ?? null },
+      bank: { accountName: drv?.accountName ?? null, bankName: drv?.bankName ?? null, accountNumber: drv?.accountNumber ?? null, ifscCode: drv?.ifscCode ?? null },
     },
     financial: { ...fin, previousData: await countedHistorical(c.trackingVehicle, c.driver) }, // shown only: clearance rules are unchanged
     rejection: c.status === "REJECTED" ? { reason: c.rejectionReason ?? null, remarks: c.rejectionRemarks ?? null, rejectedBy: c.reviewedBy ?? null, rejectedAt: c.reviewedAt ?? null } : null,
