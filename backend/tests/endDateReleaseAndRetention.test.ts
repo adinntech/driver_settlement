@@ -71,6 +71,30 @@ test("vehicle: another active assignment keeps it In Use; a Next Available momen
   assert.equal((await status(scheduled)).status, "IN_USE");
 });
 
+test("scheduler: runs in DATA ENTRY MODE; IST midnight boundary; explicit future Next Available kept; released vehicle appears in the allotment search", async () => {
+  const { dataEntry } = await import("../src/config/dataEntry.js");
+  const { runAvailabilityJob } = await import("../src/jobs/availabilityScheduler.js");
+  const { searchAvailableVehicles } = await import("../src/services/allotment.service.js");
+  dataEntry.enabled = true; // the local default that kept TN99FL2001 In Use
+  try {
+    const stale = await onTicket("TN02BB0001", "2026-12-03"); // stale In Use, no Next Available, settlement pending
+    const explicit = await onTicket("TN02BB0002", "2026-12-03", { nextAvailableAt: "2026-12-10T09:00" });
+    assert.deepEqual((await searchAvailableVehicles("TN02BB0001", 10, NOW)).length, 0);
+    // 03-Dec 23:59:59 IST: still In Use
+    await runAvailabilityJob(new Date("2026-12-03T18:29:59Z"));
+    assert.equal((await status(stale)).status, "IN_USE");
+    // 04-Dec 00:00 IST: Available from 04-Dec 00:00
+    await runAvailabilityJob(new Date("2026-12-03T18:30:00Z"));
+    const a = await status(stale);
+    assert.deepEqual([a.status, a.availableFromDate, a.availableFromTime], ["AVAILABLE", "2026-12-04", "00:00"]);
+    assert.equal(((await VehicleAllotment.findOne({ vehicle: stale }).lean()) as any).status, "RELEASED");
+    assert.equal((await status(explicit)).status, "IN_USE");
+    assert.deepEqual((await searchAvailableVehicles("TN02BB0001", 10, NOW)).map((v) => v.vehicleNo), ["TN02BB0001"]);
+  } finally {
+    dataEntry.enabled = false;
+  }
+});
+
 test("notifications: older than 5 days deleted and hidden, newer kept", async () => {
   const user = oid();
   const mk = (key: string, ageH: number) => ({ recipient: user, type: "APPROVAL_PENDING", title: key, message: key, link: "/", dedupeKey: key, read: false, createdAt: new Date(NOW.getTime() - ageH * 3_600_000) });

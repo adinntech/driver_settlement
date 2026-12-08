@@ -1,6 +1,5 @@
 import { releaseDueVehicles } from "../services/availability.service.js";
 import { releaseDueDrivers } from "../services/driverAvailability.service.js";
-import { dataEntry } from "../config/dataEntry.js";
 import { deleteExpiredNotifications } from "../services/notification.service.js";
 
 /**
@@ -11,7 +10,7 @@ import { deleteExpiredNotifications } from "../services/notification.service.js"
 let running = false;
 
 export async function runAvailabilityJob(now = new Date()): Promise<{ released: number; skipped: number } | null> {
-  if (dataEntry.enabled) return null; // data entry mode: releases are typed in by hand
+  // runs in DATA ENTRY MODE too: a vehicle is Available once its ticket has ended, whatever the mode
   if (running) return null; // never overlap two runs of this process
   running = true;
   try {
@@ -39,7 +38,7 @@ export async function runAvailabilityJob(now = new Date()): Promise<{ released: 
 let driversRunning = false;
 
 export async function runDriverAvailabilityJob(now = new Date()): Promise<{ released: number; skipped: number } | null> {
-  if (dataEntry.enabled) return null; // data entry mode: releases are typed in by hand
+  // runs in DATA ENTRY MODE too, like the vehicle job
   if (driversRunning) return null;
   driversRunning = true;
   try {
