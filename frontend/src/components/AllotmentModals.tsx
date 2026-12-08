@@ -45,7 +45,6 @@ export function ProjectSummary({ p }: { p: AllotmentProject }) {
       {p.vehicleType && <KV k="Requested Vehicle Type" v={p.vehicleType} />}
       <KV k="Trackup Number" v={<strong className="num">{p.trackupNumber}</strong>} />
       <KV k="PIF Number" v={<strong className="num">{p.pifNumber}</strong>} />
-      <KV k="Bill Number" v={p.billNumber} />
       <KV k="Project Start Date" v={p.startDate ? formatDate(p.startDate) : null} />
       <KV k="Project End Date" v={p.endDate ? formatDate(p.endDate) : null} />
       <KV k="Project Period" v={projectPeriod(p.startDate, p.endDate, formatDate)} />
@@ -113,7 +112,6 @@ export function AllotModal({ project, onClose, onDone }: { project: AllotmentPro
           <KV k="Project Name" v={project.projectName} />
           <KV k="Trackup Number" v={project.trackupNumber} />
           <KV k="PIF Number" v={project.pifNumber} />
-          <KV k="Bill Number" v={project.billNumber} />
           <KV k="Allotment Date & Time" v={when(f.allottedDate, f.allottedTime)} />
           <KV k="Expected Release" v={when(f.expectedReleaseDate, f.expectedReleaseTime)} />
           <KV k="Next Available" v={when(f.nextAvailableDate, f.nextAvailableTime)} />

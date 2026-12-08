@@ -33,11 +33,22 @@ export async function notifyRole(role: RoleKey, p: Payload): Promise<void> {
   for (const u of users) await notifyUser(u._id, p);
 }
 
-export async function listNotifications(userId: string, unreadOnly: boolean) {
-  const filter = { recipient: userId, ...(unreadOnly ? { read: false } : {}) };
+/** Notifications are kept for 5 days (5 × 24 hours from when they were created), then deleted. */
+export const NOTIFICATION_RETENTION_MS = 5 * 24 * 60 * 60 * 1000;
+export const notificationCutoff = (now = new Date()) => new Date(now.getTime() - NOTIFICATION_RETENTION_MS);
+
+/** Deletes notifications older than the retention period. Idempotent: safe to run repeatedly or from overlapping runs. */
+export async function deleteExpiredNotifications(now = new Date()): Promise<number> {
+  return (await Notification.deleteMany({ createdAt: { $lt: notificationCutoff(now) } })).deletedCount ?? 0;
+}
+
+export async function listNotifications(userId: string, unreadOnly: boolean, now = new Date()) {
+  // expired ones are never shown, even before the scheduled cleanup has removed them
+  const fresh = { recipient: userId, createdAt: { $gte: notificationCutoff(now) } };
+  const filter = { ...fresh, ...(unreadOnly ? { read: false } : {}) };
   const [items, unread] = await Promise.all([
     Notification.find(filter).sort({ createdAt: -1 }).limit(50).lean(),
-    Notification.countDocuments({ recipient: userId, read: false }),
+    Notification.countDocuments({ ...fresh, read: false }),
   ]);
   return { items, unread };
 }

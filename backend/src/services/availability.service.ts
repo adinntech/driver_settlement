@@ -3,10 +3,11 @@ import { asVertical } from "../utils/vertical.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { Vehicle, VehicleHistory } from "../models/Vehicle.js";
+import { VehicleAllotment } from "../models/VehicleAllotment.js";
 import { Budget } from "../models/Budget.js";
 import { releaseActiveAllotments } from "./allotment.core.js";
 import { istNowAt, joinLabel, type AvailabilityData } from "../validators/availability.validator.js";
-import { diffVehicle, type Change } from "../validators/vehicle.validator.js";
+import { addDays, diffVehicle, type Change } from "../validators/vehicle.validator.js";
 import { kmAllowanceOf } from "../utils/kmAllowance.js";
 import { roadshowAllocation } from "../utils/features.js";
 
@@ -268,20 +269,31 @@ export const AUTO_RELEASE_REASON = "Vehicle automatically marked Available after
  */
 export async function releaseDueVehicles(now = new Date(), batch = 500): Promise<{ released: number; skipped: number }> {
   const nowAt = istNowAt(now);
-  const due: any[] = await Vehicle.find({ "availability.status": "IN_USE", "availability.nextAvailableAt": { $lte: nowAt } })
+  const byNext: any[] = await Vehicle.find({ "availability.status": "IN_USE", "availability.nextAvailableAt": { $lte: nowAt } })
     .sort({ "availability.nextAvailableAt": 1 }).limit(batch).lean();
+  // without a Next Available moment the ticket's end date decides: once that IST date has ended the vehicle is Available,
+  // whether or not its settlement is done (a vehicle ending today stays In Use until midnight IST)
+  const byEnd: any[] = await Vehicle.find({ "availability.status": "IN_USE", "availability.nextAvailableAt": null, "availability.project.endDate": { $lt: nowAt.slice(0, 10) } })
+    .sort({ "availability.project.endDate": 1 }).limit(batch).lean();
+  const due = [...byNext, ...byEnd];
   let released = 0;
   let skipped = 0;
   for (const v of due) {
     const a = v.availability;
-    const at: string = a.nextAvailableAt;
+    const byEndDate = !a.nextAvailableAt;
+    // another active allotment of this vehicle (a different project vehicle) means it is still assigned: never release it here
+    if (byEndDate && (await VehicleAllotment.exists({ vehicle: v._id, status: "ACTIVE", pifNumber: { $ne: a.project?.pifNumber ?? null } }))) {
+      skipped++;
+      continue;
+    }
+    const at: string = byEndDate ? `${addDays(a.project.endDate, 1)}T00:00` : a.nextAvailableAt;
     const [date, time] = at.split("T");
     const next: AvailabilityData = {
       status: "AVAILABLE", availableFromDate: date, availableFromTime: time, project: null,
       expectedReleaseDate: null, expectedReleaseTime: null, nextAvailableDate: null, nextAvailableTime: null, issue: null, nextAvailableAt: at,
     };
     const updated: any = await Vehicle.findOneAndUpdate(
-      { _id: v._id, "availability.status": "IN_USE", "availability.nextAvailableAt": at, revision: v.revision },
+      { _id: v._id, "availability.status": "IN_USE", "availability.nextAvailableAt": byEndDate ? null : at, ...(byEndDate ? { "availability.project.endDate": a.project.endDate } : {}), revision: v.revision },
       {
         $set: { availability: { ...next, autoReleasedAt: now, ...(a.issueResolvedAt ? { issueResolvedAt: a.issueResolvedAt } : {}) }, updatedBy: "SYSTEM" },
         $inc: { revision: 1 },

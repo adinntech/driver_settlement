@@ -5,13 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "@/services/api";
 import type { AppNotification } from "@/types/domain";
 import { formatDateTime } from "@/utils/format";
+import { browserNotificationApi, desktopState, enableDesktop, pickForDesktop, primeDesktop, showDesktop, withinRetention, type DesktopState } from "@/utils/desktopNotifications";
 
 interface Payload {
   items: AppNotification[];
   unread: number;
 }
 
-/** Internal notifications for the signed-in user (polls every 30s). */
+/** Internal notifications for the signed-in user (polls every 30s); optional desktop alerts once the user enables them. */
 export default function NotificationBell() {
   const router = useRouter();
   const [data, setData] = useState<Payload>({ items: [], unread: 0 });
@@ -19,12 +20,27 @@ export default function NotificationBell() {
   const [seen, setSeen] = useState(0); // unread count the user has already looked at: the bell rings only for newer ones
   const ringing = data.unread > seen && !open;
   const box = useRef<HTMLDivElement>(null);
+  const [desktop, setDesktop] = useState<DesktopState>(() => desktopState(browserNotificationApi())); // read only inside the popover, after the first click
+  const shown = useRef(new Set<string>()); // ids already shown on the desktop by this tab
+  const primed = useRef(false); // the first list is only remembered: opening the app never replays old notifications
 
   const load = useCallback(() => {
     request<Payload>("/notifications")
-      .then(setData)
+      .then((d) => {
+        const items = withinRetention(d.items);
+        setData({ ...d, items });
+        if (!primed.current) {
+          primeDesktop(items, shown.current);
+          primed.current = true;
+          return;
+        }
+        showDesktop(browserNotificationApi(), pickForDesktop(items, shown.current), shown.current, (n) => {
+          if (!n.read) request(`/notifications/${n._id}/read`, "POST").catch(() => {});
+          router.push(n.link);
+        });
+      })
       .catch(() => {});
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     load();
@@ -46,6 +62,10 @@ export default function NotificationBell() {
     router.push(n.link);
   }
 
+  async function enable() {
+    setDesktop(await enableDesktop(browserNotificationApi()));
+  }
+
   async function readAll() {
     await request("/notifications/read-all", "POST").catch(() => {});
     load();
@@ -64,6 +84,12 @@ export default function NotificationBell() {
         <div className="bell-pop fade-in" role="dialog" aria-label="Notifications">
           <div className="bell-head">
             <strong>Notifications</strong>
+            {desktop === "default" && (
+              <button className="btn btn-ghost btn-sm" onClick={enable}>
+                Enable desktop alerts
+              </button>
+            )}
+            {desktop === "denied" && <small className="muted">Desktop alerts blocked in this browser</small>}
             {data.unread > 0 && (
               <button className="btn btn-ghost btn-sm" onClick={readAll}>
                 Mark all read
