@@ -1,6 +1,7 @@
 import { releaseDueVehicles } from "../services/availability.service.js";
 import { releaseDueDrivers } from "../services/driverAvailability.service.js";
 import { dataEntry } from "../config/dataEntry.js";
+import { deleteExpiredNotifications } from "../services/notification.service.js";
 
 /**
  * Runs inside the existing backend process (no extra container / port): every minute, and once immediately at start-up so
@@ -58,12 +59,38 @@ export async function runDriverAvailabilityJob(now = new Date()): Promise<{ rele
   }
 }
 
+/**
+ * Notifications: deleted 5 days after they were created. Same process and timer, at most once an hour, independent of the
+ * other runs. deleteMany is idempotent, so a second process or an overlapping run deletes nothing twice and loses nothing.
+ */
+let cleaning = false;
+let lastCleanup = 0;
+const CLEANUP_EVERY_MS = 60 * 60_000;
+
+export async function runNotificationCleanup(now = new Date(), force = false): Promise<number | null> {
+  if (cleaning || (!force && now.getTime() - lastCleanup < CLEANUP_EVERY_MS)) return null;
+  cleaning = true;
+  try {
+    const n = await deleteExpiredNotifications(now);
+    lastCleanup = now.getTime();
+    if (n) console.log(`[notifications] ${n} notification(s) older than 5 days deleted`);
+    return n;
+  } catch (e) {
+    console.error("[notifications] cleanup failed:", e);
+    return null;
+  } finally {
+    cleaning = false;
+  }
+}
+
 export function startAvailabilityScheduler(intervalMs = Number(process.env.AVAILABILITY_JOB_INTERVAL_MS) || 60_000): () => void {
   void runAvailabilityJob(); // catch-up after a restart
   void runDriverAvailabilityJob();
+  void runNotificationCleanup();
   const timer = setInterval(() => {
     void runAvailabilityJob();
     void runDriverAvailabilityJob();
+    void runNotificationCleanup();
   }, Math.max(intervalMs, 5_000));
   return () => clearInterval(timer);
 }

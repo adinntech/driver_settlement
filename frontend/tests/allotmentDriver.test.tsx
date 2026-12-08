@@ -168,7 +168,8 @@ test("detail with a driver: number, name, type, mobile, assigned date/time, live
     assert.ok(html.includes(v), v);
   assert.ok(!html.includes(">Assign Driver<")); // it already has one
   // project and vehicle information are still all there
-  for (const v of ["Pepsi India", "T-1", "PIF-1", "B-9", "Project Period", "TN01AA0001 · Tata Ace"]) assert.ok(html.includes(v), v);
+  for (const v of ["Pepsi India", "T-1", "PIF-1", "Project Period", "TN01AA0001 · Tata Ace"]) assert.ok(html.includes(v), v);
+  assert.ok(!html.includes("B-9") && !html.includes("Bill Number")); // Bill Number removed from Vehicle Allotment
   const released = renderToStaticMarkup(<AllotmentDriverSection d={detail({ driver: { ...assignedDriver, active: false, status: "AVAILABLE", releasedAt: "2026-11-26T03:30:00.000Z" } })} onAssign={noop} onChange={noop} />);
   assert.ok(released.includes("Released") && released.includes("View Driver Details") && released.includes(">Assign Driver<") && !released.includes(">Change Driver<")); // driver gone, another can be assigned
   const closed = renderToStaticMarkup(<AllotmentDriverSection d={detail({ driver: { ...assignedDriver, active: false } }, "RELEASED")} onAssign={noop} onChange={noop} />);

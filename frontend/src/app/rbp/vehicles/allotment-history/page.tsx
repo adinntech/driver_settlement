@@ -88,7 +88,7 @@ function History() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Vehicle No</th><th>Previous Vehicle</th><th>Client / Billing</th><th>Project</th><th>Vertical</th><th>Trackup No</th><th>PIF No</th><th>Bill No</th>
+                    <th>Vehicle No</th><th>Previous Vehicle</th><th>Client / Billing</th><th>Project</th><th>Vertical</th><th>Trackup No</th><th>PIF No</th>
                     <th>Allotted</th><th>Expected Release</th><th>Next Available</th><th>Changed On</th><th>Change Reason</th><th>Status</th><th>Allotted By</th><th />
                   </tr>
                 </thead>
@@ -102,7 +102,6 @@ function History() {
                       <td>{a.projectType === "ROADSHOW" ? "Roadshow" : "Signage"}</td>
                       <td>{a.trackupNumber}</td>
                       <td>{a.pifNumber}</td>
-                      <td>{a.billNumber || "—"}</td>
                       <td>{fmtInstant(a.allottedAt)}</td>
                       <td>{fmtInstant(a.expectedReleaseAt)}</td>
                       <td>{fmtInstant(a.nextAvailableAt)}</td>

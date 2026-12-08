@@ -723,7 +723,7 @@ test("regression: vehicle CRUD, draft, issue workflow and the rest of the API be
   assert.equal(((await TrackingProject.findById(projA._id).lean()) as any).clientName, "Alpha Foods");
 });
 
-test("next available is optional: an allotment without it keeps the vehicle In Use with no automatic release; it can be added later", async () => {
+test("next available is optional: without it the vehicle stays In Use until the ticket end date has passed; it can be added later", async () => {
   const t = await T();
   const veh = await mkVehicle({ vehicleNo: "TN91AL0901" });
   const trackup = busyRef();
@@ -734,8 +734,8 @@ test("next available is optional: an allotment without it keeps the vehicle In U
   assert.equal(v.availability.status, "IN_USE");
   assert.equal(v.availability.nextAvailableAt ?? null, null);
   assert.equal(v.availability.project.trackupNumber, trackup);
-  // the release scheduler only picks up vehicles with a next-available moment
-  await releaseDueVehicles(new Date(Date.now() + 365 * 86_400_000));
+  // before the ticket end date the scheduler leaves it In Use
+  await releaseDueVehicles(new Date());
   assert.equal(((await Vehicle.findById(veh._id).lean()) as any).availability.status, "IN_USE");
   // a half pair is still refused
   const half = await allot((await mkVehicle({ vehicleNo: "TN91AL0902" }))._id, busyRef(), { nextAvailableDate: d(5), nextAvailableTime: "" });
@@ -749,6 +749,9 @@ test("next available is optional: an allotment without it keeps the vehicle In U
   const clear = await call(`/vehicle-allotments/${r.body.data._id}/schedule`, "PUT", { expectedReleaseDate: d(3), expectedReleaseTime: "20:00", nextAvailableDate: "", nextAvailableTime: "", reason: "Open ended" }, t.rbp);
   assert.equal(clear.status, 200, JSON.stringify(clear.body));
   assert.equal(((await Vehicle.findById(veh._id).lean()) as any).availability.nextAvailableAt ?? null, null);
+  // once the ticket end date has passed it is Available, settlement or not
+  await releaseDueVehicles(new Date(Date.now() + 365 * 86_400_000));
+  assert.equal(((await Vehicle.findById(veh._id).lean()) as any).availability.status, "AVAILABLE");
 });
 
 test("cleanup", async () => {

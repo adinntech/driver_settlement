@@ -55,6 +55,7 @@ const notificationSchema = new Schema(
   { timestamps: { createdAt: true, updatedAt: false } },
 );
 notificationSchema.index({ recipient: 1, createdAt: -1 });
+notificationSchema.index({ createdAt: 1 }); // retention cleanup
 notificationSchema.index({ recipient: 1, dedupeKey: 1 }, { unique: true }); // no duplicate notifications
 
 export const BudgetEvent = mongoose.models.BudgetEvent ?? mongoose.model("BudgetEvent", eventSchema);

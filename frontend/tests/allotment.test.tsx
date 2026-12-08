@@ -77,14 +77,15 @@ test("allot payload sends the PIF number of the chosen project vehicle and the t
 
 test("allot dialog shows the mapped project identifiers read-only, the vehicle autocomplete, schedule fields and the confirm button", () => {
   const html = renderToStaticMarkup(<AllotModal project={project} onClose={noop} onDone={noop} />);
-  for (const l of ["Allot Vehicle", "Pepsi India", "Signage", "Pepsi India Signage – JS-1", "JS-22351/2026-27", "PIF-25797", "Bill Number", "Project Start Date", "Project End Date", "Project Period",
+  for (const l of ["Allot Vehicle", "Pepsi India", "Signage", "Pepsi India Signage – JS-1", "JS-22351/2026-27", "PIF-25797", "Project Start Date", "Project End Date", "Project Period",
     "Vehicle Number", "Allotment Date &amp; Time", "Expected Release", "Next Available", "Remarks", "Confirm Vehicle Allotment", "01-Dec-2026 – 09-Dec-2026"])
     assert.ok(html.includes(l), l);
   assert.ok(html.includes("Available Now vehicles only"));
   assert.ok(!/<input[^>]*value="JS-22351\/2026-27"[^>]*>/.test(html)); // identifiers are shown as text, not as editable inputs
   assert.ok(!html.includes("undefined"));
+  assert.ok(!html.includes("Bill Number")); // removed from Vehicle Allotment
   const summary = renderToStaticMarkup(<ProjectSummary p={project} />);
-  assert.ok(summary.includes("—")); // bill number "where available"
+  assert.ok(!summary.includes("Bill Number"));
 });
 
 test("vehicle picker: Available Now only, shows make / model of the selected vehicle, can be changed", () => {
