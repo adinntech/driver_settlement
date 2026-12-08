@@ -6,6 +6,7 @@ import {
 } from "../services/settlement.service.js";
 import { accountsExport, approvedPaymentRows, driverListRows, driverSalaryPdf, driverSalaryRows, reportWorkbook, settlementDetailWorkbook, vehicleMisRows } from "../services/settlementReports.service.js";
 import { paymentDetailsPdf, settlementSuspense, settlementSuspenseExcel, settlementSuspensePdf } from "../services/paymentDetailsPdf.service.js";
+import { projectSuspenseExport, settlementSuspenseExport } from "../services/suspenseRecordsExport.service.js";
 import { correctEntry, createHistorical, deleteDraft, listHistorical, submitDraft, updateDraft } from "../services/historicalSuspense.service.js";
 import { listOnRoadVehicles } from "../services/onRoad.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
@@ -20,6 +21,13 @@ const wrap = (fn: (req: Request, res: Response) => Promise<void>) => (req: Reque
 const q = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 const n = (v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? Number(v) : undefined);
 const ok = (res: Response, msg: string, data: unknown, code = 200) => res.status(code).json(sendResponse(true, msg, data));
+/** A ready-named PDF / workbook download. */
+const sendFile = (res: Response, r: { name: string; buffer: Buffer }) => {
+  res.setHeader("Content-Type", r.name.endsWith(".pdf") ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename="${r.name}"`);
+  res.setHeader("Cache-Control", "no-store");
+  res.end(r.buffer);
+};
 const xlsx = (res: Response, name: string, buf: Buffer) => {
   const stamp = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -66,6 +74,11 @@ router.get("/projects/:tvId/payments-pdf", ENTRY, wrap(async (req, res) => {
   res.setHeader("Content-Disposition", `attachment; filename="${r.name}"`);
   res.setHeader("Cache-Control", "no-store");
   res.end(r.buffer);
+}));
+router.get("/projects/:tvId/suspense-records-:kind", ENTRY, wrap(async (req, res) => {
+  const kind = String(req.params.kind);
+  if (kind !== "pdf" && kind !== "excel") throw new AppError("Not found", 404);
+  sendFile(res, await projectSuspenseExport(String(req.params.tvId), kind));
 }));
 router.get("/projects/:tvId/advance-eligibility", ENTRY, wrap(async (req, res) => {
   ok(res, "Advance eligibility calculated", await checkAdvanceEligibility(String(req.params.tvId), req.query.workingDays));
@@ -148,6 +161,11 @@ router.get("/:id/suspense-excel", requireRole("RSO", "RSA"), wrap(async (req, re
   res.setHeader("Content-Disposition", `attachment; filename="${r.name}"`);
   res.setHeader("Cache-Control", "no-store");
   res.end(r.buffer);
+}));
+router.get("/:id/suspense-records-:kind", requireRole("RSO", "RSA"), wrap(async (req, res) => {
+  const kind = String(req.params.kind);
+  if (kind !== "pdf" && kind !== "excel") throw new AppError("Not found", 404);
+  sendFile(res, await settlementSuspenseExport(String(req.params.id), kind));
 }));
 router.get("/:id/edit-context", RSA_ONLY, wrap(async (req, res) => {
   ok(res, "Settlement fetched for editing", await finalEditContext(String(req.params.id), req.user!));
