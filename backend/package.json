@@ -17,6 +17,7 @@
     "backup:now": "tsx src/jobs/backup.cli.ts",
     "backup:restore": "tsx src/jobs/backupRestore.cli.ts",
     "drivers:import": "tsx src/jobs/driverImport.cli.ts",
+    "drivers:renumber": "tsx src/jobs/driverNumberMigration.cli.ts",
     "golive:wipe": "tsx src/jobs/goLiveWipe.cli.ts"
   },
   "author": "",

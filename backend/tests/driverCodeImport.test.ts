@@ -22,7 +22,6 @@ const production = async (run: () => Promise<unknown>) => {
   try { await run(); } finally { dataEntry.enabled = true; }
 };
 const { createDriver, updateDriver } = await import("../src/services/driver.service.js");
-const { submitAdvance } = await import("../src/services/advance.service.js");
 const { planDriverCodeClear, clearDriverCodes } = await import("../src/services/driverCodeClear.service.js");
 const { readDriverCodeFile, planDriverCodeImport, runDriverCodeImport, summarize } = await import("../src/services/driverCodeImport.service.js");
 
@@ -69,20 +68,20 @@ test("import: three columns only, incomplete rows kept blank, conflicts reported
     ["DR-4003", "Bad Mobile", "123"],
   ]);
   const plan = await planDriverCodeImport(await readDriverCodeFile(file));
-  assert.deepEqual(summarize(plan), { total: 10, ready: 5, incomplete: 4, conflicts: 4, invalid: 1 });
+  assert.deepEqual(summarize(plan), { total: 10, ready: 6, incomplete: 4, conflicts: 3, invalid: 1 }); // a file code matching a saved number is not a conflict: file codes are not used
   assert.equal(await Driver.countDocuments(), 1); // the preview writes nothing
   const r = await runDriverCodeImport(plan, "RBP");
-  assert.equal(r.imported.length, 5);
-  assert.equal(r.failed.length, 5);
-  const k: any = await Driver.findOne({ driverNumber: "DR-3723" }).lean();
-  assert.deepEqual([k.mobileNumber, k.mobileDigits, k.driverType ?? null, k.salary], ["+91 9025828242", "9025828242", null, 0]);
+  assert.equal(r.imported.length, 6);
+  assert.equal(r.failed.length, 4);
+  const k: any = await Driver.findOne({ driverName: "KARTHIK-A" }).lean();
+  assert.deepEqual([k.driverNumber, k.mobileNumber, k.mobileDigits, k.driverType ?? null, k.salary], ["DR-0002", "+91 9025828242", "9025828242", null, 0]); // sequential, the file code is not used
   const m: any = await Driver.findOne({ driverName: "SG-MANIKKAM" }).lean();
-  assert.equal(m.driverNumber, undefined);
+  assert.equal(m.driverNumber, "DR-0005");
   assert.equal(m.mobileNumber ?? null, null);
   assert.deepEqual(await Driver.findById(saved._id).lean(), saved);
   const again = await runDriverCodeImport(await planDriverCodeImport(await readDriverCodeFile(file)), "RBP");
   assert.equal(again.imported.length, 0);
-  assert.equal(await Driver.countDocuments(), 6);
+  assert.equal(await Driver.countDocuments(), 7);
   await fs.rm(file, { force: true });
 });
 
@@ -91,14 +90,14 @@ test("manual add still requires driver type and mobile", async () => {
 });
 
 test("edit (production mode): blank details can be filled once, then they are locked; duplicates still refused", () => production(async () => {
-  const d: any = await Driver.findOne({ driverNumber: "DR-3827" }).lean();
+  const d: any = await Driver.findOne({ driverName: "SG-KANNAN" }).lean();
   const id = String(d._id);
   const bank: any = await updateDriver(id, { bankName: "Indian Bank" }, "RBP"); // still incomplete
   assert.equal(bank.bankName, "Indian Bank");
   await assert.rejects(updateDriver(id, { mobileNumber: "9000000001" }, "RBP"), /already exists/);
   await assert.rejects(updateDriver(id, { driverName: "Renamed" }, "RBP"), /locked after saving.*Name/);
   const u: any = await updateDriver(id, { mobileNumber: "9000000009", driverType: "ACTING_DRIVER", salary: 500 }, "RBP");
-  assert.deepEqual([u.mobileDigits, u.driverType, u.salary, u.driverNumber], ["9000000009", "ACTING_DRIVER", 500, "DR-3827"]);
+  assert.deepEqual([u.mobileDigits, u.driverType, u.salary, u.driverNumber], ["9000000009", "ACTING_DRIVER", 500, "DR-0003"]);
   for (const over of [{ mobileNumber: "9000000010" }, { mobileNumber: "" }, { driverType: "COMPANY_DRIVER" }, { salary: 600 }])
     await assert.rejects(updateDriver(id, over, "RBP"), /locked after saving|required/);
 }));
@@ -110,16 +109,12 @@ test("production mode: drivers added normally keep the full lock, blank details 
     await assert.rejects(updateDriver(String(d._id), over, "RBP"), /locked after saving/);
 }));
 
-test("a missing Driver Code stays blank until entered once; a generated one can be cleared", async () => {
+test("an imported driver always has a sequential Driver Number; a typed code is ignored; the clear tool still works", async () => {
   const m: any = await Driver.findOne({ driverName: "SG-MANIKKAM" }).lean();
   const id = String(m._id);
-  await assert.rejects(submitAdvance(id, { workingDays: 10, idempotencyKey: "key-12345678901234567890" }, "RBP"), /Driver Code/);
-  await assert.rejects(updateDriver(id, { driverNumber: "123" }, "RBP"), /DR-1234 format/);
-  await assert.rejects(updateDriver(id, { driverNumber: "DR-3723" }, "RBP"), /already exists/);
-  const u: any = await updateDriver(id, { driverNumber: "dr- 5555" }, "RBP");
-  assert.equal(u.driverNumber, "DR-5555");
-  await assert.rejects(updateDriver(id, { driverNumber: "DR-6666" }, "RBP"), /No changes/);
-  const plan = await planDriverCodeClear(["DR-5555"]);
+  await assert.rejects(updateDriver(id, { driverNumber: "DR-5555" }, "RBP"), /No changes/);
+  assert.equal(((await Driver.findById(id).lean()) as any).driverNumber, "DR-0005");
+  const plan = await planDriverCodeClear(["DR-0005"]);
   assert.equal(plan[0].error, null);
   await clearDriverCodes(plan, "RBP");
   assert.equal(((await Driver.findById(id).lean()) as any).driverNumber, undefined);

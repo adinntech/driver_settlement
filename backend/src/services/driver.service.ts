@@ -88,7 +88,16 @@ async function checkAvailability(input: unknown, prev?: any) {
   return r;
 }
 
-/** `imported` is set only by the Driver Code import (never from a request): driver type / mobile / code may be blank; no code is generated. */
+/** The highest sequence number among Driver Numbers in the DR-0001 format (0 when there is none). */
+export async function highestDriverSeq(): Promise<number> {
+  const [r] = await Driver.aggregate([
+    { $match: { driverNumber: { $regex: /^DR-\d+$/ } } },
+    { $group: { _id: null, max: { $max: { $toLong: { $substrCP: ["$driverNumber", 3, 20] } } } } },
+  ]);
+  return Number(r?.max ?? 0);
+}
+
+/** `imported` is set only by the Driver Code import (never from a request): driver type / mobile may be blank. */
 export async function createDriver(input: unknown, username: string, imported?: { driverNumber: string | null }) {
   const v = validateDriver(input, imported ? ["driverType", "mobileNumber"] : []);
   const rawAv = (input as any)?.availability;
@@ -108,9 +117,8 @@ export async function createDriver(input: unknown, username: string, imported?: 
       Driver.create({
         ...data, ...(imported ? { codeImport: true } : {}), status: data.status ?? "ACTIVE", driverNumber, availability: storedDriverAvailability(availability, undefined, username), createdBy: username, updatedBy: username,
       });
-    const doc: any = imported
-      ? await insert(imported.driverNumber ?? undefined)
-      : await createWithDriverNumber({ exists: async (n) => !!(await Driver.exists({ driverNumber: n })), insert });
+    // every new driver, imported ones included, gets the next sequential Driver Number (a code from an import file is not used)
+    const doc: any = await createWithDriverNumber({ highest: highestDriverSeq, insert });
     const empty = Object.fromEntries(DETAIL_KEYS.map((k) => [k, null]));
     await DriverHistory.create({ driver: doc._id, action: "CREATED", username, changes: diffVehicle(empty, { ...data, status: data.status ?? "ACTIVE" } as any, [...DETAIL_KEYS]) });
     const rows = driverAvailabilityHistory(undefined, availability, true);

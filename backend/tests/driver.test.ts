@@ -18,7 +18,7 @@ import mongoose from "mongoose";
 const { config: cfg } = await import("../src/config/index.js");
 cfg.mongoUri = "mongodb://127.0.0.1:27017/driver_settlement_test_driver";
 cfg.storage.type = "local";
-const { createWithDriverNumber, generateDriverNumber, isDriverNumberClash } = await import("../src/utils/driverNumber.js");
+const { createWithDriverNumber, driverNumberSeq, formatDriverNumber, isDriverNumberClash } = await import("../src/utils/driverNumber.js");
 const { validateDriver } = await import("../src/validators/driver.validator.js");
 const { default: app } = await import("../src/app.js");
 const { connectDB } = await import("../src/db/connect.js");
@@ -36,70 +36,32 @@ const production = async (run: () => Promise<unknown>) => {
 // ================================================================== driver number (pure)
 const clash = () => Object.assign(new Error("E11000 duplicate key"), { code: 11000, keyPattern: { driverNumber: 1 } });
 
-test("driver number: DR- prefix, 4 digits normally, 5 digits when asked", () => {
-  for (let i = 0; i < 300; i++) {
-    assert.match(generateDriverNumber(), /^DR-[1-9]\d{3}$/);
-    assert.match(generateDriverNumber(true), /^DR-[1-9]\d{4}$/);
-  }
+test("driver number: DR- prefix, sequential, at least 4 digits", () => {
+  assert.deepEqual([1, 99, 100, 9999, 10000].map(formatDriverNumber), ["DR-0001", "DR-0099", "DR-0100", "DR-9999", "DR-10000"]);
+  assert.deepEqual(["DR-0001", "DR-10000", "DR-12a", "X-1", null].map(driverNumberSeq), [1, 10000, null, null, null]);
   assert.equal(isDriverNumberClash(clash()), true);
   assert.equal(isDriverNumberClash(Object.assign(new Error("x"), { code: 11000, keyPattern: { mobileDigits: 1 } })), false);
   assert.equal(isDriverNumberClash(new Error("x")), false);
 });
 
-test("driver number: an existing number is detected and a new one is tried", async () => {
-  const taken = new Set(["DR-1111", "DR-2222"]);
-  const seq = ["DR-1111", "DR-2222", "DR-3333"];
-  let i = 0;
-  const saved: string[] = [];
-  const r = await createWithDriverNumber(
-    { exists: async (n) => taken.has(n), insert: async (n) => (saved.push(n), n) },
-    () => seq[i++],
-  );
-  assert.equal(r, "DR-3333");
-  assert.equal(i, 3);
-  assert.deepEqual(saved, ["DR-3333"]); // the duplicates were never inserted
+test("driver number: the next number follows the highest in use", async () => {
+  assert.equal(await createWithDriverNumber({ highest: async () => 99, insert: async (n) => n }), "DR-0100");
+  assert.equal(await createWithDriverNumber({ highest: async () => 0, insert: async (n) => n }), "DR-0001");
 });
 
-test("driver number: a database-level clash (simultaneous request) retries with a new number", async () => {
-  const seq = ["DR-4444", "DR-5555"];
-  let i = 0;
+test("driver number: a database-level clash (simultaneous request) reads the highest again and takes the next", async () => {
+  let highest = 5;
   let inserts = 0;
-  const r = await createWithDriverNumber(
-    { exists: async () => false, insert: async (n) => { inserts++; if (inserts === 1) throw clash(); return n; } },
-    () => seq[i++],
-  );
-  assert.equal(r, "DR-5555");
+  const r = await createWithDriverNumber({ highest: async () => highest, insert: async (n) => { inserts++; if (inserts === 1) { highest = 6; throw clash(); } return n; } });
+  assert.equal(r, "DR-0007");
   assert.equal(inserts, 2);
 });
 
 test("driver number: other database errors are not swallowed", async () => {
   const dupMobile = Object.assign(new Error("dup"), { code: 11000, keyPattern: { mobileDigits: 1 } });
-  await assert.rejects(createWithDriverNumber({ exists: async () => false, insert: async () => { throw dupMobile; } }, () => "DR-1234"), /dup/);
-  await assert.rejects(createWithDriverNumber({ exists: async () => false, insert: async () => { throw new Error("boom"); } }, () => "DR-1234"), /boom/);
-});
-
-test("driver number: moves to 5 digits when the 4-digit numbers keep colliding; never reuses an existing 5-digit number", async () => {
-  const used = new Set<string>();
-  const flags: boolean[] = [];
-  let n = 0;
-  const five = ["DR-10000", "DR-10000", "DR-10001"]; // the first 5-digit number is already taken too
-  const r = await createWithDriverNumber(
-    { exists: async (x) => x.length === 7 || used.has(x) || (x === "DR-10000" && used.add(x) && false) /* every 4-digit number exists */, insert: async (x) => x },
-    (fiveDigits) => {
-      flags.push(fiveDigits);
-      return fiveDigits ? five[Math.min(n++, 2)] : `DR-${1000 + flags.length}`;
-    },
-  );
-  assert.match(r, /^DR-\d{5}$/);
-  assert.ok(flags.slice(0, 12).every((f) => f === false)); // 4 digits are preferred first
-  assert.ok(flags.slice(12).every((f) => f === true));
-  // the 4-digit space completely used: still succeeds with 5 digits
-  const taken4 = new Set<string>();
-  for (let i = 1000; i <= 9999; i++) taken4.add(`DR-${i}`);
-  const ok = await createWithDriverNumber({ exists: async (x) => taken4.has(x), insert: async (x) => x });
-  assert.match(ok, /^DR-\d{5}$/);
-  // a full number space ends in a clear error instead of looping forever
-  await assert.rejects(createWithDriverNumber({ exists: async () => true, insert: async (x) => x }), /exhausted/);
+  await assert.rejects(createWithDriverNumber({ highest: async () => 0, insert: async () => { throw dupMobile; } }), /dup/);
+  await assert.rejects(createWithDriverNumber({ highest: async () => 0, insert: async () => { throw new Error("boom"); } }), /boom/);
+  await assert.rejects(createWithDriverNumber({ highest: async () => 0, insert: async () => { throw clash(); } }), /simultaneous/);
 });
 
 // ================================================================== validator (pure)
@@ -277,6 +239,10 @@ test("simultaneous creation: 30 parallel requests all get different driver numbe
   assert.equal(new Set(nums).size, 30);
   assert.equal(await Driver.countDocuments(), before + 30);
   assert.ok(nums.every((n) => /^DR-\d{4,5}$/.test(n)));
+  // sequential: exactly the next 30 numbers after the highest before, no gaps
+  const seqs = nums.map((n) => driverNumberSeq(n)!).sort((a, b) => a - b);
+  assert.deepEqual(seqs, Array.from({ length: 30 }, (_, i) => seqs[0] + i));
+  assert.equal(seqs[29], Math.max(...(await Driver.find().select("driverNumber").lean()).map((d: any) => driverNumberSeq(d.driverNumber) ?? 0)));
   // the database itself refuses a repeated number
   const any: any = await Driver.findOne().lean();
   await assert.rejects(Driver.create({ ...any, _id: new mongoose.Types.ObjectId(), mobileDigits: "6999999999", licenceKey: undefined }));
