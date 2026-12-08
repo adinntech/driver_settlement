@@ -1296,7 +1296,9 @@ input[type="file"] { padding: 6px; }
 .table td { line-height: 1.4; }
 .table td, .table td .num, .table td strong { overflow-wrap: normal; word-break: normal; }
 .table td:has(> .badge), .table td:has(> .ds-badge), .table td:has(> .ds-tag), .ds-nowrap, .ds-amt, .table td .num, .table td strong.num { white-space: nowrap; }
-.table td { max-width: 280px; }
+/* no cap on whole cells: a capped cell with one-line content (codes, dates, badges, "nowrap" tables) spilled over its neighbours.
+   Long free text wraps instead: on its own in normal tables, and in one-line tables through .cell-text (names, clients). */
+.table td.cell-text { white-space: normal; min-width: 160px; max-width: 280px; overflow-wrap: break-word; }
 .table td small, .table td .muted { display: inline-block; white-space: nowrap; }
 .ds-table td { white-space: nowrap; }
 .ds-table td > div { white-space: normal; min-width: 120px; max-width: 240px; }

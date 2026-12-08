@@ -57,10 +57,10 @@ export function RsaProjectTable({ items, actionLabel = "Payment Entry" }: { item
               <td><strong className="num">{r.trackupNumber}</strong></td>
               <td>{r.pifNumber}</td>
               <td>{PAYMENT_FOR_LABEL[r.projectType] ?? r.projectType}</td>
-              <td>{r.clientName}</td>
+              <td className="cell-text">{r.clientName}</td>
               <td>{dash(r.vehicleNo)}</td>
               <td>{dash(r.driverNumber)}</td>
-              <td>{dash(r.driverName)}</td>
+              <td className="cell-text">{dash(r.driverName)}</td>
               <td>{r.campaignFromDate ? formatDate(r.campaignFromDate) : "—"}</td>
               <td>{r.campaignToDate ? formatDate(r.campaignToDate) : "—"}</td>
               <td>{r.approvedBudgetAmount === null ? "—" : formatInr(r.approvedBudgetAmount)}</td>

@@ -82,10 +82,10 @@ export function ClearanceTable({ items, mode, hrefFor }: { items: ClearanceRow[]
               <td><strong className="num">{c.trackupNumber}</strong></td>
               <td>{c.pifNumber}</td>
               <td>{c.projectType ? TYPE_LABEL[c.projectType] : "—"}</td>
-              <td>{dash(c.clientName)}</td>
+              <td className="cell-text">{dash(c.clientName)}</td>
               <td>{c.vehicleNo}</td>
               <td>{c.driverNumber}</td>
-              <td>{c.driverName}</td>
+              <td className="cell-text">{c.driverName}</td>
               {mode === "RSA" ? (
                 <>
                   <td className={c.financialStatus === "OUTSTANDING" ? "text-danger" : undefined}>{outstandingText(c.outstandingAdvance, c.financialStatus)}</td>

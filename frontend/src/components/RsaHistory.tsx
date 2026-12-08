@@ -97,9 +97,9 @@ export function RsaHistoryTable({ items, onView }: { items: RsaPaymentRow[]; onV
               <td>{p.trackupNumber}</td>
               <td>{dash(p.pifNumber)}</td>
               <td>{PAYMENT_FOR_LABEL[p.paymentFor] ?? dash(p.paymentFor)}</td>
-              <td>{dash(p.clientName)}</td>
+              <td className="cell-text">{dash(p.clientName)}</td>
               <td>{dash(p.vehicleNo)}</td>
-              <td>{dash(p.driverName)}</td>
+              <td className="cell-text">{dash(p.driverName)}</td>
               <td>{p.campaignFromDate ? formatDate(p.campaignFromDate) : "—"}</td>
               <td>{p.campaignToDate ? formatDate(p.campaignToDate) : "—"}</td>
               <td><strong>{money(Math.round(p.totalPayable * 100))}</strong></td>
