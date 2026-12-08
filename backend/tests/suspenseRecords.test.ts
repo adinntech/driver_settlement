@@ -43,6 +43,19 @@ const api = async (role: string, method: string, url: string, body?: unknown) =>
   return { status: res.status, body: (await res.json()) as any };
 };
 const context = async () => (await api("RBP", "GET", `/settlements/projects/${tv}`)).body.data;
+/** The Suspense Amount workbook: its record count (Source / Date / Description / Amount) and its total row. */
+const suspenseBook = async (res: Response) => {
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-disposition")!, /-Suspense-Amount[.]xlsx"/);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await res.arrayBuffer()) as any);
+  const ws = book.worksheets[0];
+  let header = 0;
+  ws.eachRow((row, n) => { if (row.getCell(1).value === "Source") header = n; });
+  assert.deepEqual([1, 2, 3, 4].map((c) => ws.getRow(header).getCell(c).value), ["Source", "Date", "Description", "Amount"]);
+  assert.equal(ws.getCell(`A${ws.rowCount}`).value, "Total of these records");
+  return { rows: ws.rowCount - header - 1, total: ws.getCell(`D${ws.rowCount}`).value };
+};
 
 before(async () => {
   await connectDB();
@@ -126,6 +139,13 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
   const c = await context();
   const due = c.prefill.suspenseAmount;
   assert.ok(due > 0);
+  // the Final Settlement form's popup: its own 4-column records as a workbook and a PDF (RBP / RSA)
+  const formBook = await suspenseBook(await call("RBP", "GET", `/settlements/projects/${tv}/suspense-records-excel`));
+  assert.deepEqual(formBook, { rows: c.suspense.rows.length, total: due });
+  const formPdf = await call("RSA", "GET", `/settlements/projects/${tv}/suspense-records-pdf`);
+  assert.deepEqual([formPdf.status, formPdf.headers.get("content-type")], [200, "application/pdf"]);
+  assert.equal((await call("RSOM", "GET", `/settlements/projects/${tv}/suspense-records-pdf`)).status, 403);
+  assert.equal((await call("RSA", "GET", `/settlements/projects/${tv}/suspense-records-csv`)).status, 404);
   const url = `/settlements/projects/${tv}/final`;
   for (const [key, wrong] of [["zero", "0"], ["less", String(due - 1)], ["more", String(due + 1)]]) {
     const r = await api("RBP", "POST", url, finalBody(c, `suspense-${key}-key`, { suspenseAmount: wrong }));
@@ -165,6 +185,10 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
   assert.equal(sheet.getCell(`R${sheet.rowCount}`).value, due, "the overall total is the saved Suspense Amount");
   for (const role of ["RBP", "RSOM"]) assert.equal((await call(role, "GET", `/settlements/${id}/suspense-excel`)).status, 403);
   for (const role of ["RBP", "RSOM"]) assert.equal((await call(role, "GET", `/settlements/${id}/suspense`)).status, 403);
+  // a saved settlement's popup: the same 4-column records (RSA / RSO only)
+  for (const role of ["RSA", "RSO"]) assert.deepEqual(await suspenseBook(await call(role, "GET", `/settlements/${id}/suspense-records-excel`)), { rows: b.rows.length, total: due });
+  assert.equal((await call("RSO", "GET", `/settlements/${id}/suspense-records-pdf`)).status, 200);
+  assert.equal((await call("RBP", "GET", `/settlements/${id}/suspense-records-pdf`)).status, 403);
 
   // rejected, then corrected: the stored figures are untouched until the resubmission, which must carry the current suspense
   assert.equal((await api("RSO", "POST", `/settlements/${id}/reject`, { reason: "Check days" })).status, 200);
@@ -219,4 +243,18 @@ test("several daily payments on one day: each is saved and deducted once, repeat
   const final = await api("RBP", "POST", `/settlements/projects/${tv}/final`, finalBody(after, "same-day-final"));
   assert.equal(final.status, 201, JSON.stringify(final.body));
   assert.equal(final.body.data.data.suspenseAmount, base + 1100);
+});
+
+test("Suspense Amount exports: many records run onto further pages; no records still give a file with a zero total", async () => {
+  const { renderSuspensePdf, renderSuspenseExcel } = await import("../src/services/suspenseRecordsExport.service.js");
+  const head = { client: "Client", vertical: "Signage", project: "Client Signage", trackup: "JS-1", pif: "PIF-1", vehicle: "TN01AA0001", driver: "DR-0001 / Driver" };
+  const rows = Array.from({ length: 120 }, (_, i) => ({ source: `DSP-${i}`, date: "2026-12-01", description: `Diesel - UTR ${i}`, amount: 100 }));
+  const pages = (b: Buffer) => (b.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length;
+  assert.ok(pages(await renderSuspensePdf(head, rows, 12000)) > 1);
+  assert.equal(pages(await renderSuspensePdf(head, [], 0)), 1);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await renderSuspenseExcel(head, [], 0)) as any);
+  const ws = book.worksheets[0];
+  assert.match(String(ws.getCell(`A${ws.rowCount - 1}`).value), /No daily payment/);
+  assert.equal(ws.getCell(`D${ws.rowCount}`).value, 0);
 });
