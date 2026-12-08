@@ -284,7 +284,7 @@ test("vehicle + driver: unavailable / unknown / invalid drivers are rejected and
   assert.equal((await allot(v._id, "not-an-id")).status, 400);
   assert.equal((await allot(v._id, "Arun Kumar")).status, 400); // free text is never an assignment
   const legacy: any = await Driver.collection.insertOne({
-    driverNumber: "DR-9101", driverName: "No Availability", driverType: "ACTING_DRIVER", mobileNumber: "+91 7999922222", mobileDigits: "7999922222", salary: 0, status: "ACTIVE",
+    driverNumber: "DR-LEGACY", driverName: "No Availability", driverType: "ACTING_DRIVER", mobileNumber: "+91 7999922222", mobileDigits: "7999922222", salary: 0, status: "ACTIVE",
     createdBy: "RBP", updatedBy: "RBP", createdAt: new Date(), updatedAt: new Date(),
   });
   const l = await allot(v._id, String(legacy.insertedId));

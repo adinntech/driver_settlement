@@ -45,9 +45,9 @@ export async function planDriverCodeImport(rows: CodeRow[]): Promise<PlannedRow[
     const v = validateDriver(input(r), ["driverType", "mobileNumber"]);
     const errors = [...v.errors];
     if (code && !/^DR-\d{4,5}$/.test(code)) errors.push(`Driver Code "${r.code}" is not in the DR-1234 format`);
-    const notes = code !== r.code ? [`Driver Code "${r.code}" is saved as ${code}`] : [];
-    if (!code) notes.push("No Driver Code: left blank, to be entered in Edit Driver");
-    const missing = [!code && HEADERS.code, !r.mobile && HEADERS.mobile].filter(Boolean) as string[];
+    const notes: string[] = code ? [`Driver Code "${r.code}" in the file is not used: the next sequential Driver Number is assigned`] : [];
+    if (!code) notes.push("No Driver Code: the next sequential Driver Number is assigned");
+    const missing = [!r.mobile && HEADERS.mobile].filter(Boolean) as string[];
     return { r: { ...r, code }, errors, notes, missing, digits: v.data?.mobileDigits ?? null, conflicts: [] as string[] };
   });
   for (const p of planned) {
@@ -56,20 +56,16 @@ export async function planDriverCodeImport(rows: CodeRow[]): Promise<PlannedRow[
     const sameMobile = p.digits ? others.filter((o) => o.digits === p.digits) : [];
     if (sameCode.length) p.conflicts.push(`Driver Code ${p.r.code} is repeated in the file (row ${sameCode.map((o) => o.r.row).join(", ")})`);
     if (sameMobile.length) p.conflicts.push(`Mobile number ${p.r.mobile} is repeated in the file (row ${sameMobile.map((o) => o.r.row).join(", ")})`);
-    if (p.r.code) {
-      const d: any = await Driver.findOne({ driverNumber: p.r.code }).select("driverName").lean();
-      if (d) p.conflicts.push(`Driver Code ${p.r.code} already exists (${d.driverName})`);
-    }
     if (p.digits) {
       const d: any = await Driver.findOne({ mobileDigits: p.digits }).select("driverNumber driverName").lean();
       if (d) p.conflicts.push(`Mobile number ${p.r.mobile} already belongs to ${d.driverNumber} (${d.driverName})`);
     }
-    // with neither a code nor a mobile the name is all there is to recognise a driver who is already saved (or a second run)
-    if (!p.r.code && !p.digits && p.r.name) {
+    // without a mobile the name is all there is to recognise a driver who is already saved (or a second run)
+    if (!p.digits && p.r.name) {
       const name = new RegExp(`^${p.r.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
       const d: any = await Driver.findOne({ driverName: name }).select("driverNumber").lean();
       if (d) p.conflicts.push(`A driver named ${p.r.name} already exists (${d.driverNumber})`);
-      if (others.some((o) => !o.r.code && !o.digits && name.test(o.r.name))) p.conflicts.push(`Name ${p.r.name} is repeated in the file without a code or mobile number`);
+      if (others.some((o) => !o.digits && name.test(o.r.name))) p.conflicts.push(`Name ${p.r.name} is repeated in the file without a mobile number`);
     }
   }
   return planned.map((p) => ({
