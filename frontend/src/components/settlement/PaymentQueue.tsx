@@ -313,12 +313,10 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
                   <p className="muted">Suspense Amount saved on this settlement: {formatInr(suspense.data.saved)}</p>
                   <button type="button" className="btn btn-outline btn-sm" onClick={suspensePdf}>Download PDF</button>{" "}
                   <button type="button" className="btn btn-outline btn-sm" onClick={suspenseExcel}>Download Excel</button>{" "}
-                  {(["pdf", "excel"] as const).map((k) => (
-                    <button key={k} type="button" style={{ marginRight: 4 }} className="btn btn-outline btn-sm" title="These records as shown: Source, Date, Description, Amount"
-                      onClick={() => downloadFile(`/settlements/${id}/suspense-records-${k}`, `Suspense-Amount.${k === "pdf" ? "pdf" : "xlsx"}`).catch((e: Error) => toast(e.message, "error"))}>
-                      Download Suspense {k === "pdf" ? "PDF" : "Excel"}
-                    </button>
-                  ))}
+                  <button type="button" className="btn btn-outline btn-sm" title="These records as shown: Source, Date, Description, Amount"
+                    onClick={() => downloadFile(`/settlements/${id}/suspense-records-excel`, "Suspense-Amount.xlsx").catch((e: Error) => toast(e.message, "error"))}>
+                    Download Suspense Excel
+                  </button>
                 </>
               )}
             </section>

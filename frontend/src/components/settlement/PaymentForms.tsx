@@ -772,12 +772,10 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
           <div className="actions-row">
             <button type="button" className="btn btn-outline btn-sm" title="Payment Details of these records"
               onClick={() => downloadFile(editReason ? `/settlements/${existing!._id}/suspense-pdf` : `/settlements/projects/${ctx.trackingVehicle}/payments-pdf`, "payment-details.pdf").catch((e: Error) => toast(e.message, "error"))}>Download PDF</button>
-            {(["pdf", "excel"] as const).map((k) => (
-              <button key={k} type="button" className="btn btn-outline btn-sm" title="These records as shown: Source, Date, Description, Amount"
-                onClick={() => downloadFile(editReason ? `/settlements/${existing!._id}/suspense-records-${k}` : `/settlements/projects/${ctx.trackingVehicle}/suspense-records-${k}`, `Suspense-Amount.${k === "pdf" ? "pdf" : "xlsx"}`).catch((e: Error) => toast(e.message, "error"))}>
-                Download Suspense {k === "pdf" ? "PDF" : "Excel"}
-              </button>
-            ))}
+            <button type="button" className="btn btn-outline btn-sm" title="These records as shown: Source, Date, Description, Amount"
+              onClick={() => downloadFile(editReason ? `/settlements/${existing!._id}/suspense-records-excel` : `/settlements/projects/${ctx.trackingVehicle}/suspense-records-excel`, "Suspense-Amount.xlsx").catch((e: Error) => toast(e.message, "error"))}>
+              Download Suspense Excel
+            </button>
           </div>
           <p className="muted ds-note">Prefilled suspense: {formatInr(suspense.total)}. Entered: {money(pv(f.n.suspenseAmount))}.</p>
         </Modal>
