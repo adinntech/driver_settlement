@@ -495,6 +495,7 @@ textarea:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px 
 .badge-al-active { background: #e6effd; color: #1b4fb3; }
 .badge-al-released { background: var(--ok-soft); color: var(--ok); }
 .badge-al-changed { background: var(--warn-soft); color: var(--warn); }
+.badge-al-historical { background: var(--info-soft, var(--warn-soft)); color: var(--info, var(--warn)); }
 .veh-picked { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--ok-soft); }
 .allot-proj { margin-bottom: 8px; }
 .chg-files { display: grid; gap: 6px; }

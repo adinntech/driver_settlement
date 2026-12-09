@@ -18,6 +18,7 @@ import { attachmentUrl } from "./storage.service.js";
 import { notifyRole, notifyUsername } from "./notification.service.js";
 import { businessRange } from "../utils/businessDate.js";
 import { dataEntry } from "../config/dataEntry.js";
+import { CURRENT_ALLOTMENT, holdsDriver } from "./allotment.core.js";
 
 /**
  * RSA Vehicle & Driver Clearance. Read-only on every existing record (tracking, budgets, allotments, vehicles, drivers, advances);
@@ -129,7 +130,7 @@ async function recordChanges(now: any, version: number, prev: any, by: string, a
  */
 export async function syncClearances(opts: { trackingVehicle?: unknown; now?: Date } = {}): Promise<number> {
   const now = opts.now ?? new Date();
-  const first: any = { status: "ACTIVE", activeDriver: { $type: "objectId" }, trackupNumber: { $type: "string" } };
+  const first: any = { $or: [{ status: "ACTIVE", activeDriver: { $type: "objectId" } }, { status: "HISTORICAL", driver: { $type: "objectId" } }], trackupNumber: { $type: "string" } };
   if (opts.trackingVehicle) first.trackingVehicle = oid(opts.trackingVehicle);
   const rows: any[] = await VehicleAllotment.aggregate([
     { $match: first },
@@ -271,7 +272,7 @@ export async function clearanceDetail(id: string) {
     Vehicle.findById(c.vehicle).lean(),
     Driver.findById(c.driver).lean(),
     ClearanceEvent.find({ clearance: c._id }).sort({ at: -1, _id: -1 }).lean(),
-    VehicleAllotment.findOne({ trackingVehicle: c.trackingVehicle, status: "ACTIVE" }).lean(),
+    VehicleAllotment.findOne({ trackingVehicle: c.trackingVehicle, status: { $in: CURRENT_ALLOTMENT } }).lean(),
   ]);
   const [fin, version, bEvent, drvEvent]: any[] = await Promise.all([
     driverFinancials(c.driver),
@@ -281,7 +282,7 @@ export async function clearanceDetail(id: string) {
   ]);
   const d = proj?.details ?? {};
   const roadshow = proj?.projectType === "ROADSHOW";
-  const allocationActive = !!curAllot && !!curAllot.activeDriver;
+  const allocationActive = holdsDriver(curAllot);
   const matches = allocationActive && String(curAllot.driver) === String(c.driver) && String(curAllot.vehicle) === String(c.vehicle);
   const budgetOk = !!budget && budget.approvalStatus === "APPROVED" && budget.approvedVersion === budget.currentVersion;
   const reviewable = c.status === "YET_TO_APPROVE" && matches && budgetOk;
@@ -308,7 +309,7 @@ export async function clearanceDetail(id: string) {
     financial: { ...fin, previousData: await countedHistorical(c.trackingVehicle, c.driver) }, // shown only: clearance rules are unchanged
     rejection: c.status === "REJECTED" ? { reason: c.rejectionReason ?? null, remarks: c.rejectionRemarks ?? null, rejectedBy: c.reviewedBy ?? null, rejectedAt: c.reviewedAt ?? null } : null,
     // the vehicle / driver currently allotted, so RBP can see whether a rejected allocation was already corrected
-    current: curAllot ? { allotmentId: String(curAllot._id), vehicleNo: curAllot.vehicleNo, driverNumber: curAllot.driverNumber ?? null, driverName: curAllot.driverName ?? null, hasDriver: !!curAllot.activeDriver } : null,
+    current: curAllot ? { allotmentId: String(curAllot._id), vehicleNo: curAllot.vehicleNo, driverNumber: curAllot.driverNumber ?? null, driverName: curAllot.driverName ?? null, hasDriver: holdsDriver(curAllot) } : null,
     allocationActive, changedSinceSubmission: allocationActive && !matches,
     canApprove: reviewable && fin.canApprove,
     approveBlockedReason:
@@ -333,8 +334,8 @@ async function reviewableClearance(id: string, version: unknown) {
   const fresh = await loadOne(id);
   if (fresh.currentVersion !== c.currentVersion || fresh.status !== "YET_TO_APPROVE" || String(fresh.driver) !== String(c.driver) || String(fresh.vehicle) !== String(c.vehicle))
     throw new AppError("The vehicle / driver allocation changed; refresh and review the latest submission", 409);
-  const active: any = await VehicleAllotment.findOne({ trackingVehicle: fresh.trackingVehicle, status: "ACTIVE" }).select("driver vehicle activeDriver").lean();
-  if (!active?.activeDriver || String(active.driver) !== String(fresh.driver) || String(active.vehicle) !== String(fresh.vehicle)) throw new AppError("This vehicle and driver allocation is no longer active", 409);
+  const active: any = await VehicleAllotment.findOne({ trackingVehicle: fresh.trackingVehicle, status: { $in: CURRENT_ALLOTMENT } }).select("driver vehicle activeDriver status").lean();
+  if (!holdsDriver(active) || String(active.driver) !== String(fresh.driver) || String(active.vehicle) !== String(fresh.vehicle)) throw new AppError("This vehicle and driver allocation is no longer active", 409);
   const budget: any = await Budget.findOne({ vehicle: fresh.trackingVehicle }).select("approvalStatus approvedVersion currentVersion").lean();
   if (!budget || budget.approvalStatus !== "APPROVED" || budget.approvedVersion !== budget.currentVersion) throw new AppError("The latest budget of this project is not approved by RSOM", 409);
   return fresh;
@@ -399,8 +400,8 @@ export async function resubmitClearance(id: string, input: unknown, username: st
   const remarks = typeof b.remarks === "string" && b.remarks.trim() ? b.remarks.trim().slice(0, 500) : null;
   const c = await loadOne(id);
   if (c.status !== "REJECTED") throw new AppError(c.status === "YET_TO_APPROVE" ? "This allocation is already waiting for RSA approval" : "Only a rejected allocation can be resubmitted", 409);
-  const a: any = await VehicleAllotment.findOne({ trackingVehicle: c.trackingVehicle, status: "ACTIVE" }).lean();
-  if (!a || !a.activeDriver) throw new AppError("No active vehicle and driver allocation exists; allot a vehicle and driver before resubmitting", 409);
+  const a: any = await VehicleAllotment.findOne({ trackingVehicle: c.trackingVehicle, status: { $in: CURRENT_ALLOTMENT } }).lean();
+  if (!holdsDriver(a)) throw new AppError("No active vehicle and driver allocation exists; allot a vehicle and driver before resubmitting", 409);
   const budget: any = await Budget.findOne({ vehicle: c.trackingVehicle }).lean();
   if (!budget || budget.approvalStatus !== "APPROVED" || budget.approvedVersion !== budget.currentVersion) throw new AppError("The latest budget of this project is not approved by RSOM", 409);
   const proj: any = await TrackingProject.findById(a.project).lean();

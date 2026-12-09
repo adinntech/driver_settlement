@@ -69,6 +69,7 @@ function History() {
             <option value="">Allotment status</option>
             <option value="ACTIVE">Active</option>
             <option value="RELEASED">Released</option>
+            <option value="HISTORICAL">Historical</option>
             <option value="CHANGED">Changed</option>
           </Select>
           <DateInput value={f.from} onChange={(e) => set("from", e.target.value)} aria-label="Allotted from" title="Allotted from" />

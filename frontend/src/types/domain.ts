@@ -267,7 +267,7 @@ export interface Allotment {
   projectStart?: string | null; projectEnd?: string | null;
   requestedVehicleType?: string | null;
   allottedAt: string; expectedReleaseAt?: string | null; nextAvailableAt: string | null; remarks?: string | null;
-  status: "ACTIVE" | "RELEASED" | "CHANGED"; releasedAt?: string; releaseReason?: string; source?: string;
+  status: "ACTIVE" | "RELEASED" | "CHANGED" | "HISTORICAL"; releasedAt?: string; releaseReason?: string; source?: string;
   previousAllotment?: string; changedFromVehicleNo?: string; changeReason?: string; changeRemarks?: string; changeAttachments: Attachment[]; changedAt?: string;
   driver?: string; driverNumber?: string; driverName?: string; driverType?: string; driverMobile?: string; driverAssignedAt?: string; driverAssignedBy?: string; driverReleasedAt?: string;
   createdBy: string; updatedBy: string; createdAt: string; updatedAt: string;

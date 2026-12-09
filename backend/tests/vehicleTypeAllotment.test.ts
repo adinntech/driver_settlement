@@ -61,7 +61,9 @@ test("every vehicle type can be saved; a final record needs one of them", async 
   await Vehicle.deleteMany({});
 });
 
-test("only available vehicles of the exact type are offered and accepted", async () => {
+test("only available vehicles of the exact type are offered and accepted", async (t) => {
+  dataEntry.enabled = false; // production rules: a vehicle in use is neither offered nor accepted (data entry mode enters it as HISTORICAL)
+  t.after(() => { dataEntry.enabled = true; });
   const [a, b, c] = [await vehicle(WANT), await vehicle(WANT), await vehicle(WANT)];
   const other = await vehicle("L Model Box Roof");
   const legacy = await vehicle(WANT);
@@ -102,7 +104,9 @@ test("TN58BH5459: an Active, Available Now vehicle is found by full or partial n
   await Vehicle.updateOne({ _id: busy._id }, { "availability.status": "IN_USE" });
   const pif = tvs[2].pifNumber;
   const search = async (q: string) => (await searchAvailableVehicles(q, 8, new Date(), pif)).map((x) => x.vehicleNo);
-  for (const q of ["TN58BH5459", "tn 58 bh-5459", "5459", "58BH", ""]) assert.deepEqual(await search(q), ["TN58BH5459"], q);
+  // data entry mode also offers a vehicle live elsewhere (entered as a HISTORICAL allotment); inactive and wrong-type ones stay out
+  for (const q of ["TN58BH5459", "tn 58 bh-5459", "5459"]) assert.deepEqual(await search(q), ["TN58BH5459"], q);
+  for (const q of ["58BH", ""]) assert.deepEqual(await search(q), ["TN58BH5459", "TN58BH5462"], q);
 
   dataEntry.enabled = false; // production mode still waits for the available-from moment
   try {
@@ -111,6 +115,9 @@ test("TN58BH5459: an Active, Available Now vehicle is found by full or partial n
   } finally { dataEntry.enabled = true; }
 
   assert.equal((await allot(v, tvs[2])).vehicleNo, "TN58BH5459");
-  assert.deepEqual(await search("5459"), [], "allotted vehicles are no longer offered");
-  await assert.rejects(allot(v, tvs[1]), /already in use/);
+  dataEntry.enabled = false; // production rules: an allotted vehicle is not offered and cannot take a second project
+  try {
+    assert.deepEqual(await search("5459"), [], "allotted vehicles are no longer offered");
+    await assert.rejects(allot(v, tvs[1]), /already in use/);
+  } finally { dataEntry.enabled = true; }
 });

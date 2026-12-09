@@ -3,8 +3,8 @@ import { deductionValue, validateDeduction } from "./driverBank";
 import { formatDateTime } from "./format";
 import { autoDate, dataEntry, withCurrentTimes } from "./dataEntry";
 
-export type AllotStatus = "ACTIVE" | "RELEASED" | "CHANGED";
-export const ALLOT_STATUS_LABEL: Record<AllotStatus, string> = { ACTIVE: "Active", RELEASED: "Released", CHANGED: "Changed" };
+export type AllotStatus = "ACTIVE" | "RELEASED" | "CHANGED" | "HISTORICAL";
+export const ALLOT_STATUS_LABEL: Record<AllotStatus, string> = { ACTIVE: "Active", RELEASED: "Released", CHANGED: "Changed", HISTORICAL: "Historical" };
 export const EVENT_LABEL: Record<string, string> = {
   ALLOTTED: "Vehicle allotted", VEHICLE_CHANGED: "Vehicle changed", RELEASED: "Vehicle released", EXTENDED: "Project extended / schedule changed",
   DRIVER_ASSIGNED: "Driver assigned", DRIVER_CHANGED: "Driver changed", DRIVER_RELEASED: "Driver released", DRIVER_BANK_UPDATED: "Driver bank details updated",
