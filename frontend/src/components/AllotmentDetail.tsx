@@ -90,8 +90,8 @@ export function DriverChanges({ events }: { events: AllotmentDetailData["events"
             return (
               <tr key={e._id}>
                 <td>{fmtInstant(e.createdAt)}</td>
-                <td>{[x.from?.driverNumber, x.from?.driverName].filter(Boolean).join(" · ") || "—"}</td>
-                <td>{[x.to?.driverNumber, x.to?.driverName].filter(Boolean).join(" · ") || "—"}</td>
+                <td>{[x.from?.driverNumber, x.from?.driverName, x.from?.oldDriverCode ? `(Old: ${x.from.oldDriverCode})` : ""].filter(Boolean).join(" · ") || "—"}</td>
+                <td>{[x.to?.driverNumber, x.to?.driverName, x.to?.oldDriverCode ? `(Old: ${x.to.oldDriverCode})` : ""].filter(Boolean).join(" · ") || "—"}</td>
                 <td><ReadMore>{x.reason}{x.remarks ? ` — ${x.remarks}` : ""}</ReadMore></td>
                 <td data-deduction>{formatDeduction(Number(x.travelAmountDeduction ?? 0))}</td>
                 <td>{who(e.username)}</td>

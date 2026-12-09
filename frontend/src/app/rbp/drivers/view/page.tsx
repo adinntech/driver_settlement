@@ -33,7 +33,7 @@ function View() {
         <div>
           <Link href="/rbp/drivers" className="back">← Back to drivers</Link>
           <h1>{res.data.driverName}</h1>
-          <p className="muted">{res.data.driverNumber}</p>
+          <p className="muted">{res.data.driverNumber}{res.data.oldDriverCode ? ` (Old: ${res.data.oldDriverCode})` : ""}</p>
         </div>
         <Link href={`/rbp/drivers/edit?id=${res.data._id}`} className="btn btn-primary">Edit Driver</Link>
       </div>

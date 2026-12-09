@@ -33,7 +33,7 @@ export function ProjectHeader({ ctx }: { ctx: RsaContext }) {
         <div><span>Vehicle No:</span> <strong>{ctx.vehicle.vehicleNo}</strong></div>
         {ctx.requestedVehicleType && <div><span>Vehicle Type:</span> <strong>{ctx.requestedVehicleType}</strong></div>}
         <div><span>Client Name:</span> <strong>{ctx.clientName}</strong></div>
-        <div><span>Driver:</span> <strong>{ctx.driver.driverNumber} · {ctx.driver.driverName}</strong></div>
+        <div><span>Driver:</span> <strong>{ctx.driver.driverNumber} · {ctx.driver.driverName}{ctx.driver.oldDriverCode ? ` (Old: ${ctx.driver.oldDriverCode})` : ""}</strong></div>
         <div><span>Project Type:</span> <strong>{PAYMENT_FOR_LABEL[ctx.projectType]}</strong></div>
       </div>
       <div className="rsa-head-no"><span>Payment No:</span> <strong>Generated on save</strong></div>
@@ -307,7 +307,7 @@ export function BudgetModal({ tvId, onClose }: { tvId: string; onClose: () => vo
 }
 
 interface DriverView {
-  driverNumber: string; driverName: string; driverType: string; mobileNumber: string; perDaySalary: number;
+  driverNumber: string; oldDriverCode?: string | null; driverName: string; driverType: string; mobileNumber: string; perDaySalary: number;
   bank: { accountName: string | null; bankName: string | null; accountNumber: string | null; ifscCode: string | null };
   availability: { status: string | null; projectName: string | null; trackupNumber: string | null; projectFrom: string | null; projectTo: string | null } | null;
   advances: { _id: string; advanceOn?: string | null; submittedAt: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number; finalAdvanceAmount: number; submittedBy: string }[];
@@ -318,7 +318,7 @@ export function DriverBody({ d }: { d: DriverView }) {
   return (
     <div data-section="driver-view">
       <dl className="kv">
-        <KV k="Driver Number" v={<strong className="num">{d.driverNumber}</strong>} />
+        <KV k="Driver Number" v={<strong className="num">{d.driverNumber}</strong>} /><KV k="Old Driver Code" v={<span className="num">{d.oldDriverCode || "—"}</span>} />
         <KV k="Driver Name" v={d.driverName} />
         <KV k="Driver Type" v={d.driverType === "ACTING_DRIVER" ? "Acting Driver" : d.driverType === "COMPANY_DRIVER" ? "Company Driver" : null} />
         <KV k="Mobile Number" v={d.mobileNumber} />
@@ -356,12 +356,12 @@ export function DriverModal({ tvId, onClose }: { tvId: string; onClose: () => vo
   );
 }
 
-interface Eligibility { driverNumber: string; driverName: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number; halfEligibleAmount: number; finalAdvanceAmount: number }
+interface Eligibility { driverNumber: string; oldDriverCode?: string | null; driverName: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number; halfEligibleAmount: number; finalAdvanceAmount: number }
 export function EligibilityResult({ r }: { r: Eligibility }) {
   const m = (n: number) => money(Math.round(n * 100));
   return (
     <dl className="kv" data-section="eligibility-result">
-      <KV k="Driver" v={`${r.driverNumber} · ${r.driverName}`} />
+      <KV k="Driver" v={`${r.driverNumber} · ${r.driverName}${r.oldDriverCode ? ` (Old: ${r.oldDriverCode})` : ""}`} />
       <KV k="Overall Working Days" v={r.workingDays} />
       <KV k="Per Day Salary" v={m(r.perDaySalary)} />
       <KV k="Eligible Advance Amount" v={m(r.eligibleAdvanceAmount)} />
@@ -544,7 +544,7 @@ export default function RsaPaymentScreen({ tvId, onClose, onSaved }: { tvId: str
       {confirm && (
         <Modal title="Confirm Payment" onClose={() => setConfirm(false)}>
           <dl className="kv allot-proj" data-step="summary">
-            <KV k="Trackup Number" v={c.trackupNumber} /><KV k="PIF Number" v={c.pifNumber} /><KV k="Vehicle" v={c.vehicle.vehicleNo} /><KV k="Driver" v={`${c.driver.driverNumber} · ${c.driver.driverName}`} />
+            <KV k="Trackup Number" v={c.trackupNumber} /><KV k="PIF Number" v={c.pifNumber} /><KV k="Vehicle" v={c.vehicle.vehicleNo} /><KV k="Driver" v={`${c.driver.driverNumber} · ${c.driver.driverName}${c.driver.oldDriverCode ? ` (Old: ${c.driver.oldDriverCode})` : ""}`} />
             <KV k="Payment For" v={PAYMENT_FOR_LABEL[c.paymentFor]} /><KV k="Cash In Hand" v={form.cashInHand ? "Yes" : "No"} />
             <KV k="Fuel Cost" v={money(t.diesel)} /><KV k="Food Allowance" v={money(amountPaise(form.foodAmount) ?? 0)} /><KV k="Salary Advance" v={money(amountPaise(form.salaryAdvance) ?? 0)} />
             <KV k="Expenses (net)" v={money(t.expenseNet)} /><KV k="Total Payable" v={<strong>{money(t.total)}</strong>} />

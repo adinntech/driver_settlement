@@ -5,6 +5,7 @@ import { config } from "./config/index.js";
 import routes from "./routes/index.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { fillCurrentTimes } from "./utils/businessDate.js";
+import { oldDriverCodes } from "./middleware/oldDriverCodes.js";
 
 const app = express();
 
@@ -28,7 +29,7 @@ app.use(
   express.static(config.storage.localDir, { index: false, dotfiles: "deny" }),
 );
 
-app.use("/api", routes);
+app.use("/api", oldDriverCodes, routes);
 
 app.use(notFound);
 app.use(errorHandler);

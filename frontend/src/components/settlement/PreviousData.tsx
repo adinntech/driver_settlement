@@ -64,7 +64,7 @@ export function PreviousDataTable({ entries, onAction }: { entries: PreviousEntr
   );
 }
 
-interface Identity { trackingVehicle: string; driverNumber: string; driverName: string; trackupNumber: string; pifNumber: string; vehicleNo: string }
+interface Identity { trackingVehicle: string; driverNumber: string; oldDriverCode?: string | null; driverName: string; trackupNumber: string; pifNumber: string; vehicleNo: string }
 type Saved = { suspense: SuspenseRecords };
 const url = (who: Identity) => `/settlements/projects/${who.trackingVehicle}/previous-data`;
 
@@ -183,7 +183,7 @@ export function PreviousDataForm({ who, mode, entry, onSaved, onCancel }: { who:
     <>
       <h4 className="sub">{mode === "CORRECT" ? `Correct entry (creates revision ${old!.revision + 1}; earlier values are kept)` : mode === "EDIT" ? "Edit draft" : "Add Previous Data"}</h4>
       <dl className="kv">
-        {([["Driver Number", who.driverNumber], ["Driver Name", who.driverName], ["Project / Trackup Number", who.trackupNumber], ["PIF Number", who.pifNumber], ["Vehicle Number", who.vehicleNo]] as const).map(([k, v]) => (
+        {([["Driver Number", who.driverNumber], ["Driver Name", who.driverName], ["Old Driver Code", who.oldDriverCode ?? "—"], ["Project / Trackup Number", who.trackupNumber], ["PIF Number", who.pifNumber], ["Vehicle Number", who.vehicleNo]] as const).map(([k, v]) => (
           <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
         ))}
       </dl>

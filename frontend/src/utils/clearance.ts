@@ -16,7 +16,7 @@ export interface ClearanceRow {
   submittedOn?: string | null;
   deliveredOn?: string | null;
   _id: string; trackupNumber: string; pifNumber: string; billNumber: string | null; projectType: "ROADSHOW" | "SIGNAGE" | null; clientName: string | null;
-  vehicleNo: string; driverNumber: string; driverName: string; outstandingAdvance: number | null; financialStatus: FinancialStatus | null; status: ClearanceStatus;
+  vehicleNo: string; driverNumber: string; oldDriverCode?: string | null; driverName: string; outstandingAdvance: number | null; financialStatus: FinancialStatus | null; status: ClearanceStatus;
   version: number; submittedAt: string; submittedBy: string; reviewedAt: string | null; reviewedBy: string | null; rejectionReason: string | null;
   projectName?: string | null; deliveryStatus?: DeliveryStatus | null; deliveredAt?: string | null; deliveredBy?: string | null; approvedAt?: string | null; approvedBy?: string | null;
 }
@@ -45,13 +45,13 @@ export interface ClearanceDetail extends ClearanceRow {
     expectedReleaseAt: string | null; nextAvailableAt: string | null; documents: { section: string; nextRenewalDate: string | null; attachment: { name: string; url: string } | null }[];
   };
   driver: {
-    _id: string; driverNumber: string; driverName: string; driverType: string | null; mobileNumber: string | null; licenceNumber: string | null; licenceType: string | null; licenceExpiryDate: string | null;
+    _id: string; driverNumber: string; oldDriverCode?: string | null; driverName: string; driverType: string | null; mobileNumber: string | null; licenceNumber: string | null; licenceType: string | null; licenceExpiryDate: string | null;
     availabilityStatus: string | null; assignedAt: string | null; assignedBy: string | null; remarks: string | null;
     bank: { accountName: string | null; bankName: string | null; accountNumber: string | null; ifscCode: string | null };
   };
   financial: ClearanceFinancial;
   rejection: { reason: string | null; remarks: string | null; rejectedBy: string | null; rejectedAt: string | null } | null;
-  current: { allotmentId: string; vehicleNo: string; driverNumber: string | null; driverName: string | null; hasDriver: boolean } | null;
+  current: { allotmentId: string; vehicleNo: string; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null; hasDriver: boolean } | null;
   allocationActive: boolean; changedSinceSubmission: boolean; canApprove: boolean; approveBlockedReason: string | null; canResubmit: boolean; history: ClearanceHistoryRow[];
   // present on the RBP (Vehicle Deliver) detail only
   canDeliver?: boolean; delivery?: DeliveryRecord | null; deliveryHistory?: DeliveryHistoryRow[];

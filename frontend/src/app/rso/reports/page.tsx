@@ -21,7 +21,7 @@ const REPORTS: { kind: Kind; label: string; hint: string; dates: boolean; cols: 
     kind: "approved-payments", label: "Approved Payment Report", hint: "Approved and paid daily and final payments.", dates: true,
     cols: [
       { key: "paymentNumber", label: "Payment No" }, { key: "category", label: "Category" }, { key: "projectType", label: "Vertical" }, { key: "status", label: "Status" }, { key: "clientName", label: "Client" }, { key: "vehicleNo", label: "Vehicle" },
-      { key: "driverName", label: "Driver" }, { key: "fromDate", label: "From", type: "date" }, { key: "toDate", label: "To", type: "date" }, { key: "amount", label: "Amount", type: "money" }, { key: "reason", label: "Reason (Daily)" },
+      { key: "driverName", label: "Driver" }, { key: "oldDriverCode", label: "Old Driver Code" }, { key: "fromDate", label: "From", type: "date" }, { key: "toDate", label: "To", type: "date" }, { key: "amount", label: "Amount", type: "money" }, { key: "reason", label: "Reason (Daily)" },
       { key: "approvedBy", label: "Approved By" }, { key: "approvedAt", label: "Approved On", type: "datetime" }, { key: "referenceNumber", label: "Ref. No." },
       { key: "referenceDate", label: "Ref. Date", type: "date" }, { key: "paymentMode", label: "Mode" }, { key: "paymentDate", label: "Pay. Date", type: "date" },
     ],
@@ -48,7 +48,7 @@ const REPORTS: { kind: Kind; label: string; hint: string; dates: boolean; cols: 
   {
     kind: "driver-salary", label: "Driver Salary Report", hint: "Approved final settlements. Download each driver's salary statement as a PDF.", dates: true,
     cols: [
-      { key: "paymentNumber", label: "DSE No" }, { key: "driverNumber", label: "Driver Code" }, { key: "driverName", label: "Driver" }, { key: "vehicleNo", label: "Vehicle" }, { key: "clientName", label: "Client" }, { key: "projectType", label: "Vertical" },
+      { key: "paymentNumber", label: "DSE No" }, { key: "driverNumber", label: "Driver Code" }, { key: "driverName", label: "Driver" }, { key: "oldDriverCode", label: "Old Driver Code" }, { key: "vehicleNo", label: "Vehicle" }, { key: "clientName", label: "Client" }, { key: "projectType", label: "Vertical" },
       { key: "onRoadDays", label: "Days", type: "num" }, { key: "extraKmPerDay", label: "Extra KM/Day", type: "num" }, { key: "totalAllowedKm", label: "Allowed KM", type: "num" },
       { key: "actualKm", label: "Actual KM", type: "num" }, { key: "excessKm", label: "Excess KM", type: "num" }, { key: "gross", label: "Gross", type: "money" }, { key: "totalDeduction", label: "Deduction", type: "money" },
       { key: "suspenseAmount", label: "Suspense", type: "money" }, { key: "netAmount", label: "Net", type: "money" }, { key: "status", label: "Status" },

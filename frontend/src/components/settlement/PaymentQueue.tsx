@@ -204,11 +204,11 @@ export function PaymentQueue({ mode, defaultCategory = "", toolbar, reloadKey = 
                       {mode !== "completed" && <td><CategoryTag c={p.category} /></td>}
                       <td><div>{d(p.clientName)}</div><small className="muted">{[p.trackupNumber, p.pifNumber].filter(Boolean).join(" · ")}</small></td>
                       {mode === "completed" ? (
-                        <td><div>{d(p.driverName)}</div><small className="muted">{d(p.driverNumber)} · {d(p.vehicleNo)}</small></td>
+                        <td><div>{d(p.driverName)}</div><small className="muted">{d(p.driverNumber)}{p.oldDriverCode ? ` (Old: ${p.oldDriverCode})` : ""} · {d(p.vehicleNo)}</small></td>
                       ) : (
                         <>
                           <td>{d(p.vehicleNo)}</td>
-                          <td><div>{d(p.driverName)}</div><small className="muted">{d(p.driverNumber)}</small></td>
+                          <td><div>{d(p.driverName)}</div><small className="muted">{d(p.driverNumber)}{p.oldDriverCode ? ` (Old: ${p.oldDriverCode})` : ""}</small></td>
                         </>
                       )}
                       {mode !== "completed" && <td className="ds-nowrap">{formatDate(p.fromDate)}<br /><small className="muted">to {formatDate(p.toDate)}</small></td>}
@@ -327,7 +327,7 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
             <h4>Project, vehicle &amp; driver</h4>
             <KV items={[
               ["Trackup No", p.trackupNumber], ["PIF No", p.pifNumber], ["JS No", p.jsNumber], ["Client", p.clientName], ["Project Type", p.projectType === "ROADSHOW" ? "RoadShow" : "Signage"],
-              ["Vehicle No", p.vehicleNo], ["Driver", `${d(p.driverName)} (${d(p.driverNumber)})`], ["Period", `${formatDate(p.fromDate)} to ${formatDate(p.toDate)}`],
+              ["Vehicle No", p.vehicleNo], ["Driver", `${d(p.driverName)} (${d(p.driverNumber)})${p.oldDriverCode ? ` (Old: ${p.oldDriverCode})` : ""}`], ["Period", `${formatDate(p.fromDate)} to ${formatDate(p.toDate)}`],
               ["Bank", p.bank ? `${d(p.bank.bankName)} · ${d(p.bank.accountNumber)} · ${d(p.bank.ifscCode)}` : "-"],
             ]} />
           </section>

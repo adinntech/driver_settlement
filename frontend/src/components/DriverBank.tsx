@@ -29,7 +29,7 @@ export function DriverBankPanel({
   return (
     <div className="drv-bank" data-section="bank-details" data-driver={bank.driverId}>
       <div className="drv-bank-head">
-        <h4 className="sub">Bank Details · {bank.driverNumber}</h4>
+        <h4 className="sub">Bank Details · {bank.driverNumber}{bank.oldDriverCode ? ` (Old: ${bank.oldDriverCode})` : ""}</h4>
         {!editing && <button type="button" className="btn btn-outline btn-sm" onClick={onEdit}>{bank.hasBankDetails ? "Edit Bank Details" : "Add Bank Details"}</button>}
       </div>
       {!editing ? (

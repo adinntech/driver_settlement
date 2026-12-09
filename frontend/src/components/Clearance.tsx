@@ -64,10 +64,10 @@ export function ClearanceFiltersBar({ f, onChange, onClear, searchHint, mode = "
 }
 
 export const RSA_COLUMNS = [
-  "Trackup Number", "PIF Number", "Vertical", "Client / Billing Name", "Vehicle Number", "Driver Number", "Driver Name", "Advance Amount", "Approval Status", "Allocated Date", "Actions",
+  "Trackup Number", "PIF Number", "Vertical", "Client / Billing Name", "Vehicle Number", "Driver Number", "Driver Name", "Old Driver Code", "Advance Amount", "Approval Status", "Allocated Date", "Actions",
 ] as const;
 export const RBP_COLUMNS = [
-  "Trackup Number", "PIF Number", "Vertical", "Client / Billing Name", "Vehicle Number", "Driver Number", "Driver Name", "RSA Approval Status", "Delivery Status", "RSA Approved Date", "Delivered Date", "Actions",
+  "Trackup Number", "PIF Number", "Vertical", "Client / Billing Name", "Vehicle Number", "Driver Number", "Driver Name", "Old Driver Code", "RSA Approval Status", "Delivery Status", "RSA Approved Date", "Delivered Date", "Actions",
 ] as const;
 
 export function ClearanceTable({ items, mode, hrefFor }: { items: ClearanceRow[]; mode: "RSA" | "RBP"; hrefFor: (id: string) => string }) {
@@ -85,7 +85,7 @@ export function ClearanceTable({ items, mode, hrefFor }: { items: ClearanceRow[]
               <td className="cell-text">{dash(c.clientName)}</td>
               <td>{c.vehicleNo}</td>
               <td>{c.driverNumber}</td>
-              <td className="cell-text">{c.driverName}</td>
+              <td className="cell-text">{c.driverName}</td><td>{c.oldDriverCode || "—"}</td>
               {mode === "RSA" ? (
                 <>
                   <td className={c.financialStatus === "OUTSTANDING" ? "text-danger" : undefined}>{outstandingText(c.outstandingAdvance, c.financialStatus)}</td>
@@ -231,7 +231,7 @@ export function DetailSections({ d }: { d: ClearanceDetail }) {
       <section className="card cl-section" data-section="driver-information">
         <h3>Driver Information</h3>
         <dl className="kv">
-          <KV k="Driver Number" v={dr.driverNumber} /><KV k="Driver Name" v={dr.driverName} /><KV k="Driver Type" v={dr.driverType ? DRIVER_TYPE[dr.driverType] ?? dr.driverType : null} />
+          <KV k="Driver Number" v={dr.driverNumber} /><KV k="Old Driver Code" v={dr.oldDriverCode || "—"} /><KV k="Driver Name" v={dr.driverName} /><KV k="Driver Type" v={dr.driverType ? DRIVER_TYPE[dr.driverType] ?? dr.driverType : null} />
           <KV k="Mobile Number" v={dr.mobileNumber} /><KV k="Driving Licence" v={[dr.licenceNumber, dr.licenceType].filter(Boolean).join(" · ") || null} /><KV k="Licence Expiry" v={formatDate(dr.licenceExpiryDate)} />
           <KV k="Driver Availability Status" v={dr.availabilityStatus} /><KV k="Driver Assigned Date & Time" v={formatDateTime(dr.assignedAt)} /><KV k="Driver Remarks" v={dr.remarks && <ReadMore>{dr.remarks}</ReadMore>} />
           <KV k="Bank" v={[dr.bank.bankName, dr.bank.accountNumber, dr.bank.ifscCode].filter(Boolean).join(" · ") || null} />

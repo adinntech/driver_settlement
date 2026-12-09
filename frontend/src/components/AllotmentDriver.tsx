@@ -20,7 +20,7 @@ export function AllotmentDriverCell({ allotment }: { allotment: AllotmentRef | n
   return (
     <div className="av-cell" data-driver="assigned">
       <strong className="num">{d.driverNumber}</strong>
-      <small>{d.driverName}</small>
+      <small>{d.driverName}</small>{d.oldDriverCode && <small className="muted">Old: {d.oldDriverCode}</small>}
       <small className="muted">{d.driverType ? DRIVER_TYPE_TEXT[d.driverType] ?? d.driverType : ""}</small>
     </div>
   );
@@ -40,7 +40,7 @@ export function AllotmentDriverSection({ d, onAssign, onChange }: { d: Allotment
         <p className="muted" data-driver="none">Driver Not Assigned</p>
       ) : (
         <dl className="kv" data-driver={dr.active ? "assigned" : "released"}>
-          <KV k="Driver Number" v={<strong className="num">{dr.driverNumber}</strong>} />
+          <KV k="Driver Number" v={<strong className="num">{dr.driverNumber}</strong>} /><KV k="Old Driver Code" v={<span className="num">{dr.oldDriverCode || "—"}</span>} />
           <KV k="Driver Name" v={dr.driverName} />
           <KV k="Driver Type" v={dr.driverType ? DRIVER_TYPE_TEXT[dr.driverType] ?? dr.driverType : null} />
           <KV k="Mobile Number" v={dr.mobileNumber} />

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import PDFDocument from "pdfkit";
+import { addOldDriverCodes } from "../middleware/oldDriverCodes.js";
 import { config } from "../config/index.js";
 import { Driver } from "../models/Driver.js";
 import { countedHistorical } from "../models/HistoricalSuspense.js";
@@ -149,7 +150,7 @@ export async function paymentDetailsPdf(tvId: string): Promise<{ name: string; b
   const { groups } = await suspenseFor(tvId, ctx._raw.driver, campaignFrom(proj));
   const buffer = await renderPaymentDetails({
     vertical: verticalLabel(ctx.projectType),
-    client: ctx.clientName ?? "", vehicle: ctx.vehicle.vehicleNo ?? "", driver: [ctx.driver.driverNumber, ctx.driver.driverName].filter(Boolean).join("/"),
+    client: ctx.clientName ?? "", vehicle: ctx.vehicle.vehicleNo ?? "", driver: [ctx.driver.driverNumber, ctx.driver.driverName].filter(Boolean).join("/") + (driver?.oldDriverCode ? ` (Old: ${driver.oldDriverCode})` : ""),
     accountName: driver?.accountName ?? "", accountNo: driver?.accountNumber ?? "", bank: driver?.bankName ?? "",
   }, groups);
   return { name: fileName(ctx.vehicle.vehicleNo), buffer };
@@ -172,13 +173,13 @@ export async function settlementSuspense(id: string) {
 /** The heading of a saved settlement's statement: its own driver, vehicle and bank snapshot. */
 const settlementHead = (p: any): DetailHead => ({
   vertical: verticalLabel(p.projectType),
-  client: p.clientName ?? "", vehicle: p.vehicleNo ?? "", driver: [p.driverNumber, p.driverName].filter(Boolean).join("/"),
+  client: p.clientName ?? "", vehicle: p.vehicleNo ?? "", driver: [p.driverNumber, p.driverName].filter(Boolean).join("/") + (p.oldDriverCode ? ` (Old: ${p.oldDriverCode})` : ""),
   accountName: p.bank?.accountName ?? "", accountNo: unseal(p.bank?.account) ?? "", bank: p.bank?.bankName ?? "",
 });
 
 export async function settlementSuspensePdf(id: string): Promise<{ name: string; buffer: Buffer }> {
   const { p, groups } = await ofSettlement(id);
-  const buffer = await renderPaymentDetails(settlementHead(p), groups);
+  const buffer = await renderPaymentDetails((await addOldDriverCodes(p), settlementHead(p)), groups);
   return { name: fileName(p.vehicleNo), buffer };
 }
 
@@ -188,6 +189,6 @@ export async function settlementSuspenseExcel(id: string): Promise<{ name: strin
   const saved = p.data?.suspenseAmount ?? 0;
   if (paiseOf(total) !== paiseOf(saved))
     throw new AppError(`The suspense records now total ₹${money(paiseOf(total))}, but ₹${money(paiseOf(saved))} is saved on this settlement; the Excel file was not created`, 409);
-  const buffer = await renderPaymentDetailsExcel(settlementHead(p), groups);
+  const buffer = await renderPaymentDetailsExcel((await addOldDriverCodes(p), settlementHead(p)), groups);
   return { name: `${String(p.paymentNumber).replace(/[^A-Za-z0-9]+/g, "-")}-Suspense-Records.xlsx`, buffer };
 }

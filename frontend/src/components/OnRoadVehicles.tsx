@@ -15,7 +15,7 @@ import { dailyPaymentHref, paymentsBase } from "@/utils/settlement";
 export interface OnRoadRow {
   deliveredOn?: string | null;
   clearanceId: string; trackingVehicle: string; allotment: string; trackupNumber: string; pifNumber: string;
-  projectType: string | null; clientName: string | null; projectName: string | null; vehicleNo: string | null; driverNumber: string | null; driverName: string | null;
+  projectType: string | null; clientName: string | null; projectName: string | null; vehicleNo: string | null; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null;
   campaignFromDate: string | null; campaignToDate: string | null; deliveredAt: string | null; deliveredBy: string | null;
   requestedVehicleType?: string | null;
   dailyPayments: { count: number; pending: number; rejected: number; lastPaidUpTo: string | null };
@@ -102,7 +102,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
                     <td>{r.clientName ?? "—"}</td>
                     <td>{r.projectType === "ROADSHOW" ? "Roadshow" : r.projectType === "SIGNAGE" ? "Signage" : "—"}</td>
                     <td className="num">{r.vehicleNo ?? "—"}{r.requestedVehicleType && <><br /><small className="muted">{r.requestedVehicleType}</small></>}</td>
-                    <td>{r.driverName ?? "—"}{r.driverNumber ? <small className="muted"> · {r.driverNumber}</small> : null}</td>
+                    <td>{r.driverName ?? "—"}{r.driverNumber ? <small className="muted"> · {r.driverNumber}{r.oldDriverCode ? ` (Old: ${r.oldDriverCode})` : ""}</small> : null}</td>
                     <td>{r.campaignFromDate ? `${formatDate(r.campaignFromDate)} → ${formatDate(r.campaignToDate)}` : "—"}</td>
                     <td><div className="av-cell"><span>{formatDateTime(r.deliveredOn ?? r.deliveredAt)}</span>{r.deliveredBy && <small>by {r.deliveredBy}</small>}</div></td>
                     <td>{dailyPaymentText(r.dailyPayments)}</td>

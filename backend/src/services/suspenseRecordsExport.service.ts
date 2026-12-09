@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import PDFDocument from "pdfkit";
+import { oldCodeSuffix } from "../middleware/oldDriverCodes.js";
 import ExcelJS from "exceljs";
 import { config } from "../config/index.js";
 import { AppError } from "../utils/AppError.js";
@@ -153,7 +154,7 @@ async function ofProject(tvId: string) {
   const client = ctx.clientName ?? "";
   const head: SuspenseHead = {
     client, vertical: verticalLabel(ctx.projectType) ?? "", project: projectName(proj, client, ctx.trackupNumber ?? ""), trackup: ctx.trackupNumber ?? "",
-    pif: ctx.pifNumber ?? "", vehicle: ctx.vehicle?.vehicleNo ?? "", driver: [ctx.driver?.driverNumber, ctx.driver?.driverName].filter(Boolean).join(" / "),
+    pif: ctx.pifNumber ?? "", vehicle: ctx.vehicle?.vehicleNo ?? "", driver: [ctx.driver?.driverNumber, ctx.driver?.driverName].filter(Boolean).join(" / ") + (await oldCodeSuffix(ctx.driver?.driverNumber)),
   };
   return { head, rows, total, file: slug(String(ctx.vehicle?.vehicleNo ?? "")) };
 }
@@ -168,7 +169,7 @@ async function ofSettlement(id: string) {
   const client = p.clientName ?? "";
   const head: SuspenseHead = {
     client, vertical: verticalLabel(p.projectType) ?? "", project: projectName(proj, client, p.trackupNumber ?? ""), trackup: p.trackupNumber ?? "",
-    pif: p.pifNumber ?? "", vehicle: p.vehicleNo ?? "", driver: [p.driverNumber, p.driverName].filter(Boolean).join(" / "), reference: p.paymentNumber ?? "",
+    pif: p.pifNumber ?? "", vehicle: p.vehicleNo ?? "", driver: [p.driverNumber, p.driverName].filter(Boolean).join(" / ") + (await oldCodeSuffix(p.driverNumber)), reference: p.paymentNumber ?? "",
   };
   return { head, rows, total, file: slug(String(p.paymentNumber ?? p.vehicleNo ?? "")) };
 }

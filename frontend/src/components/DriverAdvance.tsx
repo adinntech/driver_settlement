@@ -55,13 +55,13 @@ export function AdvanceForm({
 /** Confirmation summary shown before anything is saved. */
 export function AdvanceConfirm({
   driver, days, salary, busy, onBack, onConfirm, children,
-}: { driver: Pick<Driver, "driverNumber" | "driverName">; days: string; salary: number; busy?: boolean; onBack: () => void; onConfirm: () => void; children?: React.ReactNode }) {
+}: { driver: Pick<Driver, "driverNumber" | "driverName" | "oldDriverCode">; days: string; salary: number; busy?: boolean; onBack: () => void; onConfirm: () => void; children?: React.ReactNode }) {
   const p = advancePreview(days, salary);
   if (!p) return null;
   return (
     <Modal title="Confirm Advance" onClose={onBack}>
       <dl className="kv allot-proj" data-step="summary">
-        <KV k="Driver Number" v={<strong className="num">{driver.driverNumber}</strong>} />
+        <KV k="Driver Number" v={<strong className="num">{driver.driverNumber}</strong>} /><KV k="Old Driver Code" v={<span className="num">{driver.oldDriverCode || "—"}</span>} />
         <KV k="Driver Name" v={driver.driverName} />
         <KV k="Overall Working Days" v={p.workingDays} />
         <KV k="Per Day Salary" v={money(p.perDaySalary)} />
@@ -126,7 +126,7 @@ export function AdvanceDetail({ a, onClose }: { a: DriverAdvanceRow; onClose: ()
   return (
     <Modal title="Advance Details" onClose={onClose}>
       <dl className="kv allot-proj" data-section="advance-detail">
-        <KV k="Driver Number" v={a.driverNumber} />
+        <KV k="Driver Number" v={a.driverNumber} /><KV k="Old Driver Code" v={a.oldDriverCode || "—"} />
         <KV k="Driver Name" v={a.driverName} />
         <KV k="Submitted" v={formatDateTime(a.advanceOn ?? a.submittedAt)} />
         <KV k="Submitted By" v={a.submittedBy} />

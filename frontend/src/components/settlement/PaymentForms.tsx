@@ -61,7 +61,7 @@ export function ProjectPicker({ kind }: { kind: "daily" | "final" }) {
                     <td>{p.clientName}</td>
                     <td>{verticalLabel(p.projectType)}</td>
                     <td>{d(p.vehicleNo)}</td>
-                    <td>{d(p.driverName)}<br /><small className="muted">{d(p.driverNumber)}</small></td>
+                    <td>{d(p.driverName)}<br /><small className="muted">{d(p.driverNumber)}{p.oldDriverCode ? ` (Old: ${p.oldDriverCode})` : ""}</small></td>
                     <td className="ds-nowrap">{formatDate(p.campaignFromDate)}<br /><small className="muted">to {formatDate(p.campaignToDate)}</small></td>
                     <td className="ds-amt">{formatInr(p.approvedBudgetAmount)}</td>
                     <td><Link className="btn btn-primary btn-sm" href={`${base}/${kind}?tv=${p.trackingVehicle}`}>Select</Link></td>
@@ -118,7 +118,7 @@ function DriverPanel({ tv, onClose }: { tv: string; onClose: () => void }) {
       {r.loading ? <Skeleton /> : r.error ? <ErrorState message={r.error} /> : r.data && (
         <>
           <dl className="ds-kv">
-            <Row k="Driver" v={`${r.data.driverName} (${r.data.driverNumber})`} /><Row k="Type" v={r.data.driverType} /><Row k="Mobile" v={r.data.mobileNumber} />
+            <Row k="Driver" v={`${r.data.driverName} (${r.data.driverNumber})${r.data.oldDriverCode ? ` (Old: ${r.data.oldDriverCode})` : ""}`} /><Row k="Type" v={r.data.driverType} /><Row k="Mobile" v={r.data.mobileNumber} />
             <Row k={salaryLabel(r.data.driverType)} v={formatInr(r.data.perDaySalary)} /><Row k="Bank" v={r.data.bank.bankName} /><Row k="Account" v={r.data.bank.accountNumber} /><Row k="IFSC" v={r.data.bank.ifscCode} />
             <Row k="Allotted" v={formatDateTime(r.data.allotment.driverAssignedAt)} />
           </dl>
@@ -616,7 +616,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
           <div className="fsf-grid fsf-grid-2">
             <div className="fsf-field"><span className="fsf-label">Vehicle No</span><span className="fsf-value">{ctx.vehicleNo}</span></div>
             <div className="fsf-field"><span className="fsf-label">Total Days</span><span className="fsf-value">{d(periodChanged ? days?.calendar : ctx.campaign.totalDays)}</span></div>
-            <div className="fsf-field fsf-span2"><span className="fsf-label">Driver Name</span><span className="fsf-value">{ctx.driverNumber}/{ctx.driverName}</span></div>
+            <div className="fsf-field fsf-span2"><span className="fsf-label">Driver Name</span><span className="fsf-value">{ctx.driverNumber}/{ctx.driverName}{ctx.oldDriverCode ? ` (Old: ${ctx.oldDriverCode})` : ""}</span></div>
             <div className="fsf-field"><span className="fsf-label">Suspense Amt</span><span className="fsf-with-btn"><input className="dsf-in dsf-ro num-input" aria-label="Suspense Amount" readOnly tabIndex={-1} value={money(pv(f.n.suspenseAmount))} title="Calculated from daily payments with a Reference No. / UTR" /><button type="button" className="dsf-btn dsf-btn-amber" title="View advances" aria-label="View suspense records" onClick={() => setPanel("suspense")}><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg></button></span></div>
           </div>
         </section>
@@ -767,7 +767,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       {panel === "suspense" && (
         <Modal title="Suspense Amount (daily payments with Reference No. / UTR)" onClose={() => setPanel(null)} wide>
           <SuspenseTable records={suspense} />
-          {!editReason && <PreviousDataPanel who={{ trackingVehicle: ctx.trackingVehicle, driverNumber: ctx.driverNumber, driverName: ctx.driverName, trackupNumber: ctx.trackupNumber, pifNumber: ctx.pifNumber, vehicleNo: ctx.vehicleNo }}
+          {!editReason && <PreviousDataPanel who={{ trackingVehicle: ctx.trackingVehicle, driverNumber: ctx.driverNumber, oldDriverCode: ctx.oldDriverCode, driverName: ctx.driverName, trackupNumber: ctx.trackupNumber, pifNumber: ctx.pifNumber, vehicleNo: ctx.vehicleNo }}
             total={suspense.total} onSuspense={onSuspense} />}
           <div className="actions-row">
             <button type="button" className="btn btn-outline btn-sm" title="Payment Details of these records"

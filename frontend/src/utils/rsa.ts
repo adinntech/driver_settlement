@@ -6,14 +6,14 @@ export interface RsaOptions { expenseOptions: ExpenseOption[]; dieselPaymentMode
 
 export interface RsaProjectRow {
   trackingVehicle: string; allotment: string; trackupNumber: string; pifNumber: string; projectType: "ROADSHOW" | "SIGNAGE"; clientName: string;
-  projectName: string | null; vehicleNo: string | null; driverNumber: string | null; driverName: string | null; campaignFromDate: string | null; campaignToDate: string | null;
+  projectName: string | null; vehicleNo: string | null; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null; campaignFromDate: string | null; campaignToDate: string | null;
   approvedBudgetAmount: number | null; budgetVersion: number | null; requestedVehicleType?: string | null; vehicleAllottedAt: string | null; driverAssignedAt: string | null; allotmentStatus: string;
   paymentCount: number; paymentStatus: "PENDING" | "ENTERED"; lastPaymentAt: string | null;
 }
 export interface RsaContext extends RsaProjectRow {
   billNumber: string | null; paymentFor: "ROADSHOW" | "SIGNAGE"; entryDateTime: string;
   vehicle: { _id: string; vehicleNo: string; make: string | null; model: string | null; type: string | null };
-  driver: { _id: string; driverNumber: string; driverName: string; driverType: string | null; mobileNumber: string | null };
+  driver: { _id: string; driverNumber: string; oldDriverCode?: string | null; driverName: string; driverType: string | null; mobileNumber: string | null };
 }
 export interface RsaPaymentRow {
   entryOn?: string | null;
@@ -21,7 +21,7 @@ export interface RsaPaymentRow {
   bankName: string | null; chequeNo: string | null; createdBy: string; paymentStatus: string; foodAmount: number; salaryAdvance: number; dieselTotal: number; expenseTotal: number; deductTotal: number;
   dieselEntries: { amount: number; mode: string | null; reference: string | null; entryAt: string }[];
   expenses: { optionKey: string; optionLabel: string; description: string | null; amount: number; deduct: boolean; isDefault: boolean }[];
-  vehicleNo: string | null; driverNumber: string | null; driverName: string | null; clientName: string | null; campaignFromDate: string | null; campaignToDate: string | null;
+  vehicleNo: string | null; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null; clientName: string | null; campaignFromDate: string | null; campaignToDate: string | null;
   pifNumber?: string | null; billNumber?: string | null;
 }
 

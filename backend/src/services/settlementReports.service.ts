@@ -8,6 +8,7 @@ import { PAYMENT_MODE_LABEL, SettlementPayment } from "../models/SettlementPayme
 import { Vehicle } from "../models/Vehicle.js";
 import { AppError } from "../utils/AppError.js";
 import { unseal } from "../utils/secureField.js";
+import { addOldDriverCodes } from "../middleware/oldDriverCodes.js";
 import { asVertical, verticalLabel } from "../utils/vertical.js";
 import { dailyReasonLines, isHighlightedExpense, savedDeductionLines } from "../utils/settlement.js";
 import { CATEGORY_LABEL, ensureDseNumber } from "./settlement.service.js";
@@ -212,6 +213,7 @@ export async function driverSalaryRows(q: ReportQuery) {
 interface Col { header: string; key: string; width?: number; money?: boolean; date?: boolean }
 
 async function workbook(title: string, cols: Col[], rows: Record<string, unknown>[], extra?: (wb: ExcelJS.Workbook) => void): Promise<Buffer> {
+  await addOldDriverCodes(rows); // display only: the Old Driver Code column
   const wb = new ExcelJS.Workbook();
   wb.creator = `${config.companyName} Driver Settlement`;
   wb.created = new Date();
@@ -255,7 +257,7 @@ export function expenseLines(p: any): Record<string, unknown>[] {
 
 const LINE_COLS: Col[] = [
   { header: "Payment No", key: "paymentNumber", width: 20 }, { header: "Category", key: "category", width: 24 }, { header: "Status", key: "status" }, { header: "From", key: "fromDate" }, { header: "To", key: "toDate" },
-  { header: "Driver Code", key: "driverNumber" }, { header: "Driver Name", key: "driverName", width: 22 }, { header: "Client", key: "clientName", width: 24 }, { header: "Vertical", key: "projectType" },
+  { header: "Driver Code", key: "driverNumber" }, { header: "Driver Name", key: "driverName", width: 22 }, { header: "Old Driver Code", key: "oldDriverCode", width: 16 }, { header: "Client", key: "clientName", width: 24 }, { header: "Vertical", key: "projectType" },
   { header: "Vehicle No", key: "vehicleNo", width: 14 }, { header: "PIF No", key: "pifNumber", width: 14 }, { header: "Line Type", key: "lineType" }, { header: "Reason / Category", key: "reason", width: 22 },
   { header: "Description", key: "description", width: 32 }, { header: "Date", key: "lineDate" }, { header: "Qty / Days / Hrs", key: "quantity", width: 16 }, { header: "Cost", key: "cost", money: true },
   { header: "Amount (INR)", key: "amount", money: true, width: 16 }, { header: "Approved Amount", key: "approvedAmount", money: true, width: 16 },
@@ -280,7 +282,7 @@ function expenseLinesSheet(wb: ExcelJS.Workbook, payments: any[]) {
 export const PAYMENT_COLS: Col[] = [
   { header: "Payment No", key: "paymentNumber", width: 20 }, { header: "Category", key: "category", width: 24 }, { header: "Status", key: "status" }, { header: "Trackup No", key: "trackupNumber", width: 16 }, { header: "PIF No", key: "pifNumber", width: 14 },
   { header: "JS No", key: "jsNumber" }, { header: "Client", key: "clientName", width: 24 }, { header: "Vertical", key: "projectType" }, { header: "Vehicle No", key: "vehicleNo", width: 14 },
-  { header: "Driver Code", key: "driverNumber" }, { header: "Driver Name", key: "driverName", width: 22 }, { header: "From", key: "fromDate" }, { header: "To", key: "toDate" },
+  { header: "Driver Code", key: "driverNumber" }, { header: "Driver Name", key: "driverName", width: 22 }, { header: "Old Driver Code", key: "oldDriverCode", width: 16 }, { header: "From", key: "fromDate" }, { header: "To", key: "toDate" },
   { header: "Amount (INR)", key: "amount", money: true, width: 16 }, { header: "Reason", key: "reason", width: 40 }, { header: "Account Name", key: "accountName", width: 22 }, { header: "Bank", key: "bankName", width: 22 }, { header: "IFSC", key: "ifscCode" },
   { header: "Account Number", key: "accountNumber", width: 20 }, { header: "Submitted By", key: "submittedBy" }, { header: "Approved By", key: "approvedBy" }, { header: "Approved On", key: "approvedAt", date: true, width: 18 },
 ];
@@ -310,7 +312,7 @@ export async function reportWorkbook(kind: string, q: ReportQuery): Promise<{ na
     ], await driverListRows(q)) };
   if (kind === "driver-salary")
     return { name: "driver-salary-report", buffer: await workbook("Driver Salary", [
-      { header: "DSE No", key: "paymentNumber", width: 20 }, { header: "Status", key: "status" }, { header: "Driver Code", key: "driverNumber" }, { header: "Driver", key: "driverName", width: 22 },
+      { header: "DSE No", key: "paymentNumber", width: 20 }, { header: "Status", key: "status" }, { header: "Driver Code", key: "driverNumber" }, { header: "Driver", key: "driverName", width: 22 }, { header: "Old Driver Code", key: "oldDriverCode", width: 16 },
       { header: "Vehicle No", key: "vehicleNo", width: 14 }, { header: "Trackup No", key: "trackupNumber", width: 16 }, { header: "PIF No", key: "pifNumber", width: 14 }, { header: "JS No", key: "jsNumber" }, { header: "Client", key: "clientName", width: 24 },
       { header: "Vertical", key: "projectType" }, { header: "From", key: "fromDate" }, { header: "To", key: "toDate" }, { header: "On Road Days", key: "onRoadDays" }, { header: "On Road Sundays", key: "onRoadSundays" }, { header: "Halt Days", key: "haltDays" },
       { header: "Regular KM/Day", key: "regularKmPerDay" }, { header: "Extra KM/Day", key: "extraKmPerDay" }, { header: "Allowed KM/Day", key: "allowedKmPerDay" },
@@ -344,6 +346,7 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
   if (found.status !== "APPROVED" && found.status !== "COMPLETED") throw new AppError("The salary statement is available only after RSO approves the final settlement", 409);
   const dseNo = await ensureDseNumber(id);
   const p: any = await SettlementPayment.findById(id).lean();
+  await addOldDriverCodes(p);
   const d = p.data;
   const comparison = await budgetComparisonFor(p);
 
@@ -395,7 +398,7 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
   lv("Location", fit(d.location ?? "", 170), L, 231, 113, 170);
   lv("Vehicle No.", p.vehicleNo ?? "", 299, 165, 387, 170);
   lv("Driver Name", p.driverName ?? "", 299, 177, 387, 170);
-  lv("Driver Code", p.driverNumber ?? "", 299, 218, 387, 170);
+  lv("Driver Code", `${p.driverNumber ?? ""}${p.oldDriverCode ? ` (Old: ${p.oldDriverCode})` : ""}`, 299, 218, 387, 170);
   lv("Reporting Date", dmy(d.reportingDate), 299, 231, 387, 170);
   lv("Estimated KM Per Day", plain(d.estimatedKmPerDay), 299, 244, 387, 170);
   // KM allowance (RoadShow, settlements saved with it): free slots of the right-hand column, existing positions unchanged

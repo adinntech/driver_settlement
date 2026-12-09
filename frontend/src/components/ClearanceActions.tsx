@@ -56,7 +56,7 @@ function ApproveDialog({ d, onClose, onDone }: { d: ClearanceDetail; onClose: ()
         <div><dt>Trackup Number</dt><dd>{d.trackupNumber}</dd></div>
         <div><dt>PIF Number</dt><dd>{d.pifNumber}</dd></div>
         <div><dt>Vehicle Number</dt><dd>{d.vehicleNo}</dd></div>
-        <div><dt>Driver</dt><dd>{d.driverNumber} · {d.driverName}</dd></div>
+        <div><dt>Driver</dt><dd>{d.driverNumber} · {d.driverName}{d.oldDriverCode ? ` (Old: ${d.oldDriverCode})` : ""}</dd></div>
         <div><dt>Advance Verification</dt><dd>{financialLabel(d.financial.status)} ({outstandingText(d.financial.outstanding, d.financial.status)})</dd></div>
       </dl>
       <p className="muted">Approve this complete vehicle and driver allocation for on-road operations?</p>
@@ -95,7 +95,7 @@ function RejectDialog({ d, onClose, onDone }: { d: ClearanceDetail; onClose: () 
   }
   return (
     <Modal title="Reject Vehicle & Driver" onClose={onClose}>
-      <p className="muted">{d.trackupNumber} · {d.pifNumber} · {d.vehicleNo} · {d.driverNumber} {d.driverName} · Outstanding advance: {outstandingText(d.financial.outstanding, d.financial.status)}</p>
+      <p className="muted">{d.trackupNumber} · {d.pifNumber} · {d.vehicleNo} · {d.driverNumber} {d.driverName}{d.oldDriverCode ? ` (Old: ${d.oldDriverCode})` : ""} · Outstanding advance: {outstandingText(d.financial.outstanding, d.financial.status)}</p>
       <label className="field"><span>Rejection Reason *</span>
         <Select value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Rejection reason">
           <option value="">Select a reason</option>{REJECTION_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}

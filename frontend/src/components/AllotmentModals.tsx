@@ -101,7 +101,7 @@ export function AllotModal({ project, onClose, onDone }: { project: AllotmentPro
           <KV k="Vehicle Number" v={<strong className="num">{f.vehicleNo}</strong>} />
           {withDriver && pick.driver && (
             <>
-              <KV k="Driver Number" v={<strong className="num">{pick.driver.driverNumber}</strong>} />
+              <KV k="Driver Number" v={<strong className="num">{pick.driver.driverNumber}</strong>} /><KV k="Old Driver Code" v={<span className="num">{pick.driver.oldDriverCode || "—"}</span>} />
               <KV k="Driver Name" v={pick.driver.driverName} />
               <KV k="Driver Type" v={DRIVER_TYPE_TEXT[pick.driver.driverType] ?? pick.driver.driverType} />
               <KV k="Mobile Number" v={pick.driver.mobileNumber} />
@@ -345,7 +345,7 @@ export function AssignDriverModal({ target, onClose, onDone }: { target: DriverT
           <KV k="Project" v={target.projectName} />
           <KV k="Trackup Number" v={target.trackupNumber} />
           <KV k="PIF Number" v={target.pifNumber} />
-          <KV k="Driver Number" v={<strong className="num">{d.driverNumber}</strong>} />
+          <KV k="Driver Number" v={<strong className="num">{d.driverNumber}</strong>} /><KV k="Old Driver Code" v={<span className="num">{d.oldDriverCode || "—"}</span>} />
           <KV k="Driver Name" v={d.driverName} />
           <KV k="Driver Type" v={DRIVER_TYPE_TEXT[d.driverType] ?? d.driverType} />
           <KV k="Mobile Number" v={d.mobileNumber} />
@@ -453,7 +453,7 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
     <Modal title={`Change Driver · ${target.vehicleNo}`} onClose={onClose}>
       <h4 className="sub">Current driver</h4>
       <dl className="kv drv-pick-card" data-section="current-driver">
-        <KV k="Driver Number" v={<strong className="num">{current.driverNumber}</strong>} />
+        <KV k="Driver Number" v={<strong className="num">{current.driverNumber}</strong>} /><KV k="Old Driver Code" v={<span className="num">{current.oldDriverCode || "—"}</span>} />
         <KV k="Driver Name" v={current.driverName} />
         <KV k="Driver Type" v={current.driverType ? DRIVER_TYPE_TEXT[current.driverType] ?? current.driverType : null} />
         <KV k="Mobile Number" v={current.mobileNumber} />

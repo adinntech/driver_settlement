@@ -248,7 +248,7 @@ export interface AvailableVehicle { _id: string; vehicleNo: string; make: string
 /** A driver that can be assigned right now (Available Now only): what a suggestion shows. */
 export interface AvailableDriver { _id: string; driverNumber: string; oldDriverCode?: string | null; driverName: string; driverType: "COMPANY_DRIVER" | "ACTING_DRIVER"; mobileNumber: string }
 /** The driver currently on an allotment (null = Driver Not Assigned). */
-export interface AllotmentDriverRef { driverId: string; driverNumber: string | null; driverName: string | null; driverType: string | null; mobileNumber: string | null; assignedAt: string | null }
+export interface AllotmentDriverRef { driverId: string; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null; driverType: string | null; mobileNumber: string | null; assignedAt: string | null }
 export interface AllotmentRef {
   _id: string; vehicleId: string; vehicleNo: string; allottedAt: string; expectedReleaseAt: string | null; nextAvailableAt: string | null; remarks: string | null;
   driver?: AllotmentDriverRef | null; // absent on older API responses
@@ -269,7 +269,7 @@ export interface Allotment {
   allottedAt: string; expectedReleaseAt?: string | null; nextAvailableAt: string | null; remarks?: string | null;
   status: "ACTIVE" | "RELEASED" | "CHANGED" | "HISTORICAL"; releasedAt?: string; releaseReason?: string; source?: string;
   previousAllotment?: string; changedFromVehicleNo?: string; changeReason?: string; changeRemarks?: string; changeAttachments: Attachment[]; changedAt?: string;
-  driver?: string; driverNumber?: string; driverName?: string; driverType?: string; driverMobile?: string; driverAssignedAt?: string; driverAssignedBy?: string; driverReleasedAt?: string;
+  driver?: string; driverNumber?: string; oldDriverCode?: string | null; driverName?: string; driverType?: string; driverMobile?: string; driverAssignedAt?: string; driverAssignedBy?: string; driverReleasedAt?: string;
   createdBy: string; updatedBy: string; createdAt: string; updatedAt: string;
 }
 export interface AllotmentEventRow { _id: string; action: string; username: string; details: Record<string, unknown> | null; createdAt: string }
@@ -281,7 +281,7 @@ export interface AllotmentDetailData {
   vehicle: { vehicleNo?: string; make?: string; model?: string; type?: string; availabilityStatus?: string | null } | null;
   /** The allotment's driver (live status included); null / absent = Driver Not Assigned. */
   driver?: {
-    driverId: string; active: boolean; driverNumber: string | null; driverName: string | null; driverType: string | null; mobileNumber: string | null;
+    driverId: string; active: boolean; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null; driverType: string | null; mobileNumber: string | null;
     assignedAt: string | null; assignedBy: string | null; releasedAt: string | null; status: string | null;
   } | null;
   events: AllotmentEventRow[];
@@ -316,6 +316,6 @@ export interface DriverHistoryRow {
 // ---- driver advance (RBP, View Driver Details)
 export interface DriverAdvanceRow {
   advanceOn?: string | null;
-  _id: string; driver: string; driverNumber: string; driverName: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number;
+  _id: string; driver: string; driverNumber: string; oldDriverCode?: string | null; driverName: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number;
   calculatedHalfAmount: number; finalAdvanceAmount: number; roundingUnit: number; roundingMethod: string; submittedBy: string; submittedAt: string; createdAt: string;
 }

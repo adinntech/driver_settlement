@@ -4,7 +4,7 @@ import { formatInr } from "./format";
 /** The bank fields Driver Management already has (no new bank fields). */
 export interface BankForm { accountName: string; bankName: string; accountNumber: string; ifscCode: string }
 export interface BankView extends Record<keyof BankForm, string | null> {
-  driverId: string; driverNumber: string; driverName: string; hasBankDetails: boolean;
+  driverId: string; driverNumber: string; oldDriverCode?: string | null; driverName: string; hasBankDetails: boolean;
 }
 
 export const emptyBankForm = (): BankForm => ({ accountName: "", bankName: "", accountNumber: "", ifscCode: "" });
