@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import mongoose from "mongoose";
 import { Driver } from "../models/Driver.js";
 
 /**
@@ -17,6 +18,7 @@ function collect(node: unknown, found: Record<string, unknown>[], depth = 0): vo
 }
 
 export async function addOldDriverCodes(body: unknown): Promise<unknown> {
+  if (mongoose.connection.readyState !== 1) return body; // no database connection (e.g. a file built from supplied rows): nothing to look up
   const found: Record<string, unknown>[] = [];
   collect(body, found);
   if (!found.length) return body;
