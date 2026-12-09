@@ -192,11 +192,11 @@ const mkDriver = (over: Partial<Driver> = {}): Driver => ({
 });
 
 test("listing shows only the essential columns: number, name, mobile, type, status, project, relevant date, View / Edit", () => {
-  assert.deepEqual([...DRIVER_LIST_COLUMNS], ["Driver No", "Driver Name", "Vertical", "Mobile No", "Driver Type", "Availability Status", "Project Name", "Available From / To", "Actions"]);
+  assert.deepEqual([...DRIVER_LIST_COLUMNS], ["Driver No", "Driver Name", "Old Driver Code", "Vertical", "Mobile No", "Driver Type", "Availability Status", "Project Name", "Available From / To", "Actions"]);
   const html = renderToStaticMarkup(<DriverTable items={[mkDriver()]} />);
   for (const v of ["DR-4821", "Murugan K", "+91 9876543210", "Acting Driver", "In Use – Another Project", "Pepsi India Signage – ZZ-77", "25-Nov-2026 – 05-Dec-2026"]) assert.ok(html.includes(v), v);
   assert.ok(html.includes('href="/rbp/drivers/view?id=' + "a".repeat(24) + '"') && html.includes('href="/rbp/drivers/edit?id=' + "a".repeat(24) + '"'));
-  assert.equal((html.match(/<th[ >]/g) ?? []).length, 9); // includes Vertical
+  assert.equal((html.match(/<th[ >]/g) ?? []).length, 10); // includes Vertical and Old Driver Code
   // everything else stays out of the table (it is on the View page)
   for (const hidden of ["SBIN0001234", "123456789012", "TN07 20110012345", "Anna Nagar", "LMV", "18,500", "Salary", "Licence"]) assert.ok(!html.includes(hidden), hidden);
 });
@@ -269,4 +269,16 @@ test("history: latest first, with action labels, previous / new status, previous
   const full = renderToStaticMarkup(<DriverDetails d={mkDriver()} history={rows} />);
   assert.ok(full.includes("Driver history") && full.includes("Automatically Marked Available"));
   assert.ok(!renderToStaticMarkup(<DriverDetails d={mkDriver()} />).includes("Driver history")); // history only when loaded
+});
+
+test("listing: Old Driver Code sits right after Driver Name; the duplicate code shows on both drivers; unmatched shows a dash; Driver No is unchanged", () => {
+  const cols = [...DRIVER_LIST_COLUMNS];
+  assert.equal(cols.indexOf("Old Driver Code"), cols.indexOf("Driver Name") + 1);
+  const cells = (d: Driver) => [...renderToStaticMarkup(<DriverTable items={[d]} />).matchAll(/<td>(.*?)<\/td>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
+  const a = cells(mkDriver({ driverNumber: "DR-0034", driverName: "SG-KARTHI N", oldDriverCode: "DR-3837" }));
+  const b = cells(mkDriver({ driverNumber: "DR-0035", driverName: "SG-PRAKASH", oldDriverCode: "DR-3837" }));
+  const none = cells(mkDriver({ driverNumber: "DR-0036", driverName: "Unlisted Driver" }));
+  assert.deepEqual(a.slice(0, 3), ["DR-0034", "SG-KARTHI N", "DR-3837"]);
+  assert.deepEqual(b.slice(0, 3), ["DR-0035", "SG-PRAKASH", "DR-3837"]);
+  assert.deepEqual(none.slice(0, 3), ["DR-0036", "Unlisted Driver", "—"]);
 });

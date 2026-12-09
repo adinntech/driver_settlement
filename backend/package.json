@@ -14,6 +14,7 @@
     "seed:dev:verify": "tsx src/seed/verifyDev.cli.ts",
     "seed:mock": "tsx src/seed/mockData.cli.ts",
     "seed:suspense": "tsx src/seed/suspenseMock.cli.ts",
+    "old-codes": "tsx src/seed/oldDriverCodes.cli.ts",
     "backup:now": "tsx src/jobs/backup.cli.ts",
     "backup:restore": "tsx src/jobs/backupRestore.cli.ts",
     "drivers:import": "tsx src/jobs/driverImport.cli.ts",
