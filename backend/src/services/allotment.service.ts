@@ -12,7 +12,7 @@ import {
 } from "../validators/availability.validator.js";
 import { validateAllot, validateChange, validateRelease, validateSchedule, type Schedule } from "../validators/allotment.validator.js";
 import { allocationConflict, availabilityHistory, projectFromTracking, resolveApprovedProject, searchApprovedProjects } from "./availability.service.js";
-import { dateToIst, istToDate, logAllotment } from "./allotment.core.js";
+import { CURRENT_ALLOTMENT, dateToIst, holdsDriver, istToDate, logAllotment } from "./allotment.core.js";
 import {
   allotmentDriverView, driverFields, driverInUseBlock, driverUnavailableReason, releaseAllotmentDriver, reserveDriver, restoreDriver, syncDriverSchedule,
 } from "./allotmentDriver.service.js";
@@ -108,9 +108,11 @@ export async function searchAvailableVehicles(q: string, limit = 10, now = new D
   const lim = Math.min(Math.max(limit, 1), 25);
   const nowAt = istNowAt(now);
   const filter: any = {
-    status: "ACTIVE", vehicleNo: { $type: "string" }, "availability.status": "AVAILABLE",
-    // DATA ENTRY MODE: the typed "available from" moment is not compared with today (see allocatability)
-    ...(dataEntry.enabled ? {} : { $or: [{ "availability.nextAvailableAt": { $lte: nowAt } }, { "availability.nextAvailableAt": null }] }),
+    status: "ACTIVE", vehicleNo: { $type: "string" },
+    // DATA ENTRY MODE: any active vehicle is offered, also one live on another project (it is then entered as a HISTORICAL allotment)
+    ...(dataEntry.enabled
+      ? {}
+      : { "availability.status": "AVAILABLE", $or: [{ "availability.nextAvailableAt": { $lte: nowAt } }, { "availability.nextAvailableAt": null }] }),
   };
   if (pif?.trim()) {
     const tv: any = await TrackingVehicle.findOne({ pifNumber: pif.trim().toUpperCase() }).lean();
@@ -132,7 +134,7 @@ export async function listAllotmentProjects(q: string, page = 1, limit = 10, pro
   const [budgets, projects, allots]: any[][] = await Promise.all([
     Budget.find({ _id: { $in: items.map((i) => i.budget).filter(Boolean) } }).select("total reviewedAt approvalStatus approvedVersion budgetNumber").lean(),
     TrackingProject.find({ _id: { $in: [...new Set(items.map((i) => i.trackingProject))] } }).select("vehicleCount").lean(),
-    VehicleAllotment.find({ trackingVehicle: { $in: items.map((i) => i.trackingVehicle) }, status: "ACTIVE" }).lean(),
+    VehicleAllotment.find({ trackingVehicle: { $in: items.map((i) => i.trackingVehicle) }, status: { $in: CURRENT_ALLOTMENT } }).lean(),
   ]);
   const bBy = new Map(budgets.map((b) => [String(b._id), b]));
   const pBy = new Map(projects.map((p) => [String(p._id), p]));
@@ -147,9 +149,9 @@ export async function listAllotmentProjects(q: string, page = 1, limit = 10, pro
         approvedAt: b?.reviewedAt ?? null, budgetStatus: b?.approvalStatus ?? "APPROVED",
         allotment: a ? {
           _id: String(a._id), vehicleId: String(a.vehicle), vehicleNo: a.vehicleNo, allottedAt: a.allottedAt, expectedReleaseAt: a.expectedReleaseAt ?? null,
-          nextAvailableAt: a.nextAvailableAt, remarks: a.remarks ?? null,
+          nextAvailableAt: a.nextAvailableAt, remarks: a.remarks ?? null, historical: a.status === "HISTORICAL",
           // the driver currently on this allotment (null = vehicle only / Driver Not Assigned)
-          driver: a.activeDriver ? { driverId: String(a.activeDriver), driverNumber: a.driverNumber ?? null, driverName: a.driverName ?? null, driverType: a.driverType ?? null, mobileNumber: a.driverMobile ?? null, assignedAt: a.driverAssignedAt ?? null } : null,
+          driver: holdsDriver(a) ? { driverId: String(a.activeDriver ?? a.driver), driverNumber: a.driverNumber ?? null, driverName: a.driverName ?? null, driverType: a.driverType ?? null, mobileNumber: a.driverMobile ?? null, assignedAt: a.driverAssignedAt ?? null } : null,
         } : null,
       };
     }),
@@ -174,7 +176,7 @@ export function allotmentFilter(q: AllotmentListQuery) {
   if (q.trackupNumber?.trim()) and.push({ trackupNumber: rx(q.trackupNumber) });
   if (q.pifNumber?.trim()) and.push({ pifNumber: rx(q.pifNumber) });
   if (q.projectType && ["ROADSHOW", "SIGNAGE"].includes(q.projectType)) and.push({ projectType: q.projectType });
-  if (q.status && ["ACTIVE", "RELEASED", "CHANGED"].includes(q.status)) and.push({ status: q.status });
+  if (q.status && ["ACTIVE", "RELEASED", "CHANGED", "HISTORICAL"].includes(q.status)) and.push({ status: q.status });
   if (q.from || q.to) {
     const r: any = {};
     if (q.from) r.$gte = new Date(`${q.from}T00:00:00+05:30`);
@@ -230,11 +232,16 @@ export async function allotVehicle(input: unknown, username: string, now = new D
   if ("error" in r) throw new AppError(r.error, 400);
   const p = projectFromTracking(r.tv, r.proj, r.budget);
 
-  const taken: any = await VehicleAllotment.findOne({ trackingVehicle: r.tv._id, status: "ACTIVE" }).lean();
+  const taken: any = await VehicleAllotment.findOne({ trackingVehicle: r.tv._id, status: { $in: CURRENT_ALLOTMENT } }).lean();
   if (taken) throw new AppError(`PIF ${p.pifNumber} (${p.trackupNumber}) is already allotted to vehicle ${taken.vehicleNo}; use Change Vehicle to replace it`, 409);
   const veh: any = await Vehicle.findById(d.vehicleId).lean();
+  // DATA ENTRY MODE: a vehicle / driver that is live elsewhere does not block a historical entry; the row then holds neither of them
+  let historical = false;
   const why = unavailableReason(veh, now);
-  if (why) throw new AppError(why, veh ? 409 : 404);
+  if (why) {
+    if (!(dataEntry.enabled && veh?.status === "ACTIVE")) throw new AppError(why, veh ? 409 : 404);
+    historical = true;
+  }
   const wrongType = vehicleTypeMismatch(veh, requiredVehicleType(r.tv));
   if (wrongType) throw new AppError(wrongType, 409);
 
@@ -248,9 +255,13 @@ export async function allotVehicle(input: unknown, username: string, now = new D
   if (d.driverId) {
     drv = await Driver.findById(d.driverId).lean();
     const dw = driverUnavailableReason(drv, now);
-    if (dw) throw new AppError(dw, drv ? 409 : 404);
-    if (await VehicleAllotment.exists({ activeDriver: drv._id })) throw new AppError(`Driver ${drv.driverNumber} is already assigned to another vehicle`, 409);
+    const busy = !dw && !!(await VehicleAllotment.exists({ activeDriver: drv._id }));
+    if (dw || busy) {
+      if (!(dataEntry.enabled && drv?.status === "ACTIVE" && drv.driverNumber)) throw new AppError(dw ?? `Driver ${drv.driverNumber} is already assigned to another vehicle`, drv ? 409 : 404);
+      historical = true;
+    }
   }
+  if (historical) return createHistoricalAllotment({ veh, drv, p, d, tv: r.tv, username });
 
   const reserved = await reserveVehicle(veh, av.data, username);
   if (!reserved || reserved === "CONFLICT") throw new AppError(`Vehicle ${veh.vehicleNo} is no longer available`, 409);
@@ -285,6 +296,10 @@ export async function allotVehicle(input: unknown, username: string, now = new D
       nextAvailableAt: nextAt, remarks: d.remarks ?? undefined,
       status: "ACTIVE", source: "ALLOTMENT", createdBy: username, updatedBy: username,
     });
+    if (await VehicleAllotment.exists({ trackingVehicle: p.trackingVehicle, status: "HISTORICAL" })) {
+      await VehicleAllotment.deleteOne({ _id: allotmentId }); // a historical entry for this project vehicle landed meanwhile; neither holds it
+      throw Object.assign(new Error("historical entry"), { code: 11000 });
+    }
   } catch (e) {
     if (reservedDrv) await restoreDriver(drv._id, reservedDrv.availability.revision, drv.availability, username);
     await restoreVehicle(veh._id, reserved.revision, veh.availability, username); // nothing half-done is left behind
@@ -309,6 +324,48 @@ export async function allotVehicle(input: unknown, username: string, now = new D
   }
   const rows = vehicleRows(veh.availability, av.data, veh._id, username, `Allotted to ${p.projectName} (${p.trackupNumber}, ${p.pifNumber})`);
   if (rows.length) await VehicleHistory.insertMany(rows);
+  return withUrls(a.toObject());
+}
+
+/**
+ * DATA ENTRY MODE: records a past allotment of a vehicle / driver that is live on another project. The row is HISTORICAL: the vehicle and
+ * driver availability, histories and holds are not touched, so live availability stays exactly as it was. The project vehicle may have only
+ * one current (ACTIVE or HISTORICAL) allotment: the unique indexes guard the same kind, and each side re-checks the other after creating.
+ */
+async function createHistoricalAllotment(o: { veh: any; drv: any; p: any; d: any; tv: any; username: string }) {
+  const { veh, drv, p, d, username } = o;
+  const { activeDriver: _hold, ...driverPart } = drv ? driverFields(drv, username, d.allottedAt) : ({} as any); // eslint-disable-line @typescript-eslint/no-unused-vars
+  let a: any;
+  try {
+    a = await VehicleAllotment.create({
+      ...driverPart,
+      vehicle: veh._id, vehicleNo: veh.vehicleNo, vehicleMake: veh.make, vehicleModel: veh.model,
+      project: p.trackingProject, trackingVehicle: p.trackingVehicle, budget: p.budget, budgetVersion: p.budgetVersion,
+      trackupNumber: p.trackupNumber, pifNumber: p.pifNumber, billNumber: p.billNumber ?? undefined, clientName: p.clientName,
+      projectType: p.projectType, projectName: p.projectName, projectStart: p.startDate ?? undefined, projectEnd: p.endDate ?? undefined,
+      requestedVehicleType: p.vehicleType ?? undefined,
+      allottedAt: d.allottedAt, expectedReleaseAt: istToDate(d.schedule.expectedReleaseDate, d.schedule.expectedReleaseTime),
+      nextAvailableAt: istToDate(d.schedule.nextAvailableDate, d.schedule.nextAvailableTime), remarks: d.remarks ?? undefined,
+      status: "HISTORICAL", source: "ALLOTMENT", createdBy: username, updatedBy: username,
+    });
+  } catch (e) {
+    if (isDup(e)) throw new AppError(`PIF ${p.pifNumber} (${p.trackupNumber}) was just allotted to another vehicle`, 409);
+    throw e;
+  }
+  if (await VehicleAllotment.exists({ trackingVehicle: p.trackingVehicle, status: "ACTIVE" })) {
+    await VehicleAllotment.deleteOne({ _id: a._id });
+    throw new AppError(`PIF ${p.pifNumber} (${p.trackupNumber}) was just allotted to another vehicle`, 409);
+  }
+  await logAllotment(a._id, "ALLOTTED", username, {
+    vehicleNo: veh.vehicleNo, trackupNumber: p.trackupNumber, pifNumber: p.pifNumber, billNumber: p.billNumber ?? null,
+    allottedAt: d.allottedAt, expectedReleaseAt: a.expectedReleaseAt ?? null, nextAvailableAt: a.nextAvailableAt ?? null, remarks: d.remarks,
+    historical: true, ...(drv ? { driverNumber: drv.driverNumber } : {}),
+  });
+  if (drv)
+    await logAllotment(a._id, "DRIVER_ASSIGNED", username, {
+      driverId: String(drv._id), driverNumber: drv.driverNumber, driverName: drv.driverName, driverType: drv.driverType, mobileNumber: drv.mobileNumber,
+      vehicleNo: veh.vehicleNo, trackupNumber: p.trackupNumber, assignedAt: d.allottedAt, later: false, historical: true,
+    });
   return withUrls(a.toObject());
 }
 
@@ -463,8 +520,17 @@ export async function releaseAllotment(id: string, input: unknown, username: str
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
   const a: any = await VehicleAllotment.findById(id).lean();
   if (!a) throw new AppError("Allotment not found", 404);
-  if (a.status !== "ACTIVE") throw new AppError("This allotment is already closed", 409);
+  if (a.status !== "ACTIVE" && a.status !== "HISTORICAL") throw new AppError("This allotment is already closed", 409);
   const reason = v.data.remarks ? `Released by RBP: ${v.data.remarks}` : "Released by RBP";
+  if (a.status === "HISTORICAL") {
+    // closes the record only: it never held the vehicle or driver, so their live availability is left alone
+    const closed: any = await VehicleAllotment.findOneAndUpdate(
+      { _id: a._id, status: "HISTORICAL" }, { $set: { status: "RELEASED", releasedAt: when, releaseReason: reason, updatedBy: username } }, { returnDocument: "after" },
+    ).lean();
+    if (!closed) throw new AppError("This allotment was just changed by someone else; refresh and retry", 409);
+    await logAllotment(a._id, "RELEASED", username, { reason, vehicleNo: a.vehicleNo, releasedAt: when, historical: true });
+    return withUrls(closed);
+  }
   const freed = await freeVehicle(a.vehicle, a.pifNumber, username, when);
   if (!freed) throw new AppError("The vehicle's availability no longer matches this allotment; refresh and check Vehicle Management", 409);
   const res: any = await VehicleAllotment.findOneAndUpdate(

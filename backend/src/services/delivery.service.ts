@@ -8,6 +8,7 @@ import { clearanceDetail, loadOne, rsaLink, syncClearances } from "./clearance.s
 import { notifyRole } from "./notification.service.js";
 import { KEY_PATTERN, attachmentUrl, storeUpload, type Attachment } from "./storage.service.js";
 import { dataEntry } from "../config/dataEntry.js";
+import { CURRENT_ALLOTMENT, holdsDriver } from "./allotment.core.js";
 
 /**
  * Vehicle Delivery (RBP) after RSA approval. Delivery status lives beside - never inside - the RSA clearance status, and the RSA
@@ -51,8 +52,8 @@ async function deliverable(id: string) {
   if (c.status === "YET_TO_APPROVE") throw new AppError("RSA approval is required before delivery", 409);
   if (c.status === "REJECTED") throw new AppError("A rejected allocation cannot be delivered; correct and resubmit it for RSA approval", 409);
   if (c.deliveryStatus === "DELIVERED") throw new AppError("This vehicle has already been delivered", 409);
-  const a: any = await VehicleAllotment.findOne({ trackingVehicle: c.trackingVehicle, status: "ACTIVE" }).select("_id driver vehicle activeDriver").lean();
-  if (!a?.activeDriver || String(a._id) !== String(c.allotment) || String(a.driver) !== String(c.driver) || String(a.vehicle) !== String(c.vehicle))
+  const a: any = await VehicleAllotment.findOne({ trackingVehicle: c.trackingVehicle, status: { $in: CURRENT_ALLOTMENT } }).select("_id driver vehicle activeDriver status").lean();
+  if (!holdsDriver(a) || String(a._id) !== String(c.allotment) || String(a.driver) !== String(c.driver) || String(a.vehicle) !== String(c.vehicle))
     throw new AppError("This is no longer the current active vehicle and driver allocation", 409);
   return c;
 }

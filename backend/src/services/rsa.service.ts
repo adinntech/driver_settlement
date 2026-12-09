@@ -118,7 +118,7 @@ export async function listEligibleProjects(q: EligibleQuery) {
 async function ineligibleReason(tvId: string): Promise<string> {
   const budget: any = await Budget.findOne({ vehicle: tvId }).lean();
   if (!budget || budget.approvalStatus !== "APPROVED" || budget.approvedVersion !== budget.currentVersion) return "The latest budget of this project is not approved by RSOM";
-  const a: any = await VehicleAllotment.findOne({ trackingVehicle: tvId, status: { $in: ["ACTIVE", "RELEASED"] } }).sort({ createdAt: -1 }).lean();
+  const a: any = await VehicleAllotment.findOne({ trackingVehicle: tvId, status: { $in: ["ACTIVE", "RELEASED", "HISTORICAL"] } }).sort({ createdAt: -1 }).lean();
   if (!a) return "No vehicle is allotted to this project";
   if (!a.driver) return "No driver is allotted to this project";
   return "This project is not eligible for payment entry";

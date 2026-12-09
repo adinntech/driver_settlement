@@ -1,7 +1,9 @@
 import mongoose, { Schema } from "mongoose";
 import { hideDeleted } from "./DeletedProject.js";
 
-export const ALLOTMENT_STATUSES = ["ACTIVE", "RELEASED", "CHANGED"] as const;
+// HISTORICAL (data entry mode only): a past project entered while its vehicle / driver is live elsewhere. It never holds the vehicle or
+// the driver (no availability change, no activeDriver), so the unique indexes below, the scheduler and every live view ignore it.
+export const ALLOTMENT_STATUSES = ["ACTIVE", "RELEASED", "CHANGED", "HISTORICAL"] as const;
 export type AllotmentStatus = (typeof ALLOTMENT_STATUSES)[number];
 export const ALLOTMENT_SOURCES = ["ALLOTMENT", "VEHICLE_FORM"] as const; // created from the Allotment tab / synced from the vehicle form
 export const ALLOTMENT_ACTIONS = ["ALLOTTED", "VEHICLE_CHANGED", "RELEASED", "EXTENDED", "DRIVER_ASSIGNED", "DRIVER_CHANGED", "DRIVER_RELEASED", "DRIVER_BANK_UPDATED"] as const;
@@ -65,6 +67,7 @@ const allotmentSchema = new Schema(
 // A project vehicle has at most one active allotment, and a vehicle serves at most one active allotment (race-safe).
 allotmentSchema.index({ trackingVehicle: 1 }, { unique: true, partialFilterExpression: { status: "ACTIVE" } });
 allotmentSchema.index({ vehicle: 1 }, { unique: true, partialFilterExpression: { status: "ACTIVE" } });
+allotmentSchema.index({ trackingVehicle: 1 }, { name: "trackingVehicle_historical_unique", unique: true, partialFilterExpression: { status: "HISTORICAL" } });
 // A driver serves at most one active allotment (race-safe; only allotments that currently hold a driver carry activeDriver).
 allotmentSchema.index({ activeDriver: 1 }, { unique: true, partialFilterExpression: { activeDriver: { $type: "objectId" } } });
 allotmentSchema.index({ createdAt: -1 });

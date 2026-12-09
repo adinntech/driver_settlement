@@ -15,7 +15,10 @@ import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
 import "./dataEntryUser.js";
-import { typeDates } from "./dataEntryUser.js"; // DATA ENTRY MODE stays on
+import { typeDates } from "./dataEntryUser.js"; // DATA ENTRY MODE stays on (tests of the availability rules switch to production mode)
+
+const { dataEntry: mode } = await import("../src/config/dataEntry.js");
+const production = (t: { after: (f: () => void) => void }) => { mode.enabled = false; t.after(() => { mode.enabled = true; }); };
 
 // SAFETY: modules are imported dynamically after the config points at the throw-away test database.
 const { config: cfg } = await import("../src/config/index.js");
@@ -111,7 +114,8 @@ const att = (name: string) => ({ storage: "local", key: `driver_settlement/vehic
 const keys = (b: any) => Object.keys(b).sort();
 
 // ================================================================== search + two-way mapping
-test("driver search: by number and by name; only Available Now drivers; in-use / not available / unconfirmed / inactive excluded", async () => {
+test("driver search: by number and by name; only Available Now drivers; in-use / not available / unconfirmed / inactive excluded", async (tc) => {
+  production(tc); // availability rules are the production ones
   const t = await rbp();
   const ok1 = await mkDriver({ status: "AVAILABLE" }, { driverName: "Searchable Alpha" });
   const ok2 = await mkDriver({ status: "AVAILABLE" }, { driverName: "Searchable Beta" });
@@ -145,7 +149,8 @@ test("driver search: by number and by name; only Available Now drivers; in-use /
   assert.ok((await call("/vehicle-allotments/drivers?limit=1", "GET", undefined, t)).body.data.length <= 1);
 });
 
-test("two-way mapping: a Driver Number resolves its name, a Driver Name resolves its number; invalid / unavailable / ambiguous are rejected", async () => {
+test("two-way mapping: a Driver Number resolves its name, a Driver Name resolves its number; invalid / unavailable / ambiguous are rejected", async (tc) => {
+  production(tc); // availability rules are the production ones
   const t = await rbp();
   const a = await mkDriver({ status: "AVAILABLE" }, { driverName: "Mapping Mohan", driverType: "COMPANY_DRIVER" });
   const byNo = await call(`/vehicle-allotments/drivers/lookup?number=${encodeURIComponent(a.driverNumber.toLowerCase())}`, "GET", undefined, t);
@@ -264,7 +269,8 @@ test("vehicle + driver: both are allotted together to the same project, statuses
   assert.ok(detail.driver.assignedAt);
 });
 
-test("vehicle + driver: unavailable / unknown / invalid drivers are rejected and the vehicle is not allotted", async () => {
+test("vehicle + driver: unavailable / unknown / invalid drivers are rejected and the vehicle is not allotted", async (tc) => {
+  production(tc); // availability rules are the production ones
   const cases: [string, any, number, RegExp][] = [
     ["in use", await mkDriver({ status: "IN_USE", project: { trackupNumber: nextTrk(), startDate: d(0), endDate: d(5) } }), 409, /already in use/],
     ["not available", await mkDriver({ status: "NOT_AVAILABLE", notAvailable: { reason: "Leave", category: "Personal Leave" } }), 409, /not available/],
@@ -296,7 +302,8 @@ test("vehicle + driver: unavailable / unknown / invalid drivers are rejected and
   assert.equal((await allot(v._id, inactive._id)).status, 409);
 });
 
-test("duplicate driver assignment is prevented: a driver already on an allotment cannot take a second one", async () => {
+test("duplicate driver assignment is prevented: a driver already on an allotment cannot take a second one", async (tc) => {
+  production(tc); // availability rules are the production ones
   const dr = await mkDriver();
   const v1 = await mkVehicle();
   const v2 = await mkVehicle();

@@ -7,6 +7,7 @@ import { driverAvailabilityHistory, storedDriverAvailability } from "./driverAva
 import { dateToIst, logAllotment } from "./allotment.core.js";
 import { attachmentUrl, type Attachment } from "./storage.service.js";
 import { AppError } from "../utils/AppError.js";
+import { dataEntry } from "../config/dataEntry.js";
 import { diffVehicle } from "../validators/vehicle.validator.js";
 import { BANK_FIELDS, maskAccount, parseTravelDeduction, validateBank, type BankData } from "../validators/driverBank.validator.js";
 
@@ -46,11 +47,14 @@ export function driverUnavailableReason(d: any, now: Date): string | null {
 export async function searchAvailableDrivers(q: string, limit = 10, now = new Date()) {
   const lim = Math.min(Math.max(limit, 1), 25);
   const p = istParts(now);
-  const busy = await VehicleAllotment.find({ activeDriver: { $type: "objectId" } }).distinct("activeDriver");
-  const and: any[] = [
-    { status: "ACTIVE", "availability.status": "AVAILABLE", _id: { $nin: busy } },
-    { $or: [{ "availability.availableFromDate": { $lt: p.date } }, { "availability.availableFromDate": p.date, "availability.availableFromTime": { $lte: p.time } }, { "availability.availableFromDate": null }] },
-  ];
+  // DATA ENTRY MODE: every active driver with a code is offered, also one live elsewhere (entered as a HISTORICAL allotment)
+  const busy = dataEntry.enabled ? [] : await VehicleAllotment.find({ activeDriver: { $type: "objectId" } }).distinct("activeDriver");
+  const and: any[] = dataEntry.enabled
+    ? [{ status: "ACTIVE", driverNumber: { $type: "string", $ne: "" } }]
+    : [
+      { status: "ACTIVE", "availability.status": "AVAILABLE", _id: { $nin: busy } },
+      { $or: [{ "availability.availableFromDate": { $lt: p.date } }, { "availability.availableFromDate": p.date, "availability.availableFromTime": { $lte: p.time } }, { "availability.availableFromDate": null }] },
+    ];
   const term = q.trim();
   if (term) {
     const rx = new RegExp(esc(term), "i");
@@ -73,7 +77,7 @@ export async function lookupAvailableDriver(by: { number?: string; name?: string
   const found: any[] = await Driver.find(filter).limit(25).lean();
   if (!found.length) throw new AppError(number ? `Driver number ${number} was not found` : `No driver named ${name} was found`, 404);
   const busy = new Set((await VehicleAllotment.find({ activeDriver: { $in: found.map((d) => d._id) } }).select("activeDriver").lean()).map((a: any) => String(a.activeDriver)));
-  const ok = found.filter((d) => !driverUnavailableReason(d, now) && !busy.has(String(d._id)));
+  const ok = found.filter((d) => (dataEntry.enabled ? d.status === "ACTIVE" && !!d.driverNumber : !driverUnavailableReason(d, now) && !busy.has(String(d._id))));
   if (!ok.length) {
     const d = found[0];
     throw new AppError(busy.has(String(d._id)) ? `Driver ${d.driverNumber} is already assigned to another vehicle` : (driverUnavailableReason(d, now) as string), 409);

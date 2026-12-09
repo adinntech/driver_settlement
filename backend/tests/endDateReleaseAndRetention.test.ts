@@ -79,7 +79,7 @@ test("scheduler: runs in DATA ENTRY MODE; IST midnight boundary; explicit future
   try {
     const stale = await onTicket("TN02BB0001", "2026-12-03"); // stale In Use, no Next Available, settlement pending
     const explicit = await onTicket("TN02BB0002", "2026-12-03", { nextAvailableAt: "2026-12-10T09:00" });
-    assert.deepEqual((await searchAvailableVehicles("TN02BB0001", 10, NOW)).length, 0);
+    assert.deepEqual((await searchAvailableVehicles("TN02BB0001", 10, NOW)).length, 1); // data entry mode also offers a live vehicle (entered as HISTORICAL)
     // 03-Dec 23:59:59 IST: still In Use
     await runAvailabilityJob(new Date("2026-12-03T18:29:59Z"));
     assert.equal((await status(stale)).status, "IN_USE");

@@ -7,6 +7,11 @@ import { istParts } from "../validators/availability.validator.js";
  * It only touches allotment collections (no import of the vehicle / availability services), so there is no import cycle.
  */
 
+/** The allotment a project vehicle is currently worked on under: the live (ACTIVE) one or a data-entry HISTORICAL one. */
+export const CURRENT_ALLOTMENT = ["ACTIVE", "HISTORICAL"];
+/** A live allotment holds its driver through activeDriver; a historical one only records the driver (it holds nothing). */
+export const holdsDriver = (a: any): boolean => !!a && (!!a.activeDriver || (a.status === "HISTORICAL" && !!a.driver));
+
 /** IST wall-clock date + time -> instant. */
 export const istToDate = (d?: string | null, t?: string | null): Date | null => (d && t ? new Date(`${d}T${t}:00+05:30`) : null);
 /** Instant -> IST date + time strings (the shape the vehicle availability block uses). */
