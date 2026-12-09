@@ -40,7 +40,7 @@ const REPORTS: { kind: Kind; label: string; hint: string; dates: boolean; cols: 
   {
     kind: "driver-list", label: "Driver List Report", hint: "All drivers with salary, bank account and settlement totals.", dates: false,
     cols: [
-      { key: "driverNumber", label: "Driver Code" }, { key: "driverName", label: "Name" }, { key: "projectType", label: "Vertical" }, { key: "driverType", label: "Type" }, { key: "mobileNumber", label: "Mobile" }, { key: "status", label: "Status" },
+      { key: "driverNumber", label: "Driver Code" }, { key: "driverName", label: "Name" }, { key: "oldDriverCode", label: "Old Driver Code" }, { key: "projectType", label: "Vertical" }, { key: "driverType", label: "Type" }, { key: "mobileNumber", label: "Mobile" }, { key: "status", label: "Status" },
       { key: "availability", label: "Availability" }, { key: "perDaySalary", label: "Per Day Salary", type: "money" }, { key: "bankName", label: "Bank" }, { key: "accountNumber", label: "Account" },
       { key: "settlements", label: "Settlements", type: "num" }, { key: "settledAmount", label: "Settled", type: "money" },
     ],

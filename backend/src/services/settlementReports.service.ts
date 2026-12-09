@@ -68,7 +68,7 @@ export async function driverListRows(q: ReportQuery) {
   if (asVertical(q.projectType)) filter["availability.project.projectType"] = q.projectType; // current assignment
   if (q.q?.trim()) {
     const rx = new RegExp(q.q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    filter.$or = [{ driverNumber: rx }, { driverName: rx }, { mobileNumber: rx }];
+    filter.$or = [{ driverNumber: rx }, { oldDriverCode: rx }, { driverName: rx }, { mobileNumber: rx }];
   }
   const [drivers, finals]: any[] = await Promise.all([
     Driver.find(filter).sort({ driverNumber: 1 }).limit(5000).lean(),
@@ -76,7 +76,7 @@ export async function driverListRows(q: ReportQuery) {
   ]);
   const byDriver = new Map(finals.map((f: any) => [String(f._id), f]));
   return drivers.map((d: any) => ({
-    _id: String(d._id), driverNumber: d.driverNumber, driverName: d.driverName, driverType: d.driverType ?? "", mobileNumber: d.mobileNumber ?? "", status: d.status ?? "",
+    _id: String(d._id), driverNumber: d.driverNumber, oldDriverCode: d.oldDriverCode ?? "", driverName: d.driverName, driverType: d.driverType ?? "", mobileNumber: d.mobileNumber ?? "", status: d.status ?? "",
     availability: d.availability?.status ?? "", projectType: verticalLabel(d.availability?.project?.projectType), perDaySalary: d.salary ?? 0, bankName: d.bankName ?? "", ifscCode: d.ifscCode ?? "", accountNumber: d.accountNumber ?? "",
     settlements: (byDriver.get(String(d._id)) as any)?.n ?? 0, settledAmount: Math.round(((byDriver.get(String(d._id)) as any)?.net ?? 0) * 100) / 100,
   }));
@@ -304,7 +304,7 @@ export async function reportWorkbook(kind: string, q: ReportQuery): Promise<{ na
   if (kind === "vehicle-mis") return { name: "vehicle-mis", buffer: await vehicleMisWorkbook(await vehicleMisRows(q)) };
   if (kind === "driver-list")
     return { name: "driver-list-report", buffer: await workbook("Drivers", [
-      { header: "Driver Code", key: "driverNumber" }, { header: "Driver Name", key: "driverName", width: 22 }, { header: "Type", key: "driverType", width: 18 }, { header: "Mobile", key: "mobileNumber", width: 16 },
+      { header: "Driver Code", key: "driverNumber" }, { header: "Driver Name", key: "driverName", width: 22 }, { header: "Old Driver Code", key: "oldDriverCode", width: 16 }, { header: "Type", key: "driverType", width: 18 }, { header: "Mobile", key: "mobileNumber", width: 16 },
       { header: "Status", key: "status" }, { header: "Availability", key: "availability", width: 16 }, { header: "Vertical", key: "projectType" }, { header: "Per Day Salary", key: "perDaySalary", money: true }, { header: "Bank", key: "bankName", width: 22 },
       { header: "IFSC", key: "ifscCode" }, { header: "Account Number", key: "accountNumber", width: 20 }, { header: "Settlements", key: "settlements" }, { header: "Settled Amount", key: "settledAmount", money: true },
     ], await driverListRows(q)) };
