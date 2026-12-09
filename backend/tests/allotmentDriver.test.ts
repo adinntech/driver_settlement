@@ -322,7 +322,8 @@ test("duplicate driver assignment is prevented: a driver already on an allotment
   assert.equal(search.body.data.length, 0); // a driver holding an allotment is not suggested either
 });
 
-test("concurrent requests: two RBP users allotting the same driver at once - exactly one wins, the other leaves its vehicle free", async () => {
+test("concurrent requests: two RBP users allotting the same driver at once - exactly one wins, the other leaves its vehicle free", async (tc) => {
+  production(tc); // production rules: a driver already taken is refused
   const dr = await mkDriver();
   const vs = [await mkVehicle(), await mkVehicle(), await mkVehicle(), await mkVehicle()];
   const rs = await Promise.all(vs.map((v) => allot(v._id, dr._id)));
@@ -333,6 +334,22 @@ test("concurrent requests: two RBP users allotting the same driver at once - exa
   assert.equal(free.filter((s) => s === "AVAILABLE").length, 3);
   assert.equal(await VehicleAllotment.countDocuments({ activeDriver: dr._id }), 1);
   assert.equal((await drv(dr._id)).availability.status, "IN_USE");
+});
+
+test("concurrent requests in data entry mode: one live holder at most; the others are refused or recorded as HISTORICAL holding nothing", async () => {
+  const dr = await mkDriver();
+  const vs = [await mkVehicle(), await mkVehicle(), await mkVehicle(), await mkVehicle()];
+  const rs = await Promise.all(vs.map((v) => allot(v._id, dr._id)));
+  assert.ok(rs.every((r) => r.status === 201 || r.status === 409), JSON.stringify(rs.map((r) => r.status)));
+  const rows = (await VehicleAllotment.find({ vehicle: { $in: vs.map((v) => v._id) } }).lean()) as any[];
+  const live = rows.filter((a) => a.status === "ACTIVE");
+  assert.equal(live.length, 1, JSON.stringify(rows.map((a) => a.status)));
+  assert.equal(rows.filter((a) => a.status !== "ACTIVE").every((a) => a.status === "HISTORICAL" && !a.activeDriver), true);
+  assert.equal(await VehicleAllotment.countDocuments({ activeDriver: dr._id }), 1);
+  const inUse = (await Promise.all(vs.map(async (v) => (await veh(v._id)).availability.status))).filter((x) => x === "IN_USE");
+  assert.equal(inUse.length, 1); // historical entries never reserved their vehicle
+  assert.equal((await drv(dr._id)).availability.status, "IN_USE");
+  assert.equal(String((await drv(dr._id)).availability.project.allotment), String(live[0]._id));
 });
 
 test("failure while saving the allotment rolls back both the vehicle and the driver", async () => {

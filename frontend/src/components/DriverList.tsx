@@ -10,7 +10,7 @@ import { DRIVER_AV_LABEL, DRIVER_AV_STATUSES, driverAvailabilityDates, driverPro
 import { DRIVER_TYPE_LABEL } from "@/utils/driverForm";
 
 /** Listing columns: only the essentials. Everything else is on the View page. */
-export const DRIVER_LIST_COLUMNS = ["Driver No", "Driver Name", "Vertical", "Mobile No", "Driver Type", "Availability Status", "Project Name", "Available From / To", "Actions"] as const;
+export const DRIVER_LIST_COLUMNS = ["Driver No", "Driver Name", "Old Driver Code", "Vertical", "Mobile No", "Driver Type", "Availability Status", "Project Name", "Available From / To", "Actions"] as const;
 
 export function DriverTable({ items }: { items: Driver[] }) {
   return (
@@ -24,6 +24,7 @@ export function DriverTable({ items }: { items: Driver[] }) {
             <tr key={d._id}>
               <td><strong className="num">{d.driverNumber || "—"}</strong></td>
               <td>{d.driverName}</td>
+              <td><span className="num">{d.oldDriverCode || "—"}</span></td>
               <td>{verticalLabel(d.availability?.project?.projectType)}</td>
               <td>{d.mobileNumber || "—"}</td>
               <td>{d.driverType ? DRIVER_TYPE_LABEL[d.driverType] : "—"}</td>

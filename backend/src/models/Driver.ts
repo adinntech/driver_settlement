@@ -51,6 +51,7 @@ const driverSchema = new Schema(
   {
     driverNumber: String, // DR-1234, never changed once set; generated for manual adds, empty on imported drivers without a code until entered
     driverName: { type: String, required: true },
+    oldDriverCode: String, // historical code from the old driver list: display only, set by `npm run old-codes`, never the Driver No
     driverType: { type: String, enum: [...DRIVER_TYPES, null] }, // required by the form; empty only on imported drivers until filled in
     address: String,
     mobileNumber: String, // "+91 9876543210"; empty only on imported drivers until filled in

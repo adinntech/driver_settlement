@@ -289,7 +289,7 @@ export interface AllotmentDetailData {
 
 // ---- driver management
 export interface Driver {
-  _id: string; driverNumber?: string | null; driverName: string; driverType?: "COMPANY_DRIVER" | "ACTING_DRIVER" | null; // blank on imported drivers
+  _id: string; driverNumber?: string | null; driverName: string; oldDriverCode?: string | null; driverType?: "COMPANY_DRIVER" | "ACTING_DRIVER" | null; // blank on imported drivers
   codeImport?: boolean;
   address?: string | null; mobileNumber?: string | null; accountName?: string | null; accountNumber?: string | null; ifscCode?: string | null;
   bankName?: string | null; licenceNumber?: string | null; licenceType?: string | null; licenceExpiryDate?: string | null;

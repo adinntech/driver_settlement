@@ -210,7 +210,7 @@ function searchFilter(raw: string) {
   const digits = raw.replace(/\D/g, "");
   const key = raw.toUpperCase().replace(/[\s\-/]/g, "");
   const or: any[] = [
-    { driverNumber: rx }, { driverName: rx }, { licenceNumber: rx },
+    { driverNumber: rx }, { driverName: rx }, { oldDriverCode: rx }, { licenceNumber: rx },
     { "availability.project.projectName": rx }, { "availability.project.trackupNumber": rx }, { "availability.project.pifNumber": rx },
   ];
   // only a phone-like query searches mobiles: "PIF-00002" must not match every number containing 00002
