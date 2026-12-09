@@ -246,7 +246,7 @@ export interface VehicleHistoryRow {
 export interface AvailableVehicle { _id: string; vehicleNo: string; make: string | null; model: string | null; type: string | null }
 
 /** A driver that can be assigned right now (Available Now only): what a suggestion shows. */
-export interface AvailableDriver { _id: string; driverNumber: string; driverName: string; driverType: "COMPANY_DRIVER" | "ACTING_DRIVER"; mobileNumber: string }
+export interface AvailableDriver { _id: string; driverNumber: string; oldDriverCode?: string | null; driverName: string; driverType: "COMPANY_DRIVER" | "ACTING_DRIVER"; mobileNumber: string }
 /** The driver currently on an allotment (null = Driver Not Assigned). */
 export interface AllotmentDriverRef { driverId: string; driverNumber: string | null; driverName: string | null; driverType: string | null; mobileNumber: string | null; assignedAt: string | null }
 export interface AllotmentRef {

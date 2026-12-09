@@ -124,7 +124,7 @@ const VehicleCell = ({ d }: { d: MonitoringDriver }) =>
     <span className="mon-vehcell"><span className="num">{d.vehicle.vehicleNo}</span><small className={d.vehicle.current ? "is-current" : ""}>{d.vehicle.current ? "Current" : "Recent"}</small></span>
   ) : <span className="muted">—</span>;
 
-const DRIVER_COLUMNS = [["Driver ID", "10%"], ["Driver Name", "17%"], ["Mobile Number", "14%"], ["Driver Type", "13%"], ["Current Availability", "22%"], ["Current / Recent Vehicle", "17%"]] as const;
+const DRIVER_COLUMNS = [["Driver ID", "10%"], ["Driver Name", "16%"], ["Old Driver Code", "11%"], ["Mobile Number", "13%"], ["Driver Type", "12%"], ["Current Availability", "19%"], ["Current / Recent Vehicle", "15%"]] as const;
 
 export function MonitoringDriverTable({ items }: { items: MonitoringDriver[] }) {
   return (
@@ -139,6 +139,7 @@ export function MonitoringDriverTable({ items }: { items: MonitoringDriver[] }) 
             <tr key={d._id}>
               <td><strong className="mon-id num">{d.driverNumber || "—"}</strong></td>
               <td><strong className="mon-name">{d.driverName}</strong></td>
+              <td className="num">{d.oldDriverCode || "—"}</td>
               <td className="num">{d.mobileNumber || "—"}</td>
               <td>{typeLabel(d)}</td>
               <td><DriverAvBadge status={d.availabilityStatus ?? undefined} /></td>
@@ -320,7 +321,7 @@ function DriverHeader({ d }: { d: MonitoringDriver | undefined }) {
       </div>
       {d && (
         <Facts className="mon-profile-facts" items={[
-          ["Mobile number", d.mobileNumber], ["Driver type", typeLabel(d)], ["Current availability", <DriverAvBadge key="a" status={d.availabilityStatus ?? undefined} />],
+          ["Old driver code", d.oldDriverCode], ["Mobile number", d.mobileNumber], ["Driver type", typeLabel(d)], ["Current availability", <DriverAvBadge key="a" status={d.availabilityStatus ?? undefined} />],
           [d.vehicle && !d.vehicle.current ? "Recent vehicle" : "Current vehicle", d.vehicle && <span className="num">{d.vehicle.vehicleNo}</span>],
         ]} />
       )}

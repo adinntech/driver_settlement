@@ -13,6 +13,7 @@ export function DriverCard({ d }: { d: AvailableDriver }) {
     <dl className="kv drv-pick-card" data-section="selected-driver">
       <div><dt>Driver Number</dt><dd><strong className="num">{d.driverNumber}</strong></dd></div>
       <div><dt>Driver Name</dt><dd>{d.driverName}</dd></div>
+      <div><dt>Old Driver Code</dt><dd className="num">{d.oldDriverCode || "—"}</dd></div>
       <div><dt>Driver Type</dt><dd>{DRIVER_TYPE_TEXT[d.driverType] ?? d.driverType}</dd></div>
       <div><dt>Mobile Number</dt><dd>{d.mobileNumber}</dd></div>
     </dl>
@@ -24,7 +25,7 @@ export function DriverSuggestion({ d, onPick }: { d: AvailableDriver; onPick: (d
     <button type="button" className="proj-item" role="option" aria-selected="false" onClick={() => onPick(d)}>
       <strong className="num">{d.driverNumber}</strong>
       <span>{d.driverName}</span>
-      <small className="muted">{DRIVER_TYPE_TEXT[d.driverType] ?? d.driverType} · {d.mobileNumber}</small>
+      <small className="muted">{d.oldDriverCode ? `Old code ${d.oldDriverCode} · ` : ""}{DRIVER_TYPE_TEXT[d.driverType] ?? d.driverType} · {d.mobileNumber}</small>
     </button>
   );
 }

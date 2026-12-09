@@ -136,7 +136,8 @@ test("driver search: by number and by name; only Available Now drivers; in-use /
   for (const x of [inUse, na, inactive, future]) assert.ok(!got.includes(x.driverName), x.driverName);
   assert.ok(!got.includes("Searchable Legacy") && legacy.insertedId);
   const row = r.body.data.find((x: any) => x.driverName === "Searchable Alpha");
-  assert.deepEqual(keys(row), ["_id", "driverName", "driverNumber", "driverType", "mobileNumber"]); // exactly what a suggestion shows
+  assert.deepEqual(keys(row), ["_id", "driverName", "driverNumber", "driverType", "mobileNumber", "oldDriverCode"]); // exactly what a suggestion shows
+  assert.equal(row.oldDriverCode, null); // no old code on this driver
   assert.equal(row.driverNumber, ok1.driverNumber);
   assert.equal(row.mobileNumber, ok1.mobileNumber);
   assert.equal(row.driverType, ok1.driverType);

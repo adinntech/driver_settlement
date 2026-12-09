@@ -117,7 +117,7 @@ export async function renderOutstandingWorkbook({ records, driver, filters }: Ou
   ];
   const headerAt = 2 + meta.length + 1 + 1 + totals.length + 2;
   const s1 = sheet(wb, "Outstanding Summary", headerAt);
-  const summaryColumns: Column[] = [["Driver ID", 26], ["Driver Name", 30], ["Mobile", 18], ["Vehicle Number", 28], ["Campaign Count", 16, "int"], ["Outstanding Records", 20, "int"], ["Total Outstanding", 20, "money"]];
+  const summaryColumns: Column[] = [["Driver ID", 26], ["Driver Name", 30], ["Old Driver Code", 18], ["Mobile", 18], ["Vehicle Number", 28], ["Campaign Count", 16, "int"], ["Outstanding Records", 20, "int"], ["Total Outstanding", 20, "money"]];
   title(s1, heading, summaryColumns.length);
   let n = 2;
   for (const [label, value] of meta) {
@@ -137,9 +137,9 @@ export async function renderOutstandingWorkbook({ records, driver, filters }: Ou
   }
   put(s1.getCell(headerAt - 1, 1), "Driver-wise summary", "text", true);
   const end = table(s1, headerAt, summaryColumns, drivers.map((g) => [
-    g[0].driverNumber, g[0].driverName, g[0].mobileNumber, unique(g.map((r) => r.payment.vehicleNo)).join(", "), unique(g.map((r) => r.campaignKey)).length, g.length, sum(g.map(amountOf)),
+    g[0].driverNumber, g[0].driverName, g[0].oldDriverCode, g[0].mobileNumber, unique(g.map((r) => r.payment.vehicleNo)).join(", "), unique(g.map((r) => r.campaignKey)).length, g.length, sum(g.map(amountOf)),
   ]));
-  totalRow(s1, end + 1, summaryColumns.length, [[1, "Total", "text"], [6, rows.length, "int"], [7, total, "money"]]);
+  totalRow(s1, end + 1, summaryColumns.length, [[1, "Total", "text"], [7, rows.length, "int"], [8, total, "money"]]);
 
   // ---- 2. one row per outstanding payment
   const detail: Column[] = [

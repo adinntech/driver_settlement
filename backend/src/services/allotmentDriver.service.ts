@@ -60,8 +60,8 @@ export async function searchAvailableDrivers(q: string, limit = 10, now = new Da
     const rx = new RegExp(esc(term), "i");
     and.push({ $or: [{ driverNumber: rx }, { driverName: rx }] });
   }
-  const items = await Driver.find({ $and: and }).select("driverNumber driverName driverType mobileNumber").sort({ driverNumber: 1 }).limit(lim).lean();
-  return items.map((d: any) => ({ _id: String(d._id), driverNumber: d.driverNumber, driverName: d.driverName, driverType: d.driverType, mobileNumber: d.mobileNumber }));
+  const items = await Driver.find({ $and: and }).select("driverNumber oldDriverCode driverName driverType mobileNumber").sort({ driverNumber: 1 }).limit(lim).lean();
+  return items.map((d: any) => ({ _id: String(d._id), driverNumber: d.driverNumber, oldDriverCode: d.oldDriverCode ?? null, driverName: d.driverName, driverType: d.driverType, mobileNumber: d.mobileNumber }));
 }
 
 /**
@@ -84,7 +84,7 @@ export async function lookupAvailableDriver(by: { number?: string; name?: string
   }
   if (ok.length > 1) throw new AppError(`More than one available driver is named ${name}; choose one from the suggestions by Driver Number`, 409);
   const d = ok[0];
-  return { _id: String(d._id), driverNumber: d.driverNumber, driverName: d.driverName, driverType: d.driverType, mobileNumber: d.mobileNumber };
+  return { _id: String(d._id), driverNumber: d.driverNumber, oldDriverCode: d.oldDriverCode ?? null, driverName: d.driverName, driverType: d.driverType, mobileNumber: d.mobileNumber };
 }
 
 // ---------------------------------------------------------------- driver availability blocks

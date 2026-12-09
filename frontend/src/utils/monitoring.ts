@@ -24,7 +24,7 @@ export function outstandingDownload(f: MonitoringFilters, who: { driver?: { id: 
 export const filterError = (f: MonitoringFilters) => (f.from && f.to && f.from > f.to ? "From date cannot be after To date" : "");
 
 export interface MonitoringDriver {
-  _id: string; driverNumber: string | null; driverName: string; mobileNumber: string | null; driverType: DriverType | null;
+  _id: string; driverNumber: string | null; oldDriverCode?: string | null; driverName: string; mobileNumber: string | null; driverType: DriverType | null;
   availabilityStatus: DriverAvStatus | null; vehicle: { vehicleNo: string; current: boolean } | null;
 }
 export interface MonitoringDriverPage { items: MonitoringDriver[]; total: number; page: number; limit: number }

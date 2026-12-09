@@ -152,7 +152,7 @@ function vehicleNow(driver: any, entries: any[]) {
 }
 
 const driverView = (d: any, entries: any[]) => ({
-  _id: String(d._id), driverNumber: d.driverNumber || null, driverName: d.driverName, mobileNumber: d.mobileNumber || null, driverType: d.driverType ?? null,
+  _id: String(d._id), driverNumber: d.driverNumber || null, oldDriverCode: d.oldDriverCode || null, driverName: d.driverName, mobileNumber: d.mobileNumber || null, driverType: d.driverType ?? null,
   availabilityStatus: d.availability?.status ?? null, vehicle: vehicleNow(d, entries),
 });
 
@@ -205,7 +205,7 @@ export async function monitoringOutstanding(q: MonitoringQuery, driverId?: strin
   const wanted = payments.filter((p) => inside.has(String(p._id)));
   const [full, drivers]: any[] = await Promise.all([
     SettlementPayment.find({ _id: { $in: wanted.map((p) => p._id) } }).lean(),
-    Driver.find({ _id: { $in: wanted.map((p) => p.driver) } }).select("driverNumber driverName mobileNumber").lean(),
+    Driver.find({ _id: { $in: wanted.map((p) => p.driver) } }).select("driverNumber oldDriverCode driverName mobileNumber").lean(),
   ]);
   const driverOf = new Map<string, any>(drivers.map((d: any) => [String(d._id), d]));
   const entryOf = new Map<string, any>(entries.map((e) => [`${e.driver}:${e.trackingVehicle}`, e]));
@@ -217,7 +217,7 @@ export async function monitoringOutstanding(q: MonitoringQuery, driverId?: strin
     const dates = campaignDates(project);
     return {
       payment: p, campaignKey: key,
-      driverNumber: str(d?.driverNumber ?? p.driverNumber), driverName: str(d?.driverName ?? p.driverName), mobileNumber: str(d?.mobileNumber),
+      driverNumber: str(d?.driverNumber ?? p.driverNumber), oldDriverCode: str(d?.oldDriverCode), driverName: str(d?.driverName ?? p.driverName), mobileNumber: str(d?.mobileNumber),
       projectName: str(allot.get(str(p.allotment))?.projectName || project?.details?.projectName), clientName: str(p.clientName ?? e?.clientName),
       campaignStart: (e?.startDate ?? dates.start) as string | null, campaignEnd: (e?.endDate ?? dates.end) as string | null,
       campaignVehicles: (e ? [...new Set(e.vehicles.map((v: any) => v.vehicleNo).filter(Boolean))] : [p.vehicleNo].filter(Boolean)) as string[],
