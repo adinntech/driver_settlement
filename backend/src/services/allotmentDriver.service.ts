@@ -24,7 +24,8 @@ const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
 const str = (v: unknown) => (v ? String(v) : null);
 
 const snapshot = (d: any) => ({ driverNumber: d.driverNumber as string, driverName: d.driverName as string, driverType: d.driverType as string, driverMobile: d.mobileNumber as string });
-const eventDriver = (d: any) => ({ driverId: String(d._id ?? d.driver), driverNumber: d.driverNumber, driverName: d.driverName, driverType: d.driverType, mobileNumber: d.mobileNumber ?? d.driverMobile });
+// a driver record or an allotment holding one: an allotment's _id is its own, so its driver reference wins
+const eventDriver = (d: any) => ({ driverId: String(d.driver ?? d._id), driverNumber: d.driverNumber, driverName: d.driverName, driverType: d.driverType, mobileNumber: d.mobileNumber ?? d.driverMobile });
 
 /** Why a driver cannot be assigned right now (null = can be). Only an active driver explicitly confirmed "Available Now" qualifies. */
 export function driverUnavailableReason(d: any, now: Date): string | null {
@@ -399,7 +400,7 @@ async function changeHistoricalDriver(a: any, c: NonNullable<ReturnType<typeof v
   ).lean();
   if (!upd) throw new AppError("This allotment was just changed by someone else; the current driver is unchanged, refresh and retry", 409);
   await logAllotment(a._id, "DRIVER_CHANGED", username, {
-    from: { ...eventDriver(a), driverId: String(a.driver) }, to: eventDriver(d), vehicleNo: a.vehicleNo, reason: c.reason, remarks: c.remarks,
+    from: eventDriver(a), to: eventDriver(d), vehicleNo: a.vehicleNo, reason: c.reason, remarks: c.remarks,
     attachments: c.attachments, changedAt: when, travelAmountDeduction: c.travelAmountDeduction, historical: true,
   });
   return withUrls(upd);

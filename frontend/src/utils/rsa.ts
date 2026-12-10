@@ -5,7 +5,7 @@ export interface ExpenseOption { key: string; label: string; descriptionRequired
 export interface RsaOptions { expenseOptions: ExpenseOption[]; dieselPaymentModes: string[]; paymentFor: { key: "ROADSHOW" | "SIGNAGE"; label: string }[] }
 
 export interface RsaProjectRow {
-  trackingVehicle: string; allotment: string; trackupNumber: string; pifNumber: string; projectType: "ROADSHOW" | "SIGNAGE"; clientName: string;
+  trackingVehicle: string; allotment: string; projectCode?: string | null; trackupNumber: string; pifNumber: string; projectType: "ROADSHOW" | "SIGNAGE"; clientName: string;
   projectName: string | null; vehicleNo: string | null; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null; campaignFromDate: string | null; campaignToDate: string | null;
   approvedBudgetAmount: number | null; budgetVersion: number | null; requestedVehicleType?: string | null; vehicleAllottedAt: string | null; driverAssignedAt: string | null; allotmentStatus: string;
   paymentCount: number; paymentStatus: "PENDING" | "ENTERED"; lastPaymentAt: string | null;
@@ -17,7 +17,7 @@ export interface RsaContext extends RsaProjectRow {
 }
 export interface RsaPaymentRow {
   entryOn?: string | null;
-  _id: string; paymentNumber: string; trackupNumber: string; paymentFor: string; entryDateTime: string; cashInHand: boolean; totalPayable: number; mode: string;
+  _id: string; paymentNumber: string; projectCode?: string | null; trackupNumber: string; paymentFor: string; entryDateTime: string; cashInHand: boolean; totalPayable: number; mode: string;
   bankName: string | null; chequeNo: string | null; createdBy: string; paymentStatus: string; foodAmount: number; salaryAdvance: number; dieselTotal: number; expenseTotal: number; deductTotal: number;
   dieselEntries: { amount: number; mode: string | null; reference: string | null; entryAt: string }[];
   expenses: { optionKey: string; optionLabel: string; description: string | null; amount: number; deduct: boolean; isDefault: boolean }[];

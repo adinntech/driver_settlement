@@ -89,7 +89,7 @@ function History() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Vehicle No</th><th>Previous Vehicle</th><th>Client / Billing</th><th>Project</th><th>Vertical</th><th>Trackup No</th><th>PIF No</th>
+                    <th>Vehicle No</th><th>Previous Vehicle</th><th>Client / Billing</th><th>Project</th><th>Vertical</th><th>Project Code</th><th>Trackup No</th><th>PIF No</th>
                     <th>Allotted</th><th>Expected Release</th><th>Next Available</th><th>Changed On</th><th>Change Reason</th><th>Status</th><th>Allotted By</th><th />
                   </tr>
                 </thead>
@@ -101,6 +101,7 @@ function History() {
                       <td>{a.clientName}</td>
                       <td>{a.projectName}</td>
                       <td>{a.projectType === "ROADSHOW" ? "Roadshow" : "Signage"}</td>
+                      <td className="num">{a.projectCode || "—"}</td>
                       <td>{a.trackupNumber}</td>
                       <td>{a.pifNumber}</td>
                       <td>{fmtInstant(a.allottedAt)}</td>

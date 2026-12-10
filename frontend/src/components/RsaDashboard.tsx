@@ -9,7 +9,7 @@ import { formatDate, formatDateTime, formatInr } from "@/utils/format";
 import { PAYMENT_FOR_LABEL, PAYMENT_STATUS_LABEL, dash, type RsaProjectRow } from "@/utils/rsa";
 
 export const RSA_COLUMNS = [
-  "Trackup No (JS)", "PIF No", "Vertical", "Client / Billing Name", "Vehicle No", "Driver No", "Driver Name", "Old Driver Code", "Campaign From", "Campaign To",
+  "Project Code", "Trackup No (JS)", "PIF No", "Vertical", "Client / Billing Name", "Vehicle No", "Driver No", "Driver Name", "Old Driver Code", "Campaign From", "Campaign To",
   "Approved Budget", "Payment Status", "Last Payment", "",
 ] as const;
 
@@ -54,6 +54,7 @@ export function RsaProjectTable({ items, actionLabel = "Payment Entry" }: { item
         <tbody>
           {items.map((r) => (
             <tr key={r.trackingVehicle}>
+              <td className="num">{r.projectCode || "—"}</td>
               <td><strong className="num">{r.trackupNumber}</strong></td>
               <td>{r.pifNumber}</td>
               <td>{PAYMENT_FOR_LABEL[r.projectType] ?? r.projectType}</td>

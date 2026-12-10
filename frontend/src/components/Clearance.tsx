@@ -64,10 +64,10 @@ export function ClearanceFiltersBar({ f, onChange, onClear, searchHint, mode = "
 }
 
 export const RSA_COLUMNS = [
-  "Trackup Number", "PIF Number", "Vertical", "Client / Billing Name", "Vehicle Number", "Driver Number", "Driver Name", "Old Driver Code", "Advance Amount", "Approval Status", "Allocated Date", "Actions",
+  "Project Code", "Trackup Number", "PIF Number", "Vertical", "Client / Billing Name", "Vehicle Number", "Driver Number", "Driver Name", "Old Driver Code", "Advance Amount", "Approval Status", "Allocated Date", "Actions",
 ] as const;
 export const RBP_COLUMNS = [
-  "Trackup Number", "PIF Number", "Vertical", "Client / Billing Name", "Vehicle Number", "Driver Number", "Driver Name", "Old Driver Code", "RSA Approval Status", "Delivery Status", "RSA Approved Date", "Delivered Date", "Actions",
+  "Project Code", "Trackup Number", "PIF Number", "Vertical", "Client / Billing Name", "Vehicle Number", "Driver Number", "Driver Name", "Old Driver Code", "RSA Approval Status", "Delivery Status", "RSA Approved Date", "Delivered Date", "Actions",
 ] as const;
 
 export function ClearanceTable({ items, mode, hrefFor }: { items: ClearanceRow[]; mode: "RSA" | "RBP"; hrefFor: (id: string) => string }) {
@@ -79,6 +79,7 @@ export function ClearanceTable({ items, mode, hrefFor }: { items: ClearanceRow[]
         <tbody>
           {items.map((c) => (
             <tr key={c._id}>
+              <td className="num">{c.projectCode || "—"}</td>
               <td><strong className="num">{c.trackupNumber}</strong></td>
               <td>{c.pifNumber}</td>
               <td>{c.projectType ? TYPE_LABEL[c.projectType] : "—"}</td>

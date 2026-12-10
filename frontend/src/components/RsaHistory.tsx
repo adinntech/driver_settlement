@@ -82,7 +82,7 @@ export function RsaHistoryFilters({
 }
 
 export const HISTORY_COLUMNS = [
-  "Payment Number", "Trackup Number", "PIF Number", "Vertical", "Client / Billing Name", "Vehicle Number", "Driver Name", "From Date", "To Date", "Total Payable", "Entry Date & Time", "Created By", "Actions",
+  "Payment Number", "Project Code", "Trackup Number", "PIF Number", "Vertical", "Client / Billing Name", "Vehicle Number", "Driver Name", "From Date", "To Date", "Total Payable", "Entry Date & Time", "Created By", "Actions",
 ] as const;
 
 export function RsaHistoryTable({ items, onView }: { items: RsaPaymentRow[]; onView: (p: RsaPaymentRow) => void }) {
@@ -94,6 +94,7 @@ export function RsaHistoryTable({ items, onView }: { items: RsaPaymentRow[]; onV
           {items.map((p) => (
             <tr key={p._id}>
               <td><strong className="num">{p.paymentNumber}</strong></td>
+              <td className="num">{p.projectCode || "—"}</td>
               <td>{p.trackupNumber}</td>
               <td>{dash(p.pifNumber)}</td>
               <td>{PAYMENT_FOR_LABEL[p.paymentFor] ?? dash(p.paymentFor)}</td>

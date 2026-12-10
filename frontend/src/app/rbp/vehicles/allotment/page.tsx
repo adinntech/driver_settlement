@@ -69,7 +69,7 @@ function Allotment() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Client / Billing</th><th>Vertical</th><th>Trackup No</th><th>PIF No</th><th>Project</th><th>Location</th><th>Period</th>
+                    <th>Client / Billing</th><th>Vertical</th><th>Project Code</th><th>Trackup No</th><th>PIF No</th><th>Project</th><th>Location</th><th>Period</th>
                     <th>Vehicles</th><th>Vehicle Type</th><th>Approved Budget</th><th>Approved On</th><th>Budget</th><th>Allotted Vehicle</th><th>Driver</th><th />
                   </tr>
                 </thead>
@@ -78,6 +78,7 @@ function Allotment() {
                     <tr key={p.trackingVehicle}>
                       <td>{p.clientName}</td>
                       <td>{p.projectType === "ROADSHOW" ? "Roadshow" : "Signage"}</td>
+                      <td className="num">{p.projectCode || "—"}</td>
                       <td><strong className="num">{p.trackupNumber}</strong></td>
                       <td><strong className="num">{p.pifNumber}</strong></td>
                       <td>{p.projectName}</td>

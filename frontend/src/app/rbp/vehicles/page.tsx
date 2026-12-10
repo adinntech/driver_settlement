@@ -156,7 +156,7 @@ function Vehicles() {
                 <thead>
                   <tr>
                     <th>Vehicle No</th><th>Vertical</th><th>Make</th><th>Model</th><th>Type</th><th>Year</th><th>Current Running</th>
-                    <th>Insurance</th><th>FC</th><th>Availability</th><th>Current Project</th><th>Trackup No</th><th>PIF No</th><th>Client</th><th>Remarks</th><th>Expected Release</th><th>Next Available</th>
+                    <th>Insurance</th><th>FC</th><th>Availability</th><th>Current Project</th><th>Project Code</th><th>Trackup No</th><th>PIF No</th><th>Client</th><th>Remarks</th><th>Expected Release</th><th>Next Available</th>
                     <th>Issue Reason</th><th>Status</th><th>Last Updated</th><th>Created</th><th />
                   </tr>
                 </thead>
@@ -180,6 +180,7 @@ function Vehicles() {
                         </div>
                       </td>
                       <td>{v.availability?.status === "IN_USE" ? v.availability.project?.projectName || "—" : "—"}</td>
+                      <td>{v.availability?.status === "IN_USE" ? v.availability.project?.projectCode || "—" : "—"}</td>
                       <td>{v.availability?.status === "IN_USE" ? v.availability.project?.trackupNumber || "—" : "—"}</td>
                       <td>{v.availability?.status === "IN_USE" ? v.availability.project?.pifNumber || "—" : "—"}</td>
                       <td>{v.availability?.status === "IN_USE" ? v.availability.project?.clientName || "—" : "—"}</td>

@@ -33,6 +33,7 @@ const { TrackingProject } = await import("../src/models/TrackingProject.js");
 const { TrackingVehicle } = await import("../src/models/TrackingVehicle.js");
 const { Budget } = await import("../src/models/Budget.js");
 const { VehicleAllotment, AllotmentEvent } = await import("../src/models/VehicleAllotment.js");
+const { pendingDriverChange } = await import("../src/services/driverChangeDeduction.js");
 const { addDays, todayYmd } = await import("../src/validators/vehicle.validator.js");
 const { runAvailabilityJob, runDriverAvailabilityJob } = await import("../src/jobs/availabilityScheduler.js");
 
@@ -401,6 +402,17 @@ test("ON: changing an ACTIVE allotment still replaces the row and moves the live
   assert.equal(rd.status, 200, JSON.stringify(rd.body));
   assert.equal((await drv(d1._id)).availability.status, "AVAILABLE");
   assert.equal((await drv(d2._id)).availability.status, "IN_USE");
+});
+
+test("change and release events name the driver, not the allotment, so the travel deduction reaches the replaced driver", async () => {
+  const [v, d1, d2] = [await mkVehicle(), await mkDriver(), await mkDriver()];
+  const live = await inUse(v._id, d1._id);
+  const r = await call(`/vehicle-allotments/${live._id}/change-driver`, "POST", { driverId: d2._id, reason: "Replaced", travelAmountDeduction: 250 }, await rbp());
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(await pendingDriverChange(d1._id).then((p) => [p.amount, p.events.length]), [250, 1]);
+  assert.equal((await pendingDriverChange(d2._id)).amount, 0);
+  assert.equal((await call(`/vehicle-allotments/${live._id}/release`, "POST", {}, await rbp())).status, 200);
+  assert.equal((await events(live._id)).find((e) => e.action === "DRIVER_RELEASED").details.driverId, d2._id);
 });
 
 test("OFF: a historical record cannot be changed", async () => {

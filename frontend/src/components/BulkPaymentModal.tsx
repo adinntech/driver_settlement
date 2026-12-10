@@ -72,11 +72,12 @@ export default function BulkPaymentModal({ vehicles, onClose }: { vehicles: Bulk
           <TableWrap>
             <table className="table" data-section="bulk-payment">
               <thead>
-                <tr><th>Trackup No</th><th>Vertical</th><th>PIF No</th><th>Vehicle No</th><th>Driver</th><th>Payment Reason</th><th>Amount (₹)</th></tr>
+                <tr><th>Project Code</th><th>Trackup No</th><th>Vertical</th><th>PIF No</th><th>Vehicle No</th><th>Driver</th><th>Payment Reason</th><th>Amount (₹)</th></tr>
               </thead>
               <tbody>
                 {entries.map((e) => (
                   <tr key={e.trackingVehicle}>
+                    <td className="num">{e.projectCode || "—"}</td>
                     <td className="num">{e.trackupNumber}</td>
                     <td>{verticalLabel(e.projectType)}</td>
                     <td className="num">{e.pifNumber}</td>

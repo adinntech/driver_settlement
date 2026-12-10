@@ -14,7 +14,7 @@ import { dailyPaymentHref, paymentsBase } from "@/utils/settlement";
 
 export interface OnRoadRow {
   deliveredOn?: string | null;
-  clearanceId: string; trackingVehicle: string; allotment: string; trackupNumber: string; pifNumber: string;
+  clearanceId: string; trackingVehicle: string; allotment: string; projectCode?: string | null; trackupNumber: string; pifNumber: string;
   projectType: string | null; clientName: string | null; projectName: string | null; vehicleNo: string | null; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null;
   campaignFromDate: string | null; campaignToDate: string | null; deliveredAt: string | null; deliveredBy: string | null;
   requestedVehicleType?: string | null;
@@ -90,13 +90,14 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
                       ref={(el) => { if (el) el.indeterminate = selected.length > 0 && !allPicked; }}
                       onChange={() => setPicked(new Set(allPicked ? [] : rows.map((r) => r.trackingVehicle)))} />
                   </th>
-                  <th>Trackup No</th><th>PIF No</th><th>Client</th><th>Vertical</th><th>Vehicle No</th><th>Driver</th><th>Campaign</th><th>Delivered</th><th>Daily Payments</th><th />
+                  <th>Project Code</th><th>Trackup No</th><th>PIF No</th><th>Client</th><th>Vertical</th><th>Vehicle No</th><th>Driver</th><th>Campaign</th><th>Delivered</th><th>Daily Payments</th><th />
                 </tr>
               </thead>
               <tbody>
                 {list.data.items.map((r) => (
                   <tr key={r.clearanceId}>
                     <td><input type="checkbox" aria-label={`Select PIF ${r.pifNumber}`} checked={picked.has(r.trackingVehicle)} onChange={() => toggle(r.trackingVehicle)} /></td>
+                    <td className="num">{r.projectCode || "—"}</td>
                     <td className="num">{r.trackupNumber}</td>
                     <td className="num">{r.pifNumber}</td>
                     <td>{r.clientName ?? "—"}</td>

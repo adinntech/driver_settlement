@@ -225,6 +225,7 @@ function useSubmit(projectType: ProjectType, onReset: () => void) {
           <tr>
             <th>#</th>
             <th>Vehicle Type</th>
+            <th>Project Code</th>
             <th>Job Sheet No (Trackup)</th>
             <th>PIF</th>
           </tr>
@@ -234,6 +235,7 @@ function useSubmit(projectType: ProjectType, onReset: () => void) {
             <tr key={v._id}>
               <td>{v.vehicleIndex}</td>
               <td>{v.vehicleType}</td>
+              <td className="num">{created.projectCode || "—"}</td>
               {[
                 [v.trackupNumber, "Trackup Number"],
                 [v.pifNumber, "PIF Number"],

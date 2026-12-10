@@ -19,6 +19,7 @@ interface Row {
   submittedOn?: string | null;
   budgetId: string;
   status: string;
+  projectCode?: string | null;
   trackupNumber: string;
   pifNumber: string;
   projectType: "ROADSHOW" | "SIGNAGE";
@@ -128,13 +129,14 @@ function Dashboard() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Trackup Number</th><th>PIF</th><th>Vertical</th><th>Client / Billing</th><th>Vehicle</th>
+                    <th>Project Code</th><th>Trackup Number</th><th>PIF</th><th>Vertical</th><th>Client / Billing</th><th>Vehicle</th>
                     <th>Campaign Period</th><th>Version</th><th>Total Budget</th><th>Submitted By</th><th>Submitted (IST)</th><th>Status</th><th />
                   </tr>
                 </thead>
                 <tbody>
                   {list.data.items.map((r) => (
                     <tr key={r.budgetId} className={r.status === "PENDING" ? "row-pending" : ""}>
+                      <td className="num">{r.projectCode || "—"}</td>
                       <td><span className="num">{r.trackupNumber}<CopyButton value={r.trackupNumber} label="Trackup Number" /></span></td>
                       <td><span className="num">{r.pifNumber}<CopyButton value={r.pifNumber} label="PIF Number" /></span></td>
                       <td><span className={`type type-${r.projectType.toLowerCase()}`}>{r.projectType === "ROADSHOW" ? "Roadshow" : "Signage"}</span></td>
