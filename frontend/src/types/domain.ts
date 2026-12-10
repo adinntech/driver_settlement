@@ -252,6 +252,7 @@ export interface AllotmentDriverRef { driverId: string; driverNumber: string | n
 export interface AllotmentRef {
   _id: string; vehicleId: string; vehicleNo: string; allottedAt: string; expectedReleaseAt: string | null; nextAvailableAt: string | null; remarks: string | null;
   driver?: AllotmentDriverRef | null; // absent on older API responses
+  historical?: boolean; // data entry record: holds no vehicle or driver, can only be released
 }
 export interface AllotmentProject {
   trackingProject: string; trackingVehicle: string; budget: string | null; budgetVersion: number | null; budgetNumber?: string;

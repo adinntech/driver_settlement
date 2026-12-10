@@ -34,6 +34,7 @@ const { TrackingVehicle } = await import("../src/models/TrackingVehicle.js");
 const { Budget } = await import("../src/models/Budget.js");
 const { VehicleAllotment, AllotmentEvent } = await import("../src/models/VehicleAllotment.js");
 const { addDays, todayYmd } = await import("../src/validators/vehicle.validator.js");
+const { runAvailabilityJob, runDriverAvailabilityJob } = await import("../src/jobs/availabilityScheduler.js");
 
 const today = todayYmd();
 const d = (n: number) => addDays(today, n);
@@ -249,6 +250,167 @@ test("OFF: production restrictions are unchanged", async () => {
     assert.equal(busyD.status, 409);
     assert.equal((await veh(v2._id)).availability.status, "AVAILABLE");
     assert.equal(await VehicleAllotment.countDocuments({ status: "HISTORICAL", vehicle: { $in: [v._id, v2._id] } }), 0);
+  } finally { dataEntry.enabled = true; }
+});
+
+// an approved project vehicle whose project ends `endsIn` days from today
+const projectEnding = async (endsIn: number) => {
+  const r = await call("/tracking", "POST", { projectType: "SIGNAGE", details: { projectCode: "12000001", client: "Delta Foods", location: "Salem", date: d(-30), fromDate: d(-30), toDate: d(endsIn), numberOfVehicles: 1, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 1 }] } }, (await T()).rsop);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const p = await perVehicleTrackups<any>(r.body.data);
+  const tv = p.vehicles[0];
+  await Budget.create({ budgetNumber: budgetNo(), vehicle: tv._id, project: p._id, data: {}, total: 1000, currentVersion: 1, approvalStatus: "APPROVED", approvedVersion: 1, createdBy: "RBP", updatedBy: "RBP" });
+  return tv;
+};
+// a past entry with no schedule, so only the project's end date could release it
+const entry = async (pifNumber: string, vehicleId: string, driverId?: string) =>
+  call("/vehicle-allotments", "POST", { vehicleId, pifNumber, ...(driverId ? { driverId } : {}), allottedDate: d(-20), allottedTime: "09:00" }, await rbp());
+const runSchedulers = async () => {
+  await runAvailabilityJob();
+  await runDriverAvailabilityJob();
+};
+
+test("ON: a free vehicle and driver on an ended project are historical, and stay visible after the scheduler", async () => {
+  const v = await mkVehicle();
+  const dr = await mkDriver();
+  const tv = await projectEnding(-1);
+  const vBefore = await veh(v._id);
+  const dBefore = await drv(dr._id);
+
+  const r = await entry(tv.pifNumber, v._id, dr._id);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  await runSchedulers();
+
+  const h = await alt(r.body.data._id);
+  assert.equal(h.status, "HISTORICAL");
+  assert.equal(h.activeDriver, undefined);
+  assert.deepEqual(await veh(v._id), vBefore);
+  assert.deepEqual(await drv(dr._id), dBefore);
+
+  const t = await rbp();
+  const main = await call(`/vehicle-allotments/projects?q=${tv.pifNumber}`, "GET", undefined, t);
+  const row = main.body.data.items.find((i: any) => i.pifNumber === tv.pifNumber);
+  assert.equal(row.allotment._id, r.body.data._id);
+  assert.equal(row.allotment.historical, true);
+  assert.equal(row.allotment.driver.driverNumber, dr.driverNumber);
+  const history = await call(`/vehicle-allotments?pifNumber=${tv.pifNumber}`, "GET", undefined, t);
+  assert.deepEqual(history.body.data.items.map((i: any) => [i._id, i.status]), [[r.body.data._id, "HISTORICAL"]]);
+});
+
+test("ON: live assignments survive a historical entry and a scheduler run", async () => {
+  const v = await mkVehicle();
+  const dr = await mkDriver();
+  const live = await inUse(v._id, dr._id);
+  const vBefore = await veh(v._id);
+  const dBefore = await drv(dr._id);
+
+  const r = await entry((await projectEnding(-1)).pifNumber, v._id, dr._id);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  await runSchedulers();
+
+  assert.equal((await alt(r.body.data._id)).status, "HISTORICAL");
+  assert.deepEqual(await veh(v._id), vBefore);
+  assert.deepEqual(await drv(dr._id), dBefore);
+  assert.equal((await alt(live._id)).status, "ACTIVE");
+});
+
+test("ON: a project ending today has not ended, even with a past next-available date", async () => {
+  const v = await mkVehicle();
+  const tv = await projectEnding(0);
+  const r = await call("/vehicle-allotments", "POST", { vehicleId: v._id, pifNumber: tv.pifNumber, allottedDate: d(-20), allottedTime: "09:00", nextAvailableDate: d(-10), nextAvailableTime: "09:00" }, await rbp());
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal((await alt(r.body.data._id)).status, "ACTIVE");
+});
+
+test("OFF: an ended project is still a normal live allotment", async () => {
+  const v = await mkVehicle();
+  const tv = await projectEnding(-1);
+  dataEntry.enabled = false;
+  try {
+    const r = await call("/vehicle-allotments", "POST", { vehicleId: v._id, pifNumber: tv.pifNumber, ...sched() }, await rbp());
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal((await alt(r.body.data._id)).status, "ACTIVE");
+    assert.equal((await veh(v._id)).availability.status, "IN_USE");
+  } finally { dataEntry.enabled = true; }
+});
+
+// a HISTORICAL record whose vehicle and driver are live on another project, plus a second live pair to switch to
+const historicalWithLive = async () => {
+  const [v1, v2, d1, d2] = [await mkVehicle(), await mkVehicle(), await mkDriver(), await mkDriver()];
+  const live = [await inUse(v1._id, d1._id), await inUse(v2._id, d2._id)];
+  const r = await entry((await projectEnding(-1)).pifNumber, v1._id, d1._id);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return { v1, v2, d1, d2, live, id: r.body.data._id as string };
+};
+const liveState = async (o: { v1: any; v2: any; d1: any; d2: any; live: any[] }) => ({
+  vehicles: [await veh(o.v1._id), await veh(o.v2._id)], drivers: [await drv(o.d1._id), await drv(o.d2._id)],
+  allotments: [await alt(o.live[0]._id), await alt(o.live[1]._id)],
+  histories: [await VehicleHistory.countDocuments({ vehicle: { $in: [o.v1._id, o.v2._id] } }), await DriverHistory.countDocuments({ driver: { $in: [o.d1._id, o.d2._id] } })],
+});
+const changeVeh = async (id: string, vehicleId: string) => call(`/vehicle-allotments/${id}/change-vehicle`, "POST", { vehicleId, reason: "Wrong vehicle typed" }, await rbp());
+const changeDrv = async (id: string, driverId: string) => call(`/vehicle-allotments/${id}/change-driver`, "POST", { driverId, reason: "Wrong driver typed" }, await rbp());
+
+test("ON: vehicle and driver of a historical record are corrected in place, leaving every live assignment alone", async () => {
+  const o = await historicalWithLive();
+  const before = await liveState(o);
+  const rows = await VehicleAllotment.countDocuments();
+
+  const rv = await changeVeh(o.id, o.v2._id);
+  assert.equal(rv.status, 200, JSON.stringify(rv.body));
+  const rd = await changeDrv(o.id, o.d2._id);
+  assert.equal(rd.status, 200, JSON.stringify(rd.body));
+  await runSchedulers();
+
+  const h = await alt(o.id);
+  assert.equal(h.status, "HISTORICAL");
+  assert.equal(h.activeDriver, undefined);
+  assert.deepEqual([String(h.vehicle), h.vehicleNo, h.changedFromVehicleNo], [o.v2._id, o.v2.vehicleNo, o.v1.vehicleNo]);
+  assert.deepEqual([String(h.driver), h.driverNumber], [o.d2._id, o.d2.driverNumber]);
+  assert.equal(await VehicleAllotment.countDocuments(), rows); // no new row
+  assert.deepEqual(await liveState(o), before);
+  const ev = await events(o.id);
+  assert.deepEqual(ev.map((e) => e.action), ["ALLOTTED", "DRIVER_ASSIGNED", "VEHICLE_CHANGED", "DRIVER_CHANGED"]);
+  assert.equal(ev[3].details.from.driverId, o.d1._id);
+  const detail = await call(`/vehicle-allotments/${o.id}`, "GET", undefined, await rbp());
+  assert.equal(detail.body.data.original.vehicleNo, o.v1.vehicleNo);
+});
+
+test("ON: historical corrections still check the vehicle type and driver eligibility", async () => {
+  const o = await historicalWithLive();
+  const wrong = await mkVehicle();
+  await Vehicle.updateOne({ _id: wrong._id }, { $set: { type: "L Model Box Roof" } });
+  assert.equal((await changeVeh(o.id, wrong._id)).status, 409);
+  assert.equal((await changeVeh(o.id, o.v1._id)).status, 400);
+  const gone = await mkDriver();
+  await Driver.updateOne({ _id: gone._id }, { $set: { status: "INACTIVE" } });
+  assert.equal((await changeDrv(o.id, gone._id)).status, 409);
+  assert.equal((await changeDrv(o.id, o.d1._id)).status, 400);
+  const ext = await call(`/vehicle-allotments/${o.id}/schedule`, "PUT", sched(), await rbp());
+  assert.equal(ext.status, 409);
+});
+
+test("ON: changing an ACTIVE allotment still replaces the row and moves the live holds", async () => {
+  const [v1, v2, d1, d2] = [await mkVehicle(), await mkVehicle(), await mkDriver(), await mkDriver()];
+  const live = await inUse(v1._id, d1._id);
+  const rv = await changeVeh(live._id, v2._id);
+  assert.equal(rv.status, 200, JSON.stringify(rv.body));
+  assert.equal((await alt(live._id)).status, "CHANGED");
+  assert.equal((await veh(v1._id)).availability.status, "AVAILABLE");
+  assert.equal((await veh(v2._id)).availability.status, "IN_USE");
+  const rd = await changeDrv(rv.body.data._id, d2._id);
+  assert.equal(rd.status, 200, JSON.stringify(rd.body));
+  assert.equal((await drv(d1._id)).availability.status, "AVAILABLE");
+  assert.equal((await drv(d2._id)).availability.status, "IN_USE");
+});
+
+test("OFF: a historical record cannot be changed", async () => {
+  const o = await historicalWithLive();
+  const before = await alt(o.id);
+  dataEntry.enabled = false;
+  try {
+    assert.equal((await changeVeh(o.id, o.v2._id)).status, 409);
+    assert.equal((await changeDrv(o.id, o.d2._id)).status, 409);
+    assert.deepEqual(await alt(o.id), before);
   } finally { dataEntry.enabled = true; }
 });
 

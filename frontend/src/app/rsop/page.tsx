@@ -155,6 +155,7 @@ function Dashboard() {
               <thead>
                 <tr>
                   <th><span className="sr-only">Expand</span></th>
+                  <th>Trackup Number</th>
                   <th>Project Code</th>
                   {roadshowOn() && <th>Vertical</th>}
                   <th>Client / Billing</th>
@@ -221,6 +222,7 @@ const Stat = ({ label, value, accent }: { label: string; value: number; accent?:
 function GroupRows({ g, open, onToggle, onView, onDelete }: { g: ProjectGroup; open: boolean; onToggle: () => void; onView: (p: Project) => void; onDelete: (g: ProjectGroup) => void }) {
   const bodyId = `pc-${g.key.replace(/[^A-Za-z0-9]/g, "-")}`;
   const label = g.projectCode ?? "No project code";
+  const trackups = [...new Set(g.rows.map((r) => r.v.trackupNumber).filter(Boolean))].join(", "); // one per request and vehicle type
   return (
     <>
       <tr className={`pc-row${open ? " is-open" : ""}`} onClick={onToggle}>
@@ -229,6 +231,7 @@ function GroupRows({ g, open, onToggle, onView, onDelete }: { g: ProjectGroup; o
             {open ? "▾" : "▸"}
           </button>
         </td>
+        <td>{trackups ? <span className="num">{trackups}</span> : <span className="muted">—</span>}</td>
         <td>{g.projectCode ? <span className="num"><strong>{g.projectCode}</strong><CopyButton value={g.projectCode} label="Project Code" /></span> : <span className="muted" title="Created before Project Codes were introduced">—</span>}</td>
         {roadshowOn() && <td><span className={`type type-${g.projectType.toLowerCase()}`}>{g.projectType === "ROADSHOW" ? "Roadshow" : "Signage"}</span></td>}
         <td>{g.clientName}</td>
@@ -246,7 +249,7 @@ function GroupRows({ g, open, onToggle, onView, onDelete }: { g: ProjectGroup; o
       </tr>
       {open && (
         <tr className="pc-sub" id={bodyId}>
-          <td colSpan={roadshowOn() ? 9 : 8}>
+          <td colSpan={roadshowOn() ? 10 : 9}>
             <table className="table">
               <thead>
                 <tr>

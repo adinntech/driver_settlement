@@ -12,6 +12,7 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/Ui";
 import { useApi } from "@/hooks/useApi";
 import { useDebounce } from "@/hooks/useDebounce";
 import type { AllotmentProject } from "@/types/domain";
+import { dataEntry } from "@/utils/dataEntry";
 import { fmtInstant, projectPeriod } from "@/utils/allotment";
 import { formatDate, formatInr } from "@/utils/format";
 
@@ -101,7 +102,14 @@ function Allotment() {
                       <td><AllotmentDriverCell allotment={p.allotment} /></td>
                       <td>
                         <div className="inline row-actions">
-                          {p.allotment ? (
+                          {p.allotment?.historical ? (
+                            // a historical record can be corrected (data entry mode) or released, never extended
+                            <>
+                              {dataEntry.enabled && <button className="btn btn-outline btn-sm" onClick={() => setAction({ kind: "change", project: p })}>Change Vehicle</button>}
+                              {dataEntry.enabled && p.allotment.driver && <button className="btn btn-outline btn-sm" onClick={() => setAction({ kind: "changeDriver", project: p })}>Change Driver</button>}
+                              <button className="btn btn-ghost btn-sm" onClick={() => setAction({ kind: "release", project: p })}>Release</button>
+                            </>
+                          ) : p.allotment ? (
                             <>
                               <button className="btn btn-outline btn-sm" onClick={() => setAction({ kind: "change", project: p })}>Change Vehicle</button>
                               {p.allotment.driver ? (
@@ -146,7 +154,7 @@ function Allotment() {
         <AssignDriverModal target={{ _id: action.project.allotment._id, vehicleNo: action.project.allotment.vehicleNo, trackupNumber: action.project.trackupNumber, pifNumber: action.project.pifNumber, projectName: action.project.projectName }} onClose={() => setAction(null)} onDone={done} />
       )}
       {action?.kind === "changeDriver" && action.project.allotment?.driver && (
-        <ChangeDriverModal target={{ _id: action.project.allotment._id, vehicleNo: action.project.allotment.vehicleNo, trackupNumber: action.project.trackupNumber, pifNumber: action.project.pifNumber, projectName: action.project.projectName }}
+        <ChangeDriverModal target={{ _id: action.project.allotment._id, vehicleNo: action.project.allotment.vehicleNo, trackupNumber: action.project.trackupNumber, pifNumber: action.project.pifNumber, projectName: action.project.projectName, historical: action.project.allotment.historical }}
           current={action.project.allotment.driver} onClose={() => setAction(null)} onDone={done} />
       )}
       {action?.kind === "release" && <ReleaseModal project={action.project} onClose={() => setAction(null)} onDone={done} />}

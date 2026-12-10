@@ -145,7 +145,7 @@ test("request, budget, approval, vehicle, driver and allotment store the typed d
   ok(a, 201);
   const release = `/vehicle-allotments/${a.body.data._id}/release`;
   refused(await call("RBP", release, "POST", {}), /Release date and time are required/);
-  assert.equal(((await VehicleAllotment.findById(a.body.data._id).lean()) as any).status, "ACTIVE");
+  assert.equal(((await VehicleAllotment.findById(a.body.data._id).lean()) as any).status, "HISTORICAL"); // the 2001 project has ended
   ok(await call("RBP", release, "POST", on("2001-05-07", "21:00")));
   const released: any = await VehicleAllotment.findById(a.body.data._id).lean();
   assert.deepEqual([iso(released.allottedAt), iso(released.releasedAt)], [ist("2001-05-02", "07:45"), ist("2001-05-07", "21:00")]);
