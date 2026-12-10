@@ -109,7 +109,8 @@ async function assignmentsOf(driverIds: string[] | null) {
     const current = str(a.driver) === l.driver;
     const holds = a.status === "ACTIVE" && str(a.activeDriver) === l.driver;
     const since = [...l.starts].sort()[0] ?? istDay((current ? a.driverAssignedAt : null) ?? a.allottedAt);
-    const began = istDay(a.changedAt); // a carried-over driver is on the replacement vehicle only from the replacement
+    // a carried-over driver is on the replacement vehicle only from the replacement (a corrected historical record is not a replacement)
+    const began = a.previousAllotment ? istDay(a.changedAt) : null;
     const assignedFrom = began && (!since || since < began) ? began : since;
     const assignedTo = holds ? null : ([...l.ends].sort().at(-1) ?? istDay((current ? a.driverReleasedAt : null) ?? a.releasedAt ?? replacedAt.get(str(a.replacedBy))));
     const key = `${l.driver}:${a.trackingVehicle}`;

@@ -340,6 +340,7 @@ export async function changeDriver(allotmentId: string, input: unknown, username
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
   const a: any = await VehicleAllotment.findById(allotmentId).lean();
   if (!a) throw new AppError("Allotment not found", 404);
+  if (a.status === "HISTORICAL" && dataEntry.enabled) return changeHistoricalDriver(a, v.data, username, when); // data entry mode only
   if (a.status !== "ACTIVE") throw new AppError("The driver of a closed allotment cannot be changed", 409);
   if (!a.activeDriver) throw new AppError("No driver is assigned to this allotment; use Assign Driver", 409);
   if (String(a.activeDriver) === v.data.driverId) throw new AppError("Choose a different driver as the replacement", 400);
@@ -377,6 +378,30 @@ export async function changeDriver(allotmentId: string, input: unknown, username
   });
   const rows = driverRows(d.availability, driverInUseBlock(a, a._id), d._id, username, `Assigned as replacement for ${a.driverNumber} on vehicle ${a.vehicleNo}: ${v.data.reason}`);
   if (rows.length) await DriverHistory.insertMany(rows);
+  return withUrls(upd);
+}
+
+/**
+ * Corrects the driver of a HISTORICAL allotment. Only this record changes (it stays HISTORICAL and never gets an activeDriver): neither
+ * driver's availability or history is written, so a driver who is live elsewhere can be recorded here.
+ */
+async function changeHistoricalDriver(a: any, c: NonNullable<ReturnType<typeof validateChangeDriver>["data"]>, username: string, when: Date) {
+  if (!a.driver) throw new AppError("No driver is recorded on this allotment", 409);
+  if (String(a.driver) === c.driverId) throw new AppError("Choose a different driver as the replacement", 400);
+  const d: any = await Driver.findById(c.driverId).lean();
+  if (!d) throw new AppError("Driver not found", 404);
+  if (!d.driverNumber) throw new AppError(`${d.driverName} has no Driver Code; enter it in Driver Management first`, 409);
+  if (d.status !== "ACTIVE") throw new AppError(`Driver ${d.driverNumber} is ${String(d.status).toLowerCase()}; only active drivers can be assigned`, 409);
+
+  const { activeDriver: _hold, ...record } = driverFields(d, username, when); // eslint-disable-line @typescript-eslint/no-unused-vars
+  const upd: any = await VehicleAllotment.findOneAndUpdate(
+    { _id: a._id, status: "HISTORICAL", driver: a.driver }, { $set: { ...record, updatedBy: username } }, { returnDocument: "after" },
+  ).lean();
+  if (!upd) throw new AppError("This allotment was just changed by someone else; the current driver is unchanged, refresh and retry", 409);
+  await logAllotment(a._id, "DRIVER_CHANGED", username, {
+    from: { ...eventDriver(a), driverId: String(a.driver) }, to: eventDriver(d), vehicleNo: a.vehicleNo, reason: c.reason, remarks: c.remarks,
+    attachments: c.attachments, changedAt: when, travelAmountDeduction: c.travelAmountDeduction, historical: true,
+  });
   return withUrls(upd);
 }
 

@@ -246,7 +246,7 @@ export function ChangeModal({ project, onClose, onDone }: { project: AllotmentPr
           <KV k="Attachments" v={f.attachments.map((x) => x.name).join(", ")} />
           <KV k="Remarks" v={f.remarks} />
         </dl>
-        <p className="muted">{a.vehicleNo} becomes Available Now and {f.vehicleNo} takes over this project. The earlier allotment stays in the history.</p>
+        <p className="muted">{a.historical ? "Only this historical record changes; live vehicle availability stays as it is." : `${a.vehicleNo} becomes Available Now and ${f.vehicleNo} takes over this project. The earlier allotment stays in the history.`}</p>
         <div className="actions-row">
           <button className="btn btn-outline" onClick={() => setConfirm(false)} disabled={busy}>Back</button>
           <button className="btn btn-primary" onClick={submit} disabled={busy}>{busy ? "Changing…" : "Confirm Change"}</button>
@@ -301,7 +301,7 @@ export function ChangeModal({ project, onClose, onDone }: { project: AllotmentPr
 
 // ---------------------------------------------------------------- Assign Driver / Change Driver
 /** The allotment a driver is being assigned to (shown read-only in the dialogs). */
-export interface DriverTarget { _id: string; vehicleNo: string; trackupNumber: string; pifNumber?: string; projectName?: string }
+export interface DriverTarget { _id: string; vehicleNo: string; trackupNumber: string; pifNumber?: string; projectName?: string; historical?: boolean }
 
 export function AssignDriverModal({ target, onClose, onDone }: { target: DriverTarget; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
@@ -442,7 +442,7 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
           <KV k="Attachments" v={f.attachments.map((x) => x.name).join(", ")} />
           <KV k="Remarks" v={f.remarks} />
         </dl>
-        <p className="muted">{current.driverNumber} becomes Available Now and {d.driverNumber} takes over. The vehicle allotment stays as it is and the earlier driver stays in the history.</p>
+        <p className="muted">{target.historical ? "Only this historical record changes; live driver availability stays as it is." : `${current.driverNumber} becomes Available Now and ${d.driverNumber} takes over. The vehicle allotment stays as it is and the earlier driver stays in the history.`}</p>
         <div className="actions-row">
           <button className="btn btn-outline" onClick={() => setConfirm(false)} disabled={busy}>Back</button>
           <button className="btn btn-primary" onClick={submit} disabled={busy}>{busy ? "Changing…" : "Confirm Change"}</button>
@@ -458,9 +458,9 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
         <KV k="Driver Type" v={current.driverType ? DRIVER_TYPE_TEXT[current.driverType] ?? current.driverType : null} />
         <KV k="Mobile Number" v={current.mobileNumber} />
       </dl>
-      <h4 className="sub">Replacement driver (Available Now only)</h4>
+      <h4 className="sub">Replacement driver{target.historical ? "" : " (Available Now only)"}</h4>
       <DriverPicker pick={pick} onChange={(p) => { setPick(p); setEditingBank(false); }} excludeId={current.driverId} />
-      {d && <DriverBankSection key={d._id} driverId={d._id} allotmentId={target._id} onEditingChange={setEditingBank} />}
+      {d && !target.historical && <DriverBankSection key={d._id} driverId={d._id} allotmentId={target._id} onEditingChange={setEditingBank} />}
       <Field label="Change Reason" req>
         <textarea rows={3} value={f.reason} maxLength={300} aria-label="Change Reason" onChange={(e) => setF((x) => ({ ...x, reason: e.target.value }))} placeholder="Why is the driver being changed?" />
       </Field>
@@ -562,7 +562,7 @@ export function ReleaseModal({ project, onClose, onDone }: { project: AllotmentP
   }
   return (
     <Modal title={`Release Vehicle · ${a.vehicleNo}`} onClose={onClose}>
-      <p className="muted">{a.vehicleNo} becomes Available Now and this allotment ends. The record stays in the Allotment History.</p>
+      <p className="muted">{a.historical ? "This historical record is closed; live vehicle and driver availability do not change." : `${a.vehicleNo} becomes Available Now and this allotment ends.`} The record stays in the Allotment History.</p>
       <Field label="Remarks">
         <input value={remarks} maxLength={300} onChange={(e) => setRemarks(e.target.value)} placeholder="Optional" />
       </Field>

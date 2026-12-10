@@ -26,7 +26,7 @@ test("RSOP dashboard: the Vertical column and filter exist only with ROADSHOW on
   const page = readFileSync(new URL("../src/app/rsop/page.tsx", import.meta.url), "utf8");
   for (const wiring of [
     "{roadshowOn() && <VerticalSelect ", "{roadshowOn() && <th>Vertical</th>}", "{roadshowOn() && <td><span className={`type type-",
-    "<td colSpan={roadshowOn() ? 9 : 8}>", // the expanded row spans every column in both modes
+    "<td colSpan={roadshowOn() ? 10 : 9}>", // the expanded row spans every column in both modes
   ])
     assert.ok(page.includes(wiring), wiring);
 });

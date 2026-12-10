@@ -211,9 +211,12 @@ export async function allotmentDetail(id: string) {
     Vehicle.findById(a.vehicle).select("vehicleNo make model type status availability").lean(),
   ]);
   const current = chain.find((c) => c.status === "ACTIVE") ?? chain[chain.length - 1];
+  // a historical record is corrected in place, so its first vehicle is only in its earliest change event (events are newest first)
+  const first = events.filter((e: any) => e.action === "VEHICLE_CHANGED" && e.details?.historical && String(e.allotment) === String(chain[0]?._id)).at(-1)?.details;
   return {
     allotment: withUrls(a),
-    original: chain[0] ? { vehicleNo: chain[0].vehicleNo, vehicleMake: chain[0].vehicleMake, vehicleModel: chain[0].vehicleModel } : null,
+    original: first ? { vehicleNo: first.fromVehicleNo, vehicleMake: first.fromVehicleMake, vehicleModel: first.fromVehicleModel }
+      : chain[0] ? { vehicleNo: chain[0].vehicleNo, vehicleMake: chain[0].vehicleMake, vehicleModel: chain[0].vehicleModel } : null,
     current: current ? { vehicleNo: current.vehicleNo, vehicleMake: current.vehicleMake, vehicleModel: current.vehicleModel, status: current.status } : null,
     chain: chain.map(withUrls),
     vehicle: vehicle ? { ...vehicle, availabilityStatus: (vehicle as any).availability?.status ?? null } : null,
@@ -235,8 +238,9 @@ export async function allotVehicle(input: unknown, username: string, now = new D
   const taken: any = await VehicleAllotment.findOne({ trackingVehicle: r.tv._id, status: { $in: CURRENT_ALLOTMENT } }).lean();
   if (taken) throw new AppError(`PIF ${p.pifNumber} (${p.trackupNumber}) is already allotted to vehicle ${taken.vehicleNo}; use Change Vehicle to replace it`, 409);
   const veh: any = await Vehicle.findById(d.vehicleId).lean();
-  // DATA ENTRY MODE: a vehicle / driver that is live elsewhere does not block a historical entry; the row then holds neither of them
-  let historical = false;
+  // DATA ENTRY MODE: a project that has already ended (IST), or a vehicle / driver that is live elsewhere, makes this a historical entry;
+  // the row then holds neither of them
+  let historical = dataEntry.enabled && !!p.endDate && p.endDate < istParts(now).date;
   const why = unavailableReason(veh, now);
   if (why) {
     if (!(dataEntry.enabled && veh?.status === "ACTIVE")) throw new AppError(why, veh ? 409 : 404);
@@ -328,7 +332,7 @@ export async function allotVehicle(input: unknown, username: string, now = new D
 }
 
 /**
- * DATA ENTRY MODE: records a past allotment of a vehicle / driver that is live on another project. The row is HISTORICAL: the vehicle and
+ * DATA ENTRY MODE: records a past allotment (ended project, or a vehicle / driver that is live on another project). The row is HISTORICAL: the vehicle and
  * driver availability, histories and holds are not touched, so live availability stays exactly as it was. The project vehicle may have only
  * one current (ACTIVE or HISTORICAL) allotment: the unique indexes guard the same kind, and each side re-checks the other after creating.
  */
@@ -382,8 +386,10 @@ export async function changeVehicle(id: string, input: unknown, username: string
   const d = v.data;
   const old: any = await VehicleAllotment.findById(id).lean();
   if (!old) throw new AppError("Allotment not found", 404);
-  if (old.status !== "ACTIVE") throw new AppError("Only an active allotment can be changed", 409);
+  const historical = old.status === "HISTORICAL" && dataEntry.enabled; // data entry mode only
+  if (old.status !== "ACTIVE" && !historical) throw new AppError("Only an active allotment can be changed", 409);
   if (String(old.vehicle) === d.vehicleId) throw new AppError("Choose a different vehicle as the replacement", 400);
+  if (historical) return changeHistoricalVehicle(old, d, username, when);
 
   const repl: any = await Vehicle.findById(d.vehicleId).lean();
   const why = unavailableReason(repl, now);
@@ -468,6 +474,33 @@ export async function changeVehicle(id: string, input: unknown, username: string
   ];
   if (rows.length) await VehicleHistory.insertMany(rows);
   return withUrls(created.toObject());
+}
+
+/**
+ * Corrects the vehicle of a HISTORICAL allotment. Only this record changes (it stays HISTORICAL): no vehicle or driver availability,
+ * hold or history is read for eligibility or written, so a vehicle that is live elsewhere can be recorded here.
+ */
+async function changeHistoricalVehicle(old: any, d: { vehicleId: string; reason: string; remarks: string | null; attachments: any[] }, username: string, when: Date) {
+  const repl: any = await Vehicle.findById(d.vehicleId).lean();
+  if (!repl) throw new AppError("Vehicle not found", 404);
+  if (repl.status !== "ACTIVE") throw new AppError(`Vehicle ${repl.vehicleNo ?? ""} is ${String(repl.status).toLowerCase()}; only active vehicles can be allotted`, 409);
+  const wrongType = vehicleTypeMismatch(repl, requiredVehicleType(await TrackingVehicle.findById(old.trackingVehicle).lean() as any));
+  if (wrongType) throw new AppError(wrongType, 409);
+
+  const upd: any = await VehicleAllotment.findOneAndUpdate(
+    { _id: old._id, status: "HISTORICAL", vehicle: old.vehicle },
+    { $set: {
+      vehicle: repl._id, vehicleNo: repl.vehicleNo, vehicleMake: repl.make, vehicleModel: repl.model, changedFromVehicleNo: old.vehicleNo,
+      changeReason: d.reason, changeRemarks: d.remarks ?? undefined, changeAttachments: d.attachments, changedAt: when, updatedBy: username,
+    } },
+    { returnDocument: "after" },
+  ).lean();
+  if (!upd) throw new AppError("This allotment was just changed by someone else; refresh and retry", 409);
+  await logAllotment(old._id, "VEHICLE_CHANGED", username, {
+    fromVehicleNo: old.vehicleNo, fromVehicleMake: old.vehicleMake ?? null, fromVehicleModel: old.vehicleModel ?? null, toVehicleNo: repl.vehicleNo,
+    reason: d.reason, remarks: d.remarks, attachments: d.attachments, changedAt: when, historical: true,
+  });
+  return withUrls(upd);
 }
 
 /** Project extension: new expected release / next available moment, mirrored on the vehicle's availability. */
