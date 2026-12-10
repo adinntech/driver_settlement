@@ -175,7 +175,7 @@ export interface VehicleAvailability {
   availableFromTime?: string | null;
   project?: {
     trackingProject?: string | null; projectType?: string | null; projectName?: string | null; clientName?: string | null;
-    trackupNumber?: string | null; pifNumber?: string | null; startDate?: string | null; endDate?: string | null;
+    projectCode?: string | null; trackupNumber?: string | null; pifNumber?: string | null; startDate?: string | null; endDate?: string | null;
     location?: string | null; remarks?: string | null;
   } | null;
   expectedReleaseDate?: string | null;
@@ -256,7 +256,7 @@ export interface AllotmentRef {
 }
 export interface AllotmentProject {
   trackingProject: string; trackingVehicle: string; budget: string | null; budgetVersion: number | null; budgetNumber?: string;
-  projectType: string; projectName: string; clientName: string; trackupNumber: string; pifNumber: string; billNumber: string | null;
+  projectType: string; projectName: string; clientName: string; projectCode?: string | null; trackupNumber: string; pifNumber: string; billNumber: string | null;
   startDate: string | null; endDate: string | null; location: string | null;
   totalAllowedKm?: number | null; extraKmAllotted?: number | null; // RoadShow KM allotment (read-only)
   vehicleType?: string | null;
@@ -264,7 +264,7 @@ export interface AllotmentProject {
 }
 export interface Allotment {
   _id: string; vehicle: string; vehicleNo: string; vehicleMake?: string; vehicleModel?: string;
-  trackupNumber: string; pifNumber: string; billNumber?: string | null; clientName: string; projectType: string; projectName: string;
+  projectCode?: string | null; trackupNumber: string; pifNumber: string; billNumber?: string | null; clientName: string; projectType: string; projectName: string;
   projectStart?: string | null; projectEnd?: string | null;
   requestedVehicleType?: string | null;
   allottedAt: string; expectedReleaseAt?: string | null; nextAvailableAt: string | null; remarks?: string | null;

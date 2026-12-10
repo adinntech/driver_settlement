@@ -9,6 +9,7 @@ import { Vehicle } from "../models/Vehicle.js";
 import { AppError } from "../utils/AppError.js";
 import { unseal } from "../utils/secureField.js";
 import { addOldDriverCodes } from "../middleware/oldDriverCodes.js";
+import { addProjectCodes } from "../middleware/projectCodes.js";
 import { asVertical, verticalLabel } from "../utils/vertical.js";
 import { dailyReasonLines, isHighlightedExpense, savedDeductionLines } from "../utils/settlement.js";
 import { CATEGORY_LABEL, ensureDseNumber } from "./settlement.service.js";
@@ -214,6 +215,7 @@ interface Col { header: string; key: string; width?: number; money?: boolean; da
 
 async function workbook(title: string, cols: Col[], rows: Record<string, unknown>[], extra?: (wb: ExcelJS.Workbook) => void): Promise<Buffer> {
   await addOldDriverCodes(rows); // display only: the Old Driver Code column
+  await addProjectCodes(rows); // display only: the Project Code column, before Trackup No
   const wb = new ExcelJS.Workbook();
   wb.creator = `${config.companyName} Driver Settlement`;
   wb.created = new Date();
@@ -280,7 +282,7 @@ function expenseLinesSheet(wb: ExcelJS.Workbook, payments: any[]) {
 }
 
 export const PAYMENT_COLS: Col[] = [
-  { header: "Payment No", key: "paymentNumber", width: 20 }, { header: "Category", key: "category", width: 24 }, { header: "Status", key: "status" }, { header: "Trackup No", key: "trackupNumber", width: 16 }, { header: "PIF No", key: "pifNumber", width: 14 },
+  { header: "Payment No", key: "paymentNumber", width: 20 }, { header: "Category", key: "category", width: 24 }, { header: "Status", key: "status" }, { header: "Project Code", key: "projectCode", width: 14 }, { header: "Trackup No", key: "trackupNumber", width: 16 }, { header: "PIF No", key: "pifNumber", width: 14 },
   { header: "JS No", key: "jsNumber" }, { header: "Client", key: "clientName", width: 24 }, { header: "Vertical", key: "projectType" }, { header: "Vehicle No", key: "vehicleNo", width: 14 },
   { header: "Driver Code", key: "driverNumber" }, { header: "Driver Name", key: "driverName", width: 22 }, { header: "Old Driver Code", key: "oldDriverCode", width: 16 }, { header: "From", key: "fromDate" }, { header: "To", key: "toDate" },
   { header: "Amount (INR)", key: "amount", money: true, width: 16 }, { header: "Reason", key: "reason", width: 40 }, { header: "Account Name", key: "accountName", width: 22 }, { header: "Bank", key: "bankName", width: 22 }, { header: "IFSC", key: "ifscCode" },
@@ -313,7 +315,7 @@ export async function reportWorkbook(kind: string, q: ReportQuery): Promise<{ na
   if (kind === "driver-salary")
     return { name: "driver-salary-report", buffer: await workbook("Driver Salary", [
       { header: "DSE No", key: "paymentNumber", width: 20 }, { header: "Status", key: "status" }, { header: "Driver Code", key: "driverNumber" }, { header: "Driver", key: "driverName", width: 22 }, { header: "Old Driver Code", key: "oldDriverCode", width: 16 },
-      { header: "Vehicle No", key: "vehicleNo", width: 14 }, { header: "Trackup No", key: "trackupNumber", width: 16 }, { header: "PIF No", key: "pifNumber", width: 14 }, { header: "JS No", key: "jsNumber" }, { header: "Client", key: "clientName", width: 24 },
+      { header: "Vehicle No", key: "vehicleNo", width: 14 }, { header: "Project Code", key: "projectCode", width: 14 }, { header: "Trackup No", key: "trackupNumber", width: 16 }, { header: "PIF No", key: "pifNumber", width: 14 }, { header: "JS No", key: "jsNumber" }, { header: "Client", key: "clientName", width: 24 },
       { header: "Vertical", key: "projectType" }, { header: "From", key: "fromDate" }, { header: "To", key: "toDate" }, { header: "On Road Days", key: "onRoadDays" }, { header: "On Road Sundays", key: "onRoadSundays" }, { header: "Halt Days", key: "haltDays" },
       { header: "Regular KM/Day", key: "regularKmPerDay" }, { header: "Extra KM/Day", key: "extraKmPerDay" }, { header: "Allowed KM/Day", key: "allowedKmPerDay" },
       { header: "Total Allowed KM", key: "totalAllowedKm" }, { header: "Actual KM", key: "actualKm" }, { header: "Excess KM", key: "excessKm" },

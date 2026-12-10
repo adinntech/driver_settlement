@@ -53,10 +53,11 @@ export function ProjectPicker({ kind }: { kind: "daily" | "final" }) {
         <>
           <TableWrap>
             <table className="table ds-table">
-              <thead><tr><th>Trackup No</th><th>Client</th><th>Vertical</th><th>Vehicle</th><th>Driver</th><th>Campaign</th><th>Approved Budget</th><th /></tr></thead>
+              <thead><tr><th>Project Code</th><th>Trackup No</th><th>Client</th><th>Vertical</th><th>Vehicle</th><th>Driver</th><th>Campaign</th><th>Approved Budget</th><th /></tr></thead>
               <tbody>
                 {list.data.items.map((p) => (
                   <tr key={p.trackingVehicle}>
+                    <td className="num">{p.projectCode || "—"}</td>
                     <td><strong className="num">{p.trackupNumber}</strong><br /><small className="muted">{p.pifNumber}</small></td>
                     <td>{p.clientName}</td>
                     <td>{verticalLabel(p.projectType)}</td>

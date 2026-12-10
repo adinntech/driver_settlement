@@ -202,7 +202,7 @@ export function PaymentQueue({ mode, defaultCategory = "", toolbar, reloadKey = 
                       <td><strong className="num">{p.paymentNumber}</strong>{p.version > 1 && <small className="muted"> v{p.version}</small>}{p.previousData && <div><span className="badge badge-created">Previous Data</span></div>}{mode === "completed" && <div className="ds-cat-under"><CategoryTag c={p.category} /></div>}</td>
                       <td>{verticalLabel(p.projectType)}</td>
                       {mode !== "completed" && <td><CategoryTag c={p.category} /></td>}
-                      <td><div>{d(p.clientName)}</div><small className="muted">{[p.trackupNumber, p.pifNumber].filter(Boolean).join(" · ")}</small></td>
+                      <td><div>{d(p.clientName)}</div><small className="muted">{[p.projectCode, p.trackupNumber, p.pifNumber].filter(Boolean).join(" · ")}</small></td>
                       {mode === "completed" ? (
                         <td><div>{d(p.driverName)}</div><small className="muted">{d(p.driverNumber)}{p.oldDriverCode ? ` (Old: ${p.oldDriverCode})` : ""} · {d(p.vehicleNo)}</small></td>
                       ) : (

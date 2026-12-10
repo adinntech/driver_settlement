@@ -15,7 +15,7 @@ export interface SettlementRow {
   submittedOn?: string | null;
   reviewedOn?: string | null;
   _id: string; paymentNumber: string; category: PaymentCategory; categoryLabel: string; status: SettlementStatus; version: number; submittedRole?: "RBP" | "RSA";
-  trackingVehicle: string; trackupNumber: string; pifNumber: string | null; jsNumber: string | null; clientName: string | null; projectType: "ROADSHOW" | "SIGNAGE";
+  trackingVehicle: string; projectCode?: string | null; trackupNumber: string; pifNumber: string | null; jsNumber: string | null; clientName: string | null; projectType: "ROADSHOW" | "SIGNAGE";
   vehicleNo: string | null; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null; fromDate: string; toDate: string; amount: number;
   bank: { accountName: string | null; bankName: string | null; ifscCode: string | null; accountNumber: string | null } | null;
   previousData?: boolean; submittedBy: string; submittedAt: string; reviewedBy: string | null; reviewedRole: string | null; reviewedAt: string | null; rejectionReason: string | null;
@@ -60,7 +60,7 @@ export interface SettlementPage { items: SettlementRow[]; total: number; page: n
 export interface SuspenseRecords { rows: { source: string; date: string; description: string; amount: number }[]; total: number }
 
 export interface SettlementContext {
-  trackingVehicle: string; trackupNumber: string; pifNumber: string; clientName: string; projectType: "ROADSHOW" | "SIGNAGE"; vehicleNo: string; driverNumber: string; oldDriverCode?: string | null; driverName: string;
+  trackingVehicle: string; projectCode?: string | null; trackupNumber: string; pifNumber: string; clientName: string; projectType: "ROADSHOW" | "SIGNAGE"; vehicleNo: string; driverNumber: string; oldDriverCode?: string | null; driverName: string;
   approvedBudgetAmount: number | null; budgetVersion: number | null;
   campaign: { fromDate: string | null; toDate: string | null; totalDays: number | null; location: string | null; jsNumber: string | null; reportingDate: string | null; sundayHalt?: boolean; km?: KmAllowance | null };
   advances?: { source: string; date: string; amount: number; note: string }[];

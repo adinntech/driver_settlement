@@ -61,7 +61,7 @@ export default function BulkApproveModal({ rows, onClose }: { rows: SettlementRo
                   <tr key={p._id}>
                     <td className="num">{p.paymentNumber}</td>
                     <td>{verticalLabel(p.projectType)}</td>
-                    <td><div>{p.clientName ?? "-"}</div><small className="muted">{[p.trackupNumber, p.pifNumber].filter(Boolean).join(" · ")}</small></td>
+                    <td><div>{p.clientName ?? "-"}</div><small className="muted">{[p.projectCode, p.trackupNumber, p.pifNumber].filter(Boolean).join(" · ")}</small></td>
                     <td>{p.vehicleNo ?? "-"}</td>
                     <td>{p.driverName ?? "-"}</td>
                     <td className="ds-amt">{formatInr(p.amount)}</td>

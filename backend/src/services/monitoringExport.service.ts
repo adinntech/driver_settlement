@@ -5,6 +5,7 @@ import { AppError } from "../utils/AppError.js";
 import { verticalLabel } from "../utils/vertical.js";
 import { monitoringOutstanding, type MonitoringQuery, type OutstandingExport } from "./monitoring.service.js";
 import { CATEGORY_LABEL } from "./settlement.service.js";
+import { addProjectCodes } from "../middleware/projectCodes.js";
 
 /** Excel report of outstanding payments (read-only). Which payments are outstanding is decided by monitoring.service. */
 
@@ -88,6 +89,7 @@ const sheet = (wb: ExcelJS.Workbook, name: string, headerRow: number, xSplit = 0
 
 export async function renderOutstandingWorkbook({ records, driver, filters }: OutstandingExport): Promise<Buffer> {
   const rows = [...records].sort((a, b) => a.driverName.localeCompare(b.driverName) || a.driverNumber.localeCompare(b.driverNumber) || a.payment.fromDate.localeCompare(b.payment.fromDate) || a.payment.paymentNumber.localeCompare(b.payment.paymentNumber));
+  await addProjectCodes(rows.map((r) => r.payment)); // display only: the Project Code column
   const total = sum(rows.map(amountOf));
   const byStatus = (status: string) => sum(rows.filter((r) => r.payment.status === status).map(amountOf));
   const groups = (key: (r: (typeof rows)[number]) => string) => {
@@ -144,7 +146,7 @@ export async function renderOutstandingWorkbook({ records, driver, filters }: Ou
   // ---- 2. one row per outstanding payment
   const detail: Column[] = [
     ["S.No", 6, "int"], ["Driver ID", 12], ["Driver Name", 20], ["Old Driver Code", 16], ["Mobile Number", 17], ["Payment Reference Number", 22], ["Payment Description", 24], ["Reason / Payment Purpose", 44],
-    ["Client Name", 22], ["Project / Campaign Name", 34], ["Trackup Number", 19], ["PIF Number", 14], ["JS Number", 19], ["Vehicle Number", 15],
+    ["Client Name", 22], ["Project / Campaign Name", 34], ["Project Code", 14], ["Trackup Number", 19], ["PIF Number", 14], ["JS Number", 19], ["Vehicle Number", 15],
     ["Campaign Start Date", 14, "date"], ["Campaign End Date", 14, "date"], ["Payment Period From", 14, "date"], ["Payment Period To", 14, "date"],
     ["Payment Date", 14, "date"], ["Submitted Date", 14, "date"], ["Approved Date", 14, "date"], ["Payment Status", 17],
     ["Gross / Requested Amount", 18, "money"], ["Paid Amount", 14, "money"], ["Outstanding / Remaining Amount", 20, "money"],
@@ -162,7 +164,7 @@ export async function renderOutstandingWorkbook({ records, driver, filters }: Ou
     const approved = p.status === "APPROVED";
     return [
       i + 1, r.driverNumber, r.driverName, r.oldDriverCode, r.mobileNumber, p.paymentNumber, CATEGORY_LABEL[p.category as "DAILY" | "FINAL"], paymentReason(p),
-      r.clientName, r.projectName, p.trackupNumber, p.pifNumber, p.jsNumber ?? d.jsNumber, p.vehicleNo,
+      r.clientName, r.projectName, (p as { projectCode?: string }).projectCode ?? null, p.trackupNumber, p.pifNumber, p.jsNumber ?? d.jsNumber, p.vehicleNo,
       r.campaignStart, r.campaignEnd, p.fromDate, p.toDate,
       p.completion?.paymentDate, istDay(p.submittedOn ?? p.submittedAt), approved ? istDay(p.reviewedOn ?? p.reviewedAt) : null, STATUS[p.status],
       num(daily ? d.total : d.gross), 0, p.amount, // a payment is completed in full or not at all
@@ -171,11 +173,11 @@ export async function renderOutstandingWorkbook({ records, driver, filters }: Ou
       p.submittedBy, approved ? p.reviewedBy : null,
     ];
   }));
-  totalRow(s2, detailEnd + 1, detail.length, [[2, "Total", "text"], [24, 0, "money"], [25, total, "money"]]);
+  totalRow(s2, detailEnd + 1, detail.length, [[2, "Total", "text"], [25, 0, "money"], [26, total, "money"]]);
 
   // ---- 3. one row per driver and campaign (project vehicle)
   const campaignColumns: Column[] = [
-    ["Driver ID", 12], ["Driver Name", 20], ["Old Driver Code", 16], ["Client Name", 22], ["Campaign Name", 34], ["Trackup Number", 19], ["PIF Number", 14], ["JS Number", 19], ["Vehicle Number(s)", 28],
+    ["Driver ID", 12], ["Driver Name", 20], ["Old Driver Code", 16], ["Client Name", 22], ["Campaign Name", 34], ["Project Code", 14], ["Trackup Number", 19], ["PIF Number", 14], ["JS Number", 19], ["Vehicle Number(s)", 28],
     ["Campaign Start Date", 14, "date"], ["Campaign End Date", 14, "date"], ["Outstanding Payment References", 44], ["Total Outstanding Amount", 20, "money"],
   ];
   const s3 = sheet(wb, "Campaign Details", 3, 2);
@@ -183,11 +185,11 @@ export async function renderOutstandingWorkbook({ records, driver, filters }: Ou
   s3.getCell(2, 1).value = applied;
   s3.getCell(2, 1).font = { name: FONT, size: 10, italic: true };
   const campaignEnd = table(s3, 3, campaignColumns, groups((r) => r.campaignKey).map((g) => [
-    g[0].driverNumber, g[0].driverName, g[0].oldDriverCode, g[0].clientName, g[0].projectName, g[0].payment.trackupNumber, g[0].payment.pifNumber,
+    g[0].driverNumber, g[0].driverName, g[0].oldDriverCode, g[0].clientName, g[0].projectName, (g[0].payment as { projectCode?: string }).projectCode ?? null, g[0].payment.trackupNumber, g[0].payment.pifNumber,
     unique(g.map((r) => r.payment.jsNumber ?? r.payment.data?.jsNumber)).join(", "), unique([...g[0].campaignVehicles, ...g.map((r) => r.payment.vehicleNo)]).join(", "),
     g[0].campaignStart, g[0].campaignEnd, g.map((r) => r.payment.paymentNumber).join(", "), sum(g.map(amountOf)),
   ]));
-  totalRow(s3, campaignEnd + 1, campaignColumns.length, [[1, "Total", "text"], [13, total, "money"]]);
+  totalRow(s3, campaignEnd + 1, campaignColumns.length, [[1, "Total", "text"], [14, total, "money"]]);
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

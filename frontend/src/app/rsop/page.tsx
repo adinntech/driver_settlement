@@ -155,8 +155,8 @@ function Dashboard() {
               <thead>
                 <tr>
                   <th><span className="sr-only">Expand</span></th>
-                  <th>Trackup Number</th>
                   <th>Project Code</th>
+                  <th>Trackup Number</th>
                   {roadshowOn() && <th>Vertical</th>}
                   <th>Client / Billing</th>
                   <th>Campaign</th>
@@ -231,8 +231,8 @@ function GroupRows({ g, open, onToggle, onView, onDelete }: { g: ProjectGroup; o
             {open ? "▾" : "▸"}
           </button>
         </td>
-        <td>{trackups ? <span className="num">{trackups}</span> : <span className="muted">—</span>}</td>
         <td>{g.projectCode ? <span className="num"><strong>{g.projectCode}</strong><CopyButton value={g.projectCode} label="Project Code" /></span> : <span className="muted" title="Created before Project Codes were introduced">—</span>}</td>
+        <td>{trackups ? <span className="num">{trackups}</span> : <span className="muted">—</span>}</td>
         {roadshowOn() && <td><span className={`type type-${g.projectType.toLowerCase()}`}>{g.projectType === "ROADSHOW" ? "Roadshow" : "Signage"}</span></td>}
         <td>{g.clientName}</td>
         <td className="ds-nowrap">{formatDate(g.startDate)}<br /><small className="muted">to {formatDate(g.endDate)}</small></td>
@@ -253,6 +253,7 @@ function GroupRows({ g, open, onToggle, onView, onDelete }: { g: ProjectGroup; o
             <table className="table">
               <thead>
                 <tr>
+                  <th>Project Code</th>
                   <th>Trackup Number</th>
                   <th>Vehicle</th>
                   <th>Vehicle Type</th>
@@ -279,6 +280,7 @@ function GroupRows({ g, open, onToggle, onView, onDelete }: { g: ProjectGroup; o
 function Row({ p, v, position, total, onView }: { p: Project; v: Vehicle; position: number; total: number; onView: () => void }) {
   return (
     <tr>
+      <td className="num">{p.projectCode || "—"}</td>
       <td>
         <span className="num">
           {v.trackupNumber}
@@ -340,6 +342,7 @@ export function DetailsView({ project }: { project: Project }) {
           <tr>
             <th>#</th>
             <th>Vehicle Type</th>
+            <th>Project Code</th>
             <th>Trackup</th>
             <th>PIF</th>
           </tr>
@@ -349,6 +352,7 @@ export function DetailsView({ project }: { project: Project }) {
             <tr key={v._id}>
               <td>{v.vehicleIndex}</td>
               <td>{v.vehicleType ?? "—"}</td>
+              <td className="num">{project.projectCode || "—"}</td>
               <td>
                 <span className="num">
                   {v.trackupNumber}

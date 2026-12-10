@@ -16,7 +16,7 @@ import { suspenseFor } from "./paymentDetailsPdf.service.js";
  * Read-only: nothing is calculated here beyond formatting. The "Payment Details" exports are separate and unchanged.
  */
 export interface SuspenseRow { source: string; date: string; description: string; amount: number }
-export interface SuspenseHead { client: string; vertical: string; project: string; trackup: string; pif: string; vehicle: string; driver: string; reference?: string }
+export interface SuspenseHead { client: string; vertical: string; project: string; projectCode: string; trackup: string; pif: string; vehicle: string; driver: string; reference?: string }
 
 const TITLE = "Suspense Amount (daily payments with Reference No. / UTR)";
 const EMPTY = "No daily payment with a Reference No. / UTR is recorded for this driver on this vehicle.";
@@ -26,7 +26,7 @@ const fmtDate = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s.slice(8)}-$
 /** The PDF's standard font has no ₹ glyph, so amounts print as "Rs." with Indian grouping. */
 const rs = (n: number) => `${n < 0 ? "-" : ""}Rs. ${new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(n))}`;
 const context = (h: SuspenseHead): [string, string][] => [
-  ["Client", h.client], ["Vertical", h.vertical], ["Project", h.project], ["Trackup / JS No", h.trackup],
+  ["Client", h.client], ["Vertical", h.vertical], ["Project", h.project], ["Project Code", h.projectCode], ["Trackup / JS No", h.trackup],
   ["PIF No", h.pif], ["Vehicle No", h.vehicle], ["Driver", h.driver], ...(h.reference ? [["Settlement No", h.reference] as [string, string]] : []),
 ];
 const slug = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "vehicle";
@@ -153,7 +153,7 @@ async function ofProject(tvId: string) {
   const { rows, total } = await suspenseFor(tvId, ctx._raw.driver, campaignFrom(proj));
   const client = ctx.clientName ?? "";
   const head: SuspenseHead = {
-    client, vertical: verticalLabel(ctx.projectType) ?? "", project: projectName(proj, client, ctx.trackupNumber ?? ""), trackup: ctx.trackupNumber ?? "",
+    client, vertical: verticalLabel(ctx.projectType) ?? "", project: projectName(proj, client, ctx.trackupNumber ?? ""), projectCode: proj?.projectCode ?? "", trackup: ctx.trackupNumber ?? "",
     pif: ctx.pifNumber ?? "", vehicle: ctx.vehicle?.vehicleNo ?? "", driver: [ctx.driver?.driverNumber, ctx.driver?.driverName].filter(Boolean).join(" / ") + (await oldCodeSuffix(ctx.driver?.driverNumber)),
   };
   return { head, rows, total, file: slug(String(ctx.vehicle?.vehicleNo ?? "")) };
@@ -168,7 +168,7 @@ async function ofSettlement(id: string) {
   const { rows, total } = await suspenseFor(String(p.trackingVehicle), String(p.driver), campaignFrom(proj));
   const client = p.clientName ?? "";
   const head: SuspenseHead = {
-    client, vertical: verticalLabel(p.projectType) ?? "", project: projectName(proj, client, p.trackupNumber ?? ""), trackup: p.trackupNumber ?? "",
+    client, vertical: verticalLabel(p.projectType) ?? "", project: projectName(proj, client, p.trackupNumber ?? ""), projectCode: proj?.projectCode ?? "", trackup: p.trackupNumber ?? "",
     pif: p.pifNumber ?? "", vehicle: p.vehicleNo ?? "", driver: [p.driverNumber, p.driverName].filter(Boolean).join(" / ") + (await oldCodeSuffix(p.driverNumber)), reference: p.paymentNumber ?? "",
   };
   return { head, rows, total, file: slug(String(p.paymentNumber ?? p.vehicleNo ?? "")) };

@@ -224,7 +224,7 @@ const row = (over: Partial<RsaProjectRow> = {}): RsaProjectRow => ({
 });
 
 test("dashboard table: JS number, PIF, display number, type, client, vehicle, driver, campaign dates, budget, payment status, last payment", () => {
-  assert.deepEqual([...RSA_COLUMNS].slice(0, 13), ["Trackup No (JS)", "PIF No", "Vertical", "Client / Billing Name", "Vehicle No", "Driver No", "Driver Name", "Old Driver Code", "Campaign From", "Campaign To", "Approved Budget", "Payment Status", "Last Payment"]);
+  assert.deepEqual([...RSA_COLUMNS].slice(0, 14), ["Project Code", "Trackup No (JS)", "PIF No", "Vertical", "Client / Billing Name", "Vehicle No", "Driver No", "Driver Name", "Old Driver Code", "Campaign From", "Campaign To", "Approved Budget", "Payment Status", "Last Payment"]);
   const html = renderToStaticMarkup(<RsaProjectTable items={[row(), row({ trackingVehicle: "u".repeat(24), projectType: "SIGNAGE", paymentCount: 2, paymentStatus: "ENTERED", lastPaymentAt: "2026-11-24T06:30:00.000Z" })]} />);
   for (const v of ["JS-22342/2026-27", "PIF-11111", "4821", "Roadshow", "Signage", "KEN LIFESTYLES", "TN58BK3088", "DR-4821", "SAMPATH M", "24-Nov-2026", "02-Dec-2026", "₹1,25,000.50", "No entry yet", "Entered", "24-Nov-2026, 12:00 PM"])
     assert.ok(html.includes(v), v);

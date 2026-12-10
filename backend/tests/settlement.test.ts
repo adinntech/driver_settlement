@@ -406,7 +406,7 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
     assert.deepEqual(numbers, new Set(approvedNow.map((p) => p.paymentNumber)), "exactly the approved entries");
     assert.ok(approvedNow.some((p) => p.category === "DAILY") && approvedNow.some((p) => p.category === "FINAL"));
     for (const role of ["RSOP", "RBP", "RSOM", "RSO"]) assert.equal((await api(role, "GET", "/settlements/export/approved")).status, 403, `${role} cannot export`);
-    assert.deepEqual(header, ["Payment No", "Category", "Status", "Trackup No", "PIF No", "JS No", "Client", "Vertical", "Vehicle No", "Driver Code", "Driver Name", "Old Driver Code", "From", "To", "Amount (INR)", "Reason", "Account Name", "Bank", "IFSC", "Account Number", "Submitted By", "Approved By", "Approved On"], "the accounts export keeps its columns");
+    assert.deepEqual(header, ["Payment No", "Category", "Status", "Project Code", "Trackup No", "PIF No", "JS No", "Client", "Vertical", "Vehicle No", "Driver Code", "Driver Name", "Old Driver Code", "From", "To", "Amount (INR)", "Reason", "Account Name", "Bank", "IFSC", "Account Number", "Submitted By", "Approved By", "Approved On"], "the accounts export keeps its columns");
 
     const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
     const bad = await api("RSA", "POST", `/settlements/${dailyId}/complete`, { referenceNumber: "", paymentDate: today, paymentMode: "EPAYMENT", bankName: "SBI" });

@@ -18,8 +18,18 @@ test("a historical driver change does not edit the driver's bank details", () =>
   assert.ok(read("components/AllotmentModals.tsx").includes("{d && !target.historical && <DriverBankSection"));
 });
 
-test("RSOP project list: Trackup Number sits immediately before Project Code, in the header and the rows", () => {
-  const page = read("app/rsop/page.tsx");
-  assert.match(page, /<th>Trackup Number<\/th>\n\s*<th>Project Code<\/th>/);
-  assert.match(page, /\{trackups \? [^\n]*"muted">—<\/span>\}<\/td>\n\s*<td>\{g\.projectCode \?/);
+// Every table with a Trackup column has Project Code immediately before it.
+const TABLES: [string, number][] = [
+  ["app/rsop/page.tsx", 3], ["app/rsop/new/page.tsx", 1], ["app/rsom/page.tsx", 1], ["app/rbp/vehicles/page.tsx", 1], ["app/rbp/vehicles/allotment/page.tsx", 1],
+  ["app/rbp/vehicles/allotment-history/page.tsx", 1], ["components/BulkPaymentModal.tsx", 1], ["components/OnRoadVehicles.tsx", 1], ["components/settlement/PaymentForms.tsx", 1],
+];
+
+test("Project Code header sits immediately before every Trackup header", () => {
+  for (const [file, count] of TABLES) {
+    const page = read(file);
+    const trackup = page.match(/<th>[^<]*Trackup[^<]*<\/th>/g) ?? [];
+    assert.equal(trackup.length, count, file);
+    assert.equal((page.match(/<th>Project Code<\/th>\s*<th>[^<]*Trackup[^<]*<\/th>/g) ?? []).length, count, file);
+    assert.ok((page.match(/projectCode/g) ?? []).length >= count, file); // each column has its cell
+  }
 });

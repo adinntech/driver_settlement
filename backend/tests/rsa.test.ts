@@ -215,7 +215,7 @@ test("eligibility: each row carries the real project, vehicle and driver details
   const r = await list(`?q=${encodeURIComponent(A.trackupNumber)}`);
   assert.equal(r.items.length, 1);
   const x = r.items[0];
-  assert.deepEqual(keys(x), ["allotment", "allotmentStatus", "approvedBudgetAmount", "budgetVersion", "campaignFromDate", "campaignToDate", "clientName", "driverAssignedAt", "driverName", "driverNumber", "lastPaymentAt", "oldDriverCode", "paymentCount", "paymentStatus", "pifNumber", "projectName", "projectType", "requestedVehicleType", "trackingVehicle", "trackupNumber", "vehicleAllottedAt", "vehicleNo"]);
+  assert.deepEqual(keys(x), ["allotment", "allotmentStatus", "approvedBudgetAmount", "budgetVersion", "campaignFromDate", "campaignToDate", "clientName", "driverAssignedAt", "driverName", "driverNumber", "lastPaymentAt", "oldDriverCode", "paymentCount", "paymentStatus", "pifNumber", "projectCode", "projectName", "projectType", "requestedVehicleType", "trackingVehicle", "trackupNumber", "vehicleAllottedAt", "vehicleNo"]);
   assert.deepEqual([x.trackupNumber, x.pifNumber, x.projectType, x.clientName, x.vehicleNo, x.driverNumber, x.driverName], [A.trackupNumber, A.pifNumber, "SIGNAGE", "Kensign Lifestyles", alA.vehicle.vehicleNo, drvA.driverNumber, "Sampath Madhu"]);
   assert.deepEqual([x.campaignFromDate, x.campaignToDate], [d(0), d(9)]); // Signage: From Date / To Date
   assert.equal(x.approvedBudgetAmount, 125000.5);

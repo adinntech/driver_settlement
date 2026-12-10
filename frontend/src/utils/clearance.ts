@@ -15,7 +15,7 @@ export const ACTION_LABEL: Record<string, string> = {
 export interface ClearanceRow {
   submittedOn?: string | null;
   deliveredOn?: string | null;
-  _id: string; trackupNumber: string; pifNumber: string; billNumber: string | null; projectType: "ROADSHOW" | "SIGNAGE" | null; clientName: string | null;
+  _id: string; projectCode?: string | null; trackupNumber: string; pifNumber: string; billNumber: string | null; projectType: "ROADSHOW" | "SIGNAGE" | null; clientName: string | null;
   vehicleNo: string; driverNumber: string; oldDriverCode?: string | null; driverName: string; outstandingAdvance: number | null; financialStatus: FinancialStatus | null; status: ClearanceStatus;
   version: number; submittedAt: string; submittedBy: string; reviewedAt: string | null; reviewedBy: string | null; rejectionReason: string | null;
   projectName?: string | null; deliveryStatus?: DeliveryStatus | null; deliveredAt?: string | null; deliveredBy?: string | null; approvedAt?: string | null; approvedBy?: string | null;
