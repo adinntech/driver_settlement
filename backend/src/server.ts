@@ -14,6 +14,7 @@ import { DriverAdvance } from "./models/DriverAdvance.js";
 import { Counter, RsaPayment } from "./models/RsaPayment.js";
 import { DeletedProject } from "./models/DeletedProject.js";
 import { HistoricalSuspense } from "./models/HistoricalSuspense.js";
+import { SuspenseCarryForward } from "./models/SuspenseCarryForward.js";
 import { startAvailabilityScheduler } from "./jobs/availabilityScheduler.js";
 import { startOpsScheduler } from "./jobs/opsScheduler.js";
 
@@ -44,6 +45,7 @@ try {
     Counter.init(),
     DeletedProject.init(),
     HistoricalSuspense.init(),
+    SuspenseCarryForward.init(),
   ]);
   await seedUsers();
 } catch (err) {

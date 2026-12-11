@@ -26,7 +26,7 @@ import { keepInRange, laterOf } from "@/utils/dates";
 import {
   STATUS_TEXT, TOLL_VEHICLE_CLASSES, applyPlaza, rateOrigin, sourceLine, tollClassLabel, type TollJourney, type TollSourceInfo, type TollVehicleClass,
 } from "@/utils/tolls";
-import { canEdit, canSelfCorrect, canSubmit, describeBudget, statusOf } from "@/utils/budgetDescribe";
+import { canEdit, canRevise, canSelfCorrect, canSubmit, describeBudget, statusOf } from "@/utils/budgetDescribe";
 import { formatDate, formatDateTime, formatInr } from "@/utils/format";
 import { allowanceText, kmText } from "@/utils/kmAllowance";
 import BudgetSuggestionDrawer from "@/components/BudgetSuggestionDrawer";
@@ -73,8 +73,8 @@ function BudgetView() {
             {c.client} · Vehicle {c.vehicleIndex}
           </p>
         </div>
-        {budget && !editing && (canEdit(budget.approvalStatus) || canSelfCorrect(budget)) && (
-          <button className="btn btn-primary" onClick={() => (canSelfCorrect(budget) ? setAskReason(true) : setEditing(true))}>
+        {budget && !editing && (canEdit(budget.approvalStatus) || canSelfCorrect(budget) || canRevise(budget)) && (
+          <button className="btn btn-primary" onClick={() => (canSelfCorrect(budget) || canRevise(budget) ? setAskReason(true) : setEditing(true))}>
             {statusOf(budget.approvalStatus) === "REJECTED" ? "Edit & Resubmit" : "Edit Budget"}
           </button>
         )}
@@ -116,7 +116,7 @@ function BudgetView() {
       {/* RSOM's reason and requested changes stay in view while RBP corrects a rejected budget. */}
       {budget && editing && statusOf(budget.approvalStatus) === "REJECTED" && <RbpApprovalPanel budget={budget} />}
 
-      {!budget || (editing && (canEdit(budget.approvalStatus) || canSelfCorrect(budget))) ? (
+      {!budget || (editing && (canEdit(budget.approvalStatus) || canSelfCorrect(budget) || canRevise(budget))) ? (
         <BudgetForm
           key={vehicle}
           suggestion={budget ? null : (res.data.suggestion ?? null)}
@@ -141,6 +141,7 @@ function BudgetView() {
       {askReason && (
         <RevisionReasonModal
           version={budget!.currentVersion}
+          approved={canRevise(budget!)}
           onClose={() => setAskReason(false)}
           onConfirm={(reason) => {
             setRevisionReason(reason);
@@ -154,11 +155,12 @@ function BudgetView() {
 }
 
 /** Mandatory before a submitted budget can be corrected ahead of RSOM review; the reason is saved with the new version and shown to RSOM. */
-function RevisionReasonModal({ version, onClose, onConfirm }: { version: number; onClose: () => void; onConfirm: (reason: string) => void }) {
+function RevisionReasonModal({ version, approved, onClose, onConfirm }: { version: number; approved: boolean; onClose: () => void; onConfirm: (reason: string) => void }) {
   const [reason, setReason] = useState("");
   const [, setError] = useErrorState<string>("");
   return (
-    <Modal title={`Edit submitted budget · V${version}`} onClose={onClose}>
+    <Modal title={`Edit ${approved ? "approved" : "submitted"} budget · V${version}`} onClose={onClose}>
+      {approved && <p className="muted">Saving creates V{version + 1} and sends it to RSOM. V{version} stays the approved budget until RSOM approves the new version.</p>}
       <label className="field">
         <span>Reason for revision *</span>
         <textarea rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What are you correcting?" />
@@ -264,6 +266,7 @@ function BudgetForm({
   const saving = useRef(false); // blocks double submits
   const status = budget ? statusOf(budget.approvalStatus) : "DRAFT";
   const resubmit = status === "REJECTED";
+  const revising = status === "APPROVED"; // the new version goes to RSOM at once
   const correcting = status === "PENDING"; // self-correction: saving resubmits at once
   const v = useMemo(() => computeValues(f), [f]);
   // Budget KM estimate against the campaign allowance (KM / day x days + the one-time Extra KM pool). Shown only; no money effect.
@@ -339,7 +342,7 @@ function BudgetForm({
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
-    const body = { ...toPayload(f), ...when.body, ...(correcting ? { selfCorrection: true, revisionReason } : {}) };
+    const body = { ...toPayload(f), ...when.body, ...(budget ? { baseVersion: budget.currentVersion } : {}), ...(correcting ? { selfCorrection: true, revisionReason } : {}), ...(revising ? { revisionReason } : {}) };
     let id = budget?._id ?? "";
     let saved = false;
     const fail = (msg: string) => {
@@ -365,7 +368,7 @@ function BudgetForm({
     } catch (err) {
       return fail((err as Error).message);
     }
-    if (correcting) toast("Revised budget resubmitted to RSOM");
+    if (correcting || revising) toast("Revised budget resubmitted to RSOM");
     else if (mode === "SUBMIT") {
       try {
         await request(`/budgets/${id}/submit`, "POST", { comment, ...when.body });

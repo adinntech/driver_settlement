@@ -25,6 +25,7 @@ export default function RbpApprovalPanel({ budget }: { budget: Budget; onChanged
           {status === "APPROVED" && <span className="muted">V{budget.approvedVersion} approved by {budget.reviewedBy} on {formatDateTime(budget.reviewedOn ?? budget.reviewedAt)}</span>}
         </div>
       </div>
+      {status !== "APPROVED" && budget.approvedVersion && <p className="muted">V{budget.approvedVersion} remains the approved budget until RSOM approves a newer version.</p>}
       {status === "DRAFT" && <p className="muted">Saved as a draft. Use Edit Budget, then Save &amp; Submit for Approval to send it to RSOM.</p>}
       {status === "REJECTED" && (
         <p className="muted">

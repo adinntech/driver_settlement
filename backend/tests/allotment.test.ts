@@ -101,7 +101,7 @@ let projP: any; // pool of approved project vehicles held by "busy" fixture vehi
   await mkBudget(projA.vehicles[10], projA._id, { approvalStatus: "PENDING", submittedVersion: 1 });
   await mkBudget(projA.vehicles[11], projA._id, { approvalStatus: "REJECTED", rejectedVersion: 1 });
   await mkBudget(projB.vehicles[0], projB._id, { approvalStatus: "DRAFT" });
-  await mkBudget(projC.vehicles[0], projC._id, { approvalStatus: "PENDING", approvedVersion: 1, currentVersion: 2, submittedVersion: 2 });
+  await mkBudget(projC.vehicles[0], projC._id, { approvalStatus: "PENDING", currentVersion: 2, submittedVersion: 2 });
   for (const tv of projR.vehicles) await mkBudget(tv, projR._id, approved);
 }
 const A = (i: number) => projA.vehicles[i];
@@ -184,7 +184,7 @@ test("access: RBP only, standard envelope on every endpoint", async () => {
 });
 
 // ================================================================== Tab 2: approved projects
-test("approved projects: only a currently approved latest budget; pending / rejected / draft / superseded excluded; fields shown", async () => {
+test("approved projects: only a currently approved latest budget; pending / rejected / draft / never-approved excluded; fields shown", async () => {
   const t = await T();
   const r = await call("/vehicle-allotments/projects?limit=50", "GET", undefined, t.rbp);
   assert.equal(r.status, 200);
@@ -208,13 +208,13 @@ test("approved projects: only a currently approved latest budget; pending / reje
   const rs: any = [...got.values()].find((x) => x.projectType === "ROADSHOW");
   assert.equal(rs.projectName, "Roadie Co Roadshow");
   assert.equal(rs.vehicleCount, 2);
-  // a budget that stops being approved disappears; an approved one with a newer unapproved version too
-  await Budget.updateOne({ vehicle: A(9)._id }, { $set: { approvalStatus: "PENDING" } });
-  await Budget.updateOne({ vehicle: A(8)._id }, { $set: { currentVersion: 2 } });
+  // a budget without any approved version disappears
+  await Budget.updateOne({ vehicle: A(9)._id }, { $set: { approvalStatus: "PENDING" }, $unset: { approvedVersion: 1 } });
+  await Budget.updateOne({ vehicle: A(8)._id }, { $set: { currentVersion: 2 }, $unset: { approvedVersion: 1 } });
   const after = (await call("/vehicle-allotments/projects?limit=50", "GET", undefined, t.rbp)).body.data;
   assert.equal(after.total, 18);
-  await Budget.updateOne({ vehicle: A(9)._id }, { $set: { approvalStatus: "APPROVED" } });
-  await Budget.updateOne({ vehicle: A(8)._id }, { $set: { currentVersion: 1 } });
+  await Budget.updateOne({ vehicle: A(9)._id }, { $set: { approvalStatus: "APPROVED", approvedVersion: 1 } });
+  await Budget.updateOne({ vehicle: A(8)._id }, { $set: { currentVersion: 1, approvedVersion: 1 } });
   assert.equal((await call("/vehicle-allotments/projects?limit=50", "GET", undefined, t.rbp)).body.data.total, 20);
 });
 
@@ -324,7 +324,7 @@ test("allot: invalid input, unavailable vehicles and unapproved projects are ref
   await bad({}, 400, /Only approved projects/, veh._id, A(10).trackupNumber); // pending
   await bad({}, 400, /Only approved projects/, veh._id, A(11).trackupNumber); // rejected
   await bad({}, 400, /Only approved projects/, veh._id, projB.vehicles[0].trackupNumber); // draft
-  await bad({}, 400, /Only approved projects/, veh._id, projC.vehicles[0].trackupNumber); // older approved version superseded
+  await bad({}, 400, /Only approved projects/, veh._id, projC.vehicles[0].trackupNumber); // two versions, none approved
   await bad({}, 400, /was not found/, veh._id, "TRK-NOPE");
   await bad({ pifNumber: A(2).pifNumber }, 400, /do not belong to the same project vehicle/); // trackup of #1, PIF of #2
   await bad({}, 404, /Vehicle not found/, "0".repeat(24));

@@ -58,7 +58,7 @@ test("dry run: oldest first, tie by _id, missing createdAt reported, nothing wri
   ]);
   assert.deepEqual(plan.missingCreatedAt.map((m) => m.id), [String(ids.e)]);
   assert.equal(plan.duplicateCreatedAt.length, 1);
-  assert.deepEqual((await staleSnapshotCounts(plan.mapping)), { vehicleallotments: 1, clearances: 0, vehicledeliveries: 0, driveradvances: 1, historicalsuspenses: 0, rsapayments: 0, settlementpayments: 1 });
+  assert.deepEqual((await staleSnapshotCounts(plan.mapping)), { vehicleallotments: 1, clearances: 0, vehicledeliveries: 0, driveradvances: 1, historicalsuspenses: 0, suspensecarryforwards: 0, rsapayments: 0, settlementpayments: 1 });
   assert.equal(await Driver.countDocuments({ driverNumber: "DR-5821" }), 1);
 });
 

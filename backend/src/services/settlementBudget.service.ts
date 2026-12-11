@@ -36,12 +36,12 @@ export function compareBudget(v: { proposedBudget: unknown; allottedBudget: unkn
  */
 export async function budgetComparisonFor(p: any): Promise<BudgetComparison> {
   const [budget, first, daily]: any[] = await Promise.all([
-    Budget.findById(p.budget).select("approvalStatus approvedVersion").lean(),
+    Budget.findById(p.budget).select("approvedVersion").lean(),
     BudgetEvent.findOne({ budget: p.budget, action: "SUBMITTED" }).sort({ version: 1 }).select("version").lean(),
     SettlementPayment.find({ trackingVehicle: p.trackingVehicle, category: "DAILY", status: { $in: ["APPROVED", "COMPLETED"] }, "completion.paymentDate": { $nin: [null, ""] } }).select("amount").lean(),
   ]);
   const totalOf = async (version: unknown) => (version ? ((await BudgetVersion.findOne({ budget: p.budget, version }).select("total").lean()) as any)?.total : null);
-  const [proposedBudget, allottedBudget] = await Promise.all([totalOf(first?.version), totalOf(budget?.approvalStatus === "APPROVED" ? budget.approvedVersion : null)]);
+  const [proposedBudget, allottedBudget] = await Promise.all([totalOf(first?.version), totalOf(budget?.approvedVersion)]);
   return compareBudget({ proposedBudget, allottedBudget, gross: p.data?.gross, dailyAmounts: daily.map((x: any) => x.amount) });
 }
 

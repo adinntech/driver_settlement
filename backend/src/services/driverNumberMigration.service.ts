@@ -6,6 +6,7 @@ import { Clearance } from "../models/Clearance.js";
 import { VehicleDelivery } from "../models/Delivery.js";
 import { DriverAdvance } from "../models/DriverAdvance.js";
 import { HistoricalSuspense } from "../models/HistoricalSuspense.js";
+import { SuspenseCarryForward } from "../models/SuspenseCarryForward.js";
 import { RsaPayment } from "../models/RsaPayment.js";
 import { SettlementPayment } from "../models/SettlementPayment.js";
 import { formatDriverNumber } from "../utils/driverNumber.js";
@@ -25,6 +26,7 @@ export const SNAPSHOT_COLLECTIONS = [
   VehicleDelivery,
   DriverAdvance,
   HistoricalSuspense,
+  SuspenseCarryForward,
   RsaPayment,
   SettlementPayment,
 ] as const;

@@ -1,12 +1,14 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import {
+  addPaymentReference,
   approvedForExport, checkAdvanceEligibility, completeBulk, completeSettlement, editFinalSettlement, finalEditContext, getSettlement, listEligibleProjects, listSettlements, paymentsForExport, resubmitSettlement, reviewSettlement, settlementContext,
   settlementOptions, submitSettlement, viewBudget, viewDriver,
 } from "../services/settlement.service.js";
 import { accountsExport, approvedPaymentRows, driverListRows, driverSalaryPdf, driverSalaryRows, reportWorkbook, settlementDetailWorkbook, vehicleMisRows } from "../services/settlementReports.service.js";
 import { paymentDetailsPdf, settlementSuspense, settlementSuspenseExcel, settlementSuspensePdf } from "../services/paymentDetailsPdf.service.js";
 import { projectSuspenseExport, settlementSuspenseExport } from "../services/suspenseRecordsExport.service.js";
+import { cancelCarryForward, carryForwardsOf, markCarryForward } from "../services/carryForward.service.js";
 import { correctEntry, createHistorical, deleteDraft, listHistorical, submitDraft, updateDraft } from "../services/historicalSuspense.service.js";
 import { listOnRoadVehicles } from "../services/onRoad.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
@@ -46,7 +48,7 @@ router.get("/options", ALL, wrap(async (_req, res) => void ok(res, "Options fetc
 // ---- RBP: project picker + read-only side panels + submit
 const ENTRY = requireRole("RBP", "RSA"); // the shared Driver Payments module
 router.get("/projects", ENTRY, wrap(async (req, res) => {
-  ok(res, "Eligible projects fetched", await listEligibleProjects({ q: q(req.query.q), projectType: q(req.query.projectType), page: n(req.query.page), limit: n(req.query.limit), forFinal: req.query.kind === "final" }));
+  ok(res, "Eligible projects fetched", await listEligibleProjects({ q: q(req.query.q), projectType: q(req.query.projectType), page: n(req.query.page), limit: n(req.query.limit), forFinal: req.query.kind === "final", historical: req.query.historical === "true" }));
 }));
 // On Road Vehicles tab (RBP + RSA): delivered vehicles still on road; daily payments open the existing entry form below.
 router.get("/on-road", ENTRY, wrap(async (req, res) => {
@@ -66,6 +68,10 @@ router.put("/projects/:tvId/previous-data/:entryId", RSA_ONLY, wrap(async (req, 
 router.delete("/projects/:tvId/previous-data/:entryId", RSA_ONLY, wrap(async (req, res) => void ok(res, "Draft deleted", await deleteDraft(tv(req), entry(req), req.user!.role))));
 router.post("/projects/:tvId/previous-data/:entryId/submit", RSA_ONLY, wrap(async (req, res) => void ok(res, "Previous data submitted", await submitDraft(tv(req), entry(req), req.user!.username, req.user!.role, businessAt(req.body, "Submission")))));
 router.post("/projects/:tvId/previous-data/:entryId/corrections", RSA_ONLY, wrap(async (req, res) => void ok(res, "Correction saved", await correctEntry(tv(req), entry(req), req.body ?? {}, req.user!.username, req.user!.role, businessAt(req.body, "Correction")), 201)));
+// Suspense carry forward of a historical project: RBP and RSA read; only RSA marks and cancels.
+router.get("/projects/:tvId/carry-forward", ENTRY, wrap(async (req, res) => void ok(res, "Carry forward fetched", await carryForwardsOf(tv(req)))));
+router.post("/projects/:tvId/carry-forward", RSA_ONLY, wrap(async (req, res) => void ok(res, "Suspense marked for carry forward", await markCarryForward(tv(req), req.user!.username, req.user!.role), 201)));
+router.post("/carry-forward/:id/cancel", RSA_ONLY, wrap(async (req, res) => void ok(res, "Carry forward cancelled", await cancelCarryForward(String(req.params.id), req.body?.reason, req.user!.username, req.user!.role))));
 router.get("/projects/:tvId/budget", ENTRY, wrap(async (req, res) => void ok(res, "Budget fetched", await viewBudget(String(req.params.tvId)))));
 router.get("/projects/:tvId/driver", ENTRY, wrap(async (req, res) => void ok(res, "Driver fetched", await viewDriver(String(req.params.tvId)))));
 router.get("/projects/:tvId/payments-pdf", ENTRY, wrap(async (req, res) => {
@@ -182,6 +188,7 @@ router.post("/:id/approve", requireRole("RSOM", "RSO"), wrap(async (req, res) =>
 router.post("/:id/reject", requireRole("RSOM", "RSO"), wrap(async (req, res) => {
   ok(res, "Payment rejected", await reviewSettlement(String(req.params.id), "REJECT", req.user!, { reason: req.body?.reason, version: req.body?.version }, undefined, businessAt(req.body, "Rejection")));
 }));
+router.post("/:id/reference", RSA_ONLY, wrap(async (req, res) => void ok(res, "Reference added", await addPaymentReference(String(req.params.id), req.body ?? {}, req.user!))));
 router.post("/:id/complete", requireRole("RSA"), wrap(async (req, res) => {
   ok(res, "Payment marked completed", await completeSettlement(String(req.params.id), req.body ?? {}, req.user!.username));
 }));

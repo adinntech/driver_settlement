@@ -8,6 +8,8 @@ process.env.RBP_PASSWORD = "123123";
 process.env.RSOM_USERNAME = "RSOM";
 process.env.RSOM_PASSWORD = "pass3";
 process.env.STORAGE_TYPE = "local";
+process.env.RSA_USERNAME = "RSA";
+process.env.RSA_PASSWORD = "pass4";
 
 import { perVehicleTrackups } from "./legacyNumbers.js";
 import test from "node:test";
@@ -15,6 +17,7 @@ import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
 import "./dataEntryUser.js"; // fills the business dates a form requires
+import { addReferences } from "./addReferences.js";
 
 const { dataEntry } = await import("../src/config/dataEntry.js");
 dataEntry.enabled = true; // DATA ENTRY MODE ON (individual tests switch it off)
@@ -424,6 +427,65 @@ test("OFF: a historical record cannot be changed", async () => {
     assert.equal((await changeDrv(o.id, o.d2._id)).status, 409);
     assert.deepEqual(await alt(o.id), before);
   } finally { dataEntry.enabled = true; }
+});
+
+test("historical allotments can be paid and settled, with data entry mode ON and OFF, leaving live assignments alone", async () => {
+  for (const mode of [true, false]) {
+    dataEntry.enabled = true;
+    const v = await mkVehicle();
+    const dr = await mkDriver();
+    const live = await inUse(v._id, dr._id);
+    const past = await allot(v._id, dr._id, PAST);
+    assert.equal(past.status, 201, JSON.stringify(past.body));
+    const h = await alt(past.body.data._id);
+    const tv = String(h.trackingVehicle);
+    const before = [await veh(v._id), await drv(dr._id), await alt(live._id), h];
+    dataEntry.enabled = mode;
+    try {
+      const t = await rbp();
+      const rsa = await login("RSA", "RSA", "pass4");
+      const ids = async (path: string, token = t) => (await call(path, "GET", undefined, token)).body.data.items.map((x: any) => x.trackingVehicle);
+      assert.ok((await ids("/rsa/projects?limit=100", rsa)).includes(tv), "RSA payment entry");
+      const only = await ids("/settlements/projects?historical=true&limit=100");
+      assert.ok(only.includes(tv), "previous daily payment");
+      assert.ok(!only.includes(String(live.trackingVehicle)));
+      assert.ok((await ids("/settlements/projects?kind=final&limit=100")).includes(tv), "final settlement");
+      // On Road Vehicles: listed although never cleared or delivered; a live undelivered allotment is not
+      const road = async (token = t) => (await call(`/settlements/on-road?q=${h.pifNumber}`, "GET", undefined, token)).body.data.items;
+      const [row] = await road();
+      assert.deepEqual([row.trackingVehicle, row.historical, row.vehicleNo, row.driverNumber, row.dailyPayments.count, row.finalSettlement], [tv, true, v.vehicleNo, dr.driverNumber, 0, null]);
+      assert.equal((await road(rsa)).length, 1);
+      assert.ok(!(await ids("/settlements/on-road?limit=100")).includes(String(live.trackingVehicle)));
+      for (const token of [(await T()).rsop, (await T()).rsom]) assert.equal((await call("/settlements/on-road", "GET", undefined, token)).status, 403);
+      assert.equal((await call(`/settlements/projects/${tv}`, "GET", undefined, (await T()).rsop)).status, 403);
+      const old = await call(`/settlements/projects/${tv}/previous-data`, "POST", { fromDate: d(-10), toDate: d(-9), paymentDate: d(-8), paymentMode: "CASH", referenceNumber: `HIST-${mode}`, salaryAdvance: "300", dieselEntries: [], expenses: [], submit: true, idempotencyKey: `hist-previous-${mode}` }, rsa);
+      assert.equal(old.status, 201, JSON.stringify(old.body));
+      const c = (await call(`/settlements/projects/${tv}`, "GET", undefined, t)).body.data;
+      assert.equal(c.suspense.total, 300);
+      assert.deepEqual(c.previousPayments.map((p: any) => [p.source, p.amount]), [["DAILY", 300]]);
+      assert.deepEqual([c.pifNumber, c.vehicleNo, c.driverNumber], [h.pifNumber, v.vehicleNo, dr.driverNumber]);
+      const paid = await call(`/settlements/projects/${tv}/daily`, "POST", { fromDate: d(0), toDate: d(0), foodAmount: "100", idempotencyKey: `hist-daily-${mode}` }, t);
+      assert.equal(paid.status, 201, JSON.stringify(paid.body));
+      assert.deepEqual([paid.body.data.trackingVehicle, paid.body.data.pifNumber], [tv, h.pifNumber]);
+      const early = await call(`/settlements/projects/${tv}/final`, "POST", { fixedMileage: "8", perDaySalary: "500", perDayFood: "250", onRoadDays: "1", suspenseAmount: "300", idempotencyKey: `hist-early-${mode}` }, t);
+      assert.equal(early.status, 409, "a historical final needs the UTR too");
+      assert.match(early.body.message, /no UTR/);
+      await addReferences((method, path, body) => call(path, method, body, rsa), tv);
+      const final = await call(`/settlements/projects/${tv}/final`, "POST", { fixedMileage: "8", perDaySalary: "500", perDayFood: "250", onRoadDays: "1", suspenseAmount: "300", idempotencyKey: `hist-final-${mode}` }, t);
+      assert.equal(final.status, 201, JSON.stringify(final.body));
+      assert.deepEqual([final.body.data.trackingVehicle, final.body.data.driverNumber, final.body.data.vehicleNo], [tv, dr.driverNumber, v.vehicleNo]);
+      assert.equal(final.body.data.amount, 450);
+      const again = await call(`/settlements/projects/${tv}/final`, "POST", { fixedMileage: "8", perDaySalary: "500", onRoadDays: "1", suspenseAmount: "300", idempotencyKey: `hist-again-${mode}` }, t);
+      assert.equal(again.status, 409, "one final settlement only");
+      const shown = (await call(`/settlements/projects/${tv}`, "GET", undefined, t)).body.data.previousPayments;
+      assert.deepEqual(shown.map((p: any) => p.source).sort(), ["DAILY", "DAILY", "FINAL"]);
+      const [after] = await road();
+      assert.deepEqual([after.dailyPayments.count, after.finalSettlement.paymentNumber], [2, final.body.data.paymentNumber]);
+      assert.deepEqual([await veh(v._id), await drv(dr._id), await alt(live._id), await alt(h._id)], before);
+    } finally {
+      dataEntry.enabled = true;
+    }
+  }
 });
 
 test.after(async () => { await new Promise((r) => server.close(r)); await mongoose.disconnect(); });

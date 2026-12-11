@@ -16,6 +16,7 @@ import path from "node:path";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
 import ExcelJS from "exceljs";
+import { addReferences } from "./addReferences.js";
 
 // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 (await import("../src/config/dataEntry.js")).dataEntry.enabled = false;
@@ -250,6 +251,7 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
   });
 
   test("RBP submits a final settlement; a second one for the same driver is refused", async () => {
+    await addReferences((m, u, b) => api("RSA", m, u, b), tvA);
     const c = (await api("RBP", "GET", `/settlements/projects/${tvA}`)).body.data;
     const pre = c.prefill;
     const body = {

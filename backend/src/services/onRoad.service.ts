@@ -1,12 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { Budget } from "../models/Budget.js";
 import { Clearance } from "../models/Clearance.js";
+import { hiddenProjectIds } from "../models/DeletedProject.js";
+import { CURRENT_ALLOTMENT } from "./allotment.core.js";
 import { SettlementPayment } from "../models/SettlementPayment.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 
 /**
  * On Road Vehicles (RBP + RSA): project vehicles whose vehicle and driver were RSA-approved AND delivered, and whose delivered
- * allotment is still the active one (released / replaced vehicles are no longer on road). Read-only: daily payments are entered
+ * allotment is still the active one (released / replaced vehicles are no longer on road).
+ * HISTORICAL allotments (with an RSOM-approved budget and a driver, the same rule as payment entry) are listed too: they are
+ * past records that are never cleared or delivered, and this is where their payments are entered and seen. Read-only: daily payments are entered
  * through the existing settlement endpoints, with their existing permissions and rules.
  */
 export interface OnRoadQuery { q?: string; projectType?: string; page?: number; limit?: number }
@@ -22,11 +27,26 @@ export async function listOnRoadVehicles(q: OnRoadQuery) {
     and.push({ $or: [{ trackupNumber: rx }, { pifNumber: rx }, { clientName: rx }, { vehicleNo: rx }, { driverName: rx }, { driverNumber: rx }, { projectName: rx }] });
   }
   if (q.projectType && ["ROADSHOW", "SIGNAGE"].includes(q.projectType)) and.push({ projectType: q.projectType });
+  // the root hook of hideDeleted does not reach inside $unionWith
+  const hidden = await hiddenProjectIds();
+  const historical: any[] = [
+    { $match: { status: "HISTORICAL", driver: { $type: "objectId" }, project: { $nin: hidden } } },
+    { $lookup: { from: Budget.collection.name, localField: "trackingVehicle", foreignField: "vehicle", as: "budget" } },
+    { $match: { "budget.approvedVersion": { $type: "number" } } },
+    // one already delivered through the normal flow is listed once, by its clearance
+    { $lookup: { from: Clearance.collection.name, let: { a: "$_id" }, pipeline: [{ $match: { status: "APPROVED", deliveryStatus: "DELIVERED", $expr: { $eq: ["$allotment", "$$a"] } } }], as: "delivered" } },
+    { $match: { delivered: { $size: 0 } } },
+    { $addFields: { allotment: "$_id" } },
+    { $unset: ["budget", "delivered", "deliveredAt", "deliveredOn", "deliveredBy"] },
+  ];
   const pipeline: any[] = [
-    { $match: { status: "APPROVED", deliveryStatus: "DELIVERED", ...(and.length ? { $and: and } : {}) } },
+    { $match: { status: "APPROVED", deliveryStatus: "DELIVERED" } },
     { $lookup: { from: VehicleAllotment.collection.name, localField: "allotment", foreignField: "_id", as: "a" } },
     { $unwind: "$a" },
-    { $match: { "a.status": "ACTIVE" } }, // still on road: the delivered allotment has not been released or replaced
+    { $match: { "a.status": { $in: CURRENT_ALLOTMENT } } }, // still on road (or a historical entry): not released or replaced
+    { $unionWith: { coll: VehicleAllotment.collection.name, pipeline: historical } },
+    { $addFields: { historical: { $or: [{ $eq: ["$status", "HISTORICAL"] }, { $eq: ["$a.status", "HISTORICAL"] }] } } },
+    ...(and.length ? [{ $match: { $and: and } }] : []),
     { $lookup: { from: TrackingProject.collection.name, localField: "project", foreignField: "_id", as: "proj" } },
     { $unwind: { path: "$proj", preserveNullAndEmptyArrays: true } },
     {
@@ -39,18 +59,26 @@ export async function listOnRoadVehicles(q: OnRoadQuery) {
         as: "pay",
       },
     },
+    {
+      $lookup: {
+        from: SettlementPayment.collection.name, let: { tv: "$trackingVehicle" },
+        pipeline: [{ $match: { $expr: { $and: [{ $eq: ["$trackingVehicle", "$$tv"] }, { $eq: ["$category", "FINAL"] }] } } }, { $sort: { submittedAt: -1 } }, { $limit: 1 }, { $project: { paymentNumber: 1, status: 1 } }],
+        as: "final",
+      },
+    },
     { $addFields: { deliveredSort: { $ifNull: ["$deliveredOn", "$deliveredAt"] } } },
     { $sort: { deliveredSort: -1, _id: -1 } },
     { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }], total: [{ $count: "n" }] } },
   ];
   const [r]: any[] = await Clearance.aggregate(pipeline);
   const road = (x: any) => x.proj?.projectType === "ROADSHOW";
+  const finalOf = (x: any) => (x.final?.[0] ? { paymentNumber: x.final[0].paymentNumber, status: x.final[0].status } : null);
   const items = (r?.items ?? []).map((x: any) => {
     const pay = x.pay?.[0];
     return {
-      clearanceId: String(x._id), trackingVehicle: String(x.trackingVehicle), allotment: String(x.allotment),
+      clearanceId: String(x._id), historical: !!x.historical, finalSettlement: finalOf(x), trackingVehicle: String(x.trackingVehicle), allotment: String(x.allotment),
       trackupNumber: x.trackupNumber, pifNumber: x.pifNumber, projectType: x.proj?.projectType ?? x.projectType ?? null,
-      clientName: x.clientName ?? x.proj?.clientName ?? null, projectName: x.projectName ?? null, vehicleNo: x.vehicleNo ?? null, requestedVehicleType: x.a?.requestedVehicleType ?? null,
+      clientName: x.clientName ?? x.proj?.clientName ?? null, projectName: x.projectName ?? null, vehicleNo: x.vehicleNo ?? null, requestedVehicleType: x.a?.requestedVehicleType ?? x.requestedVehicleType ?? null,
       driverNumber: x.driverNumber ?? null, driverName: x.driverName ?? null,
       campaignFromDate: (road(x) ? x.proj?.details?.startDate : x.proj?.details?.fromDate) ?? null,
       campaignToDate: (road(x) ? x.proj?.details?.endDate : x.proj?.details?.toDate) ?? null,

@@ -7,7 +7,7 @@ import { isYmd, todayIst } from "../utils/dates.js";
 import { validatePaymentInput } from "../utils/rsaPayment.js";
 import { dailyData } from "../utils/settlement.js";
 import { projectContext } from "./rsa.service.js";
-import { assertReferenceFree, recordPreviousData, refLock, withLock } from "./settlement.service.js";
+import { assertNotCarried, assertReferenceFree, recordPreviousData, referenceGate, refLock, withLock } from "./settlement.service.js";
 import { suspenseFor } from "./paymentDetailsPdf.service.js";
 import { dataEntry } from "../config/dataEntry.js";
 
@@ -89,6 +89,7 @@ async function assertFirstSubmission(c: Ctx) {
 
 /** Adding or correcting is allowed only while no Final Settlement stands (none, or all rejected). */
 async function assertNoFinal(tvId: string, driver: string) {
+  await assertNotCarried(tvId, driver);
   const final: any = await SettlementPayment.findOne({ category: "FINAL", trackingVehicle: tvId, driver, status: { $ne: "REJECTED" } }).select("paymentNumber status").lean();
   if (final) throw new AppError(`Final settlement ${final.paymentNumber} (${String(final.status).toLowerCase()}) exists for this driver on this vehicle; previous data can no longer be added or corrected`, 409);
 }
@@ -144,7 +145,7 @@ async function complete(entryId: unknown, referenceNumber: string, username: str
 const discard = (row: any) => HistoricalSuspense.collection.deleteOne({ _id: row._id });
 
 /** One writer at a time, with the same locks as Final submission and Daily submission of this driver. */
-const locked = <T>(c: Ctx, fn: () => Promise<T>) => withLock(`FINAL:${c.driver}`, () => withLock(`DAILY:${c.tvId}:${c.driver}`, fn));
+const locked = <T>(c: Ctx, fn: () => Promise<T>) => withLock(`FINAL:${c.driver}`, () => withLock(`DAILY:${c.tvId}:${c.driver}`, () => referenceGate(c.tvId, fn)));
 
 async function result(c: Ctx, row: any, replay = false) {
   const { rows, total } = await suspenseFor(c.tvId, c.driver, null);

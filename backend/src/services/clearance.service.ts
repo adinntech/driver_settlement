@@ -3,6 +3,7 @@ import { countedHistorical } from "../models/HistoricalSuspense.js";
 import { asVertical } from "../utils/vertical.js";
 import mongoose from "mongoose";
 import { Budget, BudgetVersion } from "../models/Budget.js";
+import { hasApprovedVersion } from "./budgetEvents.js";
 import { BudgetEvent } from "../models/Approval.js";
 import { Clearance, ClearanceEvent, REJECTION_REASONS, type ClearanceAction, type ClearanceStatus } from "../models/Clearance.js";
 import { Driver } from "../models/Driver.js";
@@ -136,7 +137,7 @@ export async function syncClearances(opts: { trackingVehicle?: unknown; now?: Da
     { $match: first },
     { $lookup: { from: Budget.collection.name, localField: "trackingVehicle", foreignField: "vehicle", as: "budget" } },
     { $unwind: "$budget" },
-    { $match: { "budget.approvalStatus": "APPROVED", $expr: { $eq: ["$budget.approvedVersion", "$budget.currentVersion"] } } },
+    { $match: { "budget.approvedVersion": { $type: "number" } } },
     { $lookup: { from: Clearance.collection.name, localField: "trackingVehicle", foreignField: "trackingVehicle", as: "clr" } },
     { $addFields: { clr: { $arrayElemAt: ["$clr", 0] } } },
     { $match: { $or: [{ clr: { $exists: false } }, { $expr: { $or: [{ $ne: ["$clr.driver", "$driver"] }, { $ne: ["$clr.vehicle", "$vehicle"] }, { $ne: ["$clr.allotment", "$_id"] }] } }] } },
@@ -284,7 +285,7 @@ export async function clearanceDetail(id: string) {
   const roadshow = proj?.projectType === "ROADSHOW";
   const allocationActive = holdsDriver(curAllot);
   const matches = allocationActive && String(curAllot.driver) === String(c.driver) && String(curAllot.vehicle) === String(c.vehicle);
-  const budgetOk = !!budget && budget.approvalStatus === "APPROVED" && budget.approvedVersion === budget.currentVersion;
+  const budgetOk = hasApprovedVersion(budget);
   const reviewable = c.status === "YET_TO_APPROVE" && matches && budgetOk;
   return {
     ...row(c),
@@ -294,7 +295,7 @@ export async function clearanceDetail(id: string) {
       projectFrom: (roadshow ? d.startDate : d.fromDate) ?? a?.projectStart ?? null, projectTo: (roadshow ? d.endDate : d.toDate) ?? a?.projectEnd ?? null,
       location: roadshow ? (d.reportingLocations ?? []).join(", ") || null : d.location ?? null,
       approvedBudgetAmount: version?.total ?? budget?.total ?? null, budgetNumber: budget?.budgetNumber ?? null,
-      rsomStatus: budget?.approvalStatus ?? null, rsomApprovedVersion: budget?.approvedVersion ?? null, rsomApprovedBy: bEvent?.username ?? budget?.reviewedBy ?? null, rsomApprovedAt: bEvent?.createdAt ?? budget?.reviewedAt ?? null,
+      rsomStatus: budgetOk ? "APPROVED" : budget?.approvalStatus ?? null, rsomApprovedVersion: budget?.approvedVersion ?? null, rsomApprovedBy: bEvent?.username ?? budget?.reviewedBy ?? null, rsomApprovedAt: bEvent?.createdAt ?? budget?.reviewedAt ?? null,
     },
     vehicle: {
       _id: String(c.vehicle), vehicleNo: c.vehicleNo, make: veh?.make ?? a?.vehicleMake ?? null, model: veh?.model ?? a?.vehicleModel ?? null, type: veh?.type ?? null, status: veh?.status ?? null,
@@ -336,8 +337,8 @@ async function reviewableClearance(id: string, version: unknown) {
     throw new AppError("The vehicle / driver allocation changed; refresh and review the latest submission", 409);
   const active: any = await VehicleAllotment.findOne({ trackingVehicle: fresh.trackingVehicle, status: { $in: CURRENT_ALLOTMENT } }).select("driver vehicle activeDriver status").lean();
   if (!holdsDriver(active) || String(active.driver) !== String(fresh.driver) || String(active.vehicle) !== String(fresh.vehicle)) throw new AppError("This vehicle and driver allocation is no longer active", 409);
-  const budget: any = await Budget.findOne({ vehicle: fresh.trackingVehicle }).select("approvalStatus approvedVersion currentVersion").lean();
-  if (!budget || budget.approvalStatus !== "APPROVED" || budget.approvedVersion !== budget.currentVersion) throw new AppError("The latest budget of this project is not approved by RSOM", 409);
+  const budget: any = await Budget.findOne({ vehicle: fresh.trackingVehicle }).select("approvedVersion").lean();
+  if (!hasApprovedVersion(budget)) throw new AppError("The budget of this project is not approved by RSOM", 409);
   return fresh;
 }
 
@@ -403,7 +404,7 @@ export async function resubmitClearance(id: string, input: unknown, username: st
   const a: any = await VehicleAllotment.findOne({ trackingVehicle: c.trackingVehicle, status: { $in: CURRENT_ALLOTMENT } }).lean();
   if (!holdsDriver(a)) throw new AppError("No active vehicle and driver allocation exists; allot a vehicle and driver before resubmitting", 409);
   const budget: any = await Budget.findOne({ vehicle: c.trackingVehicle }).lean();
-  if (!budget || budget.approvalStatus !== "APPROVED" || budget.approvedVersion !== budget.currentVersion) throw new AppError("The latest budget of this project is not approved by RSOM", 409);
+  if (!hasApprovedVersion(budget)) throw new AppError("The budget of this project is not approved by RSOM", 409);
   const proj: any = await TrackingProject.findById(a.project).lean();
   const fin = await verification(a.driver); // the (possibly new) driver's own history; the previous driver's is never reused
   const version = c.currentVersion + 1;

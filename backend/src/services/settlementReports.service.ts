@@ -204,7 +204,7 @@ export async function driverSalaryRows(q: ReportQuery) {
     // KM allowance (blank for signage and for settlements saved before it was recorded); actual KM is always the Result KM
     regularKmPerDay: kmCell(p.data?.km?.kmPerDay), extraKmPerDay: kmCell(p.data?.km ? p.data.km.extraKmAllotted : null), allowedKmPerDay: kmCell(p.data?.km?.allowedKmPerDay),
     totalAllowedKm: kmCell(p.data?.km?.totalAllowedKm), actualKm: kmCell(p.data?.km?.actualKm ?? p.data?.fuel?.resultKm), excessKm: kmCell(p.data?.km?.excessKm),
-    earnings: p.data?.earningsTotal ?? 0, approvedExpenses: p.data?.approvedTotal ?? 0, gross: p.data?.gross ?? 0, totalDeduction: p.data?.totalDeduction ?? 0, suspenseAmount: p.data?.suspenseAmount ?? 0, suspenseInDeduction: p.data?.totalDeductionIncludesSuspense ? "Yes" : "No",
+    earnings: p.data?.earningsTotal ?? 0, approvedExpenses: p.data?.approvedTotal ?? 0, gross: p.data?.gross ?? 0, totalDeduction: p.data?.totalDeduction ?? 0, suspenseAmount: p.data?.suspenseAmount ?? 0, suspenseInDeduction: p.data?.totalDeductionIncludesSuspense ? "Yes" : "No", carriedSuspense: p.data?.carriedTotal ?? 0, carriedFrom: (p.data?.carriedSuspense ?? []).map((c: any) => `${c.reference} (${c.pifNumber}): ${c.amount}`).join("; "), excessSuspense: p.data?.suspenseExcess ?? 0,
     netAmount: p.amount, approvedBy: p.reviewedBy ?? "", approvedAt: p.reviewedOn ?? p.reviewedAt ?? null, ...payRef(p),
   }));
 }
@@ -320,7 +320,7 @@ export async function reportWorkbook(kind: string, q: ReportQuery): Promise<{ na
       { header: "Regular KM/Day", key: "regularKmPerDay" }, { header: "Extra KM/Day", key: "extraKmPerDay" }, { header: "Allowed KM/Day", key: "allowedKmPerDay" },
       { header: "Total Allowed KM", key: "totalAllowedKm" }, { header: "Actual KM", key: "actualKm" }, { header: "Excess KM", key: "excessKm" },
       { header: "Earnings", key: "earnings", money: true }, { header: "Approved Expenses", key: "approvedExpenses", money: true }, { header: "Gross", key: "gross", money: true },
-      { header: "Total Deduction", key: "totalDeduction", money: true }, { header: "Suspense", key: "suspenseAmount", money: true }, { header: "Suspense in Total Deduction", key: "suspenseInDeduction" }, { header: "Net Amount", key: "netAmount", money: true },
+      { header: "Total Deduction", key: "totalDeduction", money: true }, { header: "Suspense", key: "suspenseAmount", money: true }, { header: "Suspense in Total Deduction", key: "suspenseInDeduction" }, { header: "Carried Suspense", key: "carriedSuspense", money: true }, { header: "Carried From", key: "carriedFrom", width: 30 }, { header: "Excess Suspense Carried On", key: "excessSuspense", money: true }, { header: "Net Amount", key: "netAmount", money: true },
       { header: "Approved By", key: "approvedBy" }, { header: "Approved On", key: "approvedAt", date: true, width: 18 }, ...REF_COLS,
     ], await driverSalaryRows(q)) };
   throw new AppError("Unknown report", 404);
@@ -475,6 +475,10 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
   y += step;
   txt("SUSPENSE AMOUNT :", 300, y, { bold: true, w: LBL_R - 300 - 8, align: "right" }); txt(num2(d.suspenseAmount), LBL_R, y, { bold: true, w: VAL_R - LBL_R, align: "right" });
   y += step;
+  if (d.carriedTotal) {
+    txt("CARRIED SUSPENSE :", 300, y, { bold: true, w: LBL_R - 300 - 8, align: "right" }); txt(num2(d.carriedTotal), LBL_R, y, { bold: true, w: VAL_R - LBL_R, align: "right" });
+    y += step;
+  }
   txt("NET AMOUNT :", 300, y, { bold: true, w: LBL_R - 300 - 8, align: "right" }); txt(num2(d.netAmount), LBL_R, y, { bold: true, w: VAL_R - LBL_R, align: "right" });
 
   // ---- signatures + driver bank strip
@@ -520,7 +524,7 @@ export async function settlementDetailWorkbook(id: string): Promise<{ name: stri
   for (const e of d.earnings.filter((x: any) => x.amount > 0)) add([e.label, "", e.rate, e.quantity, e.amount, e.amount], isHighlightedExpense(e));
   for (const e of d.expenses) add([e.label, e.description ?? "", e.cost, e.quantity, e.claimed, e.approved], isHighlightedExpense(e));
   ws.addRow([]);
-  for (const [label, value] of [["Gross", d.gross], ["Suspense", d.suspenseAmount], [d.totalDeductionIncludesSuspense ? "Total Deduction (incl. Suspense)" : "Total Deduction", d.totalDeduction], ["Net Amount", d.netAmount]]) {
+  for (const [label, value] of [["Gross", d.gross], ["Suspense", d.suspenseAmount], ...(d.carriedSuspense ?? []).map((c: any) => [`Carried Suspense · ${c.reference} (${c.pifNumber})`, c.amount]), [d.totalDeductionIncludesSuspense ? "Total Deduction (incl. Suspense)" : "Total Deduction", d.totalDeduction], ["Net Amount", d.netAmount]]) {
     const row = bold(ws.addRow([label, "", "", "", "", value]));
     row.getCell(6).numFmt = "#,##0.00";
   }

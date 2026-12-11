@@ -130,17 +130,17 @@ await mkBudget(D, sig);
 const E = sig.vehicles[3];
 await mkBudget(E, sig);
 const alE = await allotTo(E, await mkDriver());
-await Budget.updateOne({ vehicle: E._id }, { $set: { approvalStatus: "PENDING" } });
+await Budget.updateOne({ vehicle: E._id }, { $set: { approvalStatus: "PENDING" }, $unset: { approvedVersion: 1 } });
 // F: rejected
 const F = sig.vehicles[4];
 await mkBudget(F, sig);
 await allotTo(F, await mkDriver());
-await Budget.updateOne({ vehicle: F._id }, { $set: { approvalStatus: "REJECTED", rejectedVersion: 1 } });
+await Budget.updateOne({ vehicle: F._id }, { $set: { approvalStatus: "REJECTED", rejectedVersion: 1 }, $unset: { approvedVersion: 1 } });
 // G: approved v1 but a newer unapproved version 2 exists
 const G = sig.vehicles[5];
 await mkBudget(G, sig);
 await allotTo(G, await mkDriver());
-await Budget.updateOne({ vehicle: G._id }, { $set: { currentVersion: 2 } });
+await Budget.updateOne({ vehicle: G._id }, { $set: { currentVersion: 2 }, $unset: { approvedVersion: 1 } });
 // H: draft budget (no approval status), no allotment possible: only the budget exists
 const H = sig.vehicles[6];
 await mkBudget(H, sig, { approvalStatus: "DRAFT" });

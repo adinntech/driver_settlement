@@ -10,10 +10,12 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/Ui";
 import { useApi } from "@/hooks/useApi";
 import { useDebounce } from "@/hooks/useDebounce";
 import { formatDate, formatDateTime } from "@/utils/format";
-import { dailyPaymentHref, paymentsBase } from "@/utils/settlement";
+import { STATUS_LABEL, dailyPaymentHref, paymentsBase, type SettlementStatus } from "@/utils/settlement";
 
 export interface OnRoadRow {
   deliveredOn?: string | null;
+  historical?: boolean; // a Historical allotment: never delivered
+  finalSettlement?: { paymentNumber: string; status: string } | null;
   clearanceId: string; trackingVehicle: string; allotment: string; projectCode?: string | null; trackupNumber: string; pifNumber: string;
   projectType: string | null; clientName: string | null; projectName: string | null; vehicleNo: string | null; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null;
   campaignFromDate: string | null; campaignToDate: string | null; deliveredAt: string | null; deliveredBy: string | null;
@@ -57,7 +59,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
       <div className="page-head">
         <div>
           <h1>On Road Vehicles</h1>
-          <p className="muted">Delivered vehicles currently on their project. Enter Daily Vehicle Payments here; they go to RSOM for approval as before.</p>
+          <p className="muted">Delivered vehicles currently on their project, and historical records. Enter Daily Vehicle Payments here; they go to RSOM for approval as before.</p>
         </div>
         <div className="inline ds-gap">
           <Link href={paymentsBase(role)} className="btn btn-outline">All Driver Payments</Link>
@@ -99,17 +101,18 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
                     <td><input type="checkbox" aria-label={`Select PIF ${r.pifNumber}`} checked={picked.has(r.trackingVehicle)} onChange={() => toggle(r.trackingVehicle)} /></td>
                     <td className="num">{r.projectCode || "—"}</td>
                     <td className="num">{r.trackupNumber}</td>
-                    <td className="num">{r.pifNumber}</td>
+                    <td className="num">{r.pifNumber}{r.historical && <><br /><small className="muted">Historical</small></>}</td>
                     <td>{r.clientName ?? "—"}</td>
                     <td>{r.projectType === "ROADSHOW" ? "Roadshow" : r.projectType === "SIGNAGE" ? "Signage" : "—"}</td>
                     <td className="num">{r.vehicleNo ?? "—"}{r.requestedVehicleType && <><br /><small className="muted">{r.requestedVehicleType}</small></>}</td>
                     <td>{r.driverName ?? "—"}{r.driverNumber ? <small className="muted"> · {r.driverNumber}{r.oldDriverCode ? ` (Old: ${r.oldDriverCode})` : ""}</small> : null}</td>
                     <td>{r.campaignFromDate ? `${formatDate(r.campaignFromDate)} → ${formatDate(r.campaignToDate)}` : "—"}</td>
                     <td><div className="av-cell"><span>{formatDateTime(r.deliveredOn ?? r.deliveredAt)}</span>{r.deliveredBy && <small>by {r.deliveredBy}</small>}</div></td>
-                    <td>{dailyPaymentText(r.dailyPayments)}</td>
+                    <td>{dailyPaymentText(r.dailyPayments)}{r.finalSettlement && <><br /><small className="muted">Final {r.finalSettlement.paymentNumber} · {STATUS_LABEL[r.finalSettlement.status as SettlementStatus]}</small></>}</td>
                     <td>
                       <div className="inline row-actions">
                         <Link href={dailyPaymentHref(role, r.trackingVehicle)} className="btn btn-primary btn-sm">+ Daily Vehicle Payment</Link>
+                        {r.historical && !r.finalSettlement && <Link href={`${paymentsBase(role)}/final?tv=${r.trackingVehicle}`} className="btn btn-outline btn-sm">Final Settlement</Link>}
                       </div>
                     </td>
                   </tr>

@@ -27,7 +27,7 @@ for (const op of ["updateOne", "findOneAndUpdate", "updateMany", "deleteOne", "d
 export const DeletedProject = mongoose.models.DeletedProject ?? mongoose.model("DeletedProject", deletedSchema);
 
 /** Project ids left out of every read: deleted ones and, while ROADSHOW is off, all Roadshow ones. */
-async function hiddenProjectIds(): Promise<unknown[]> {
+export async function hiddenProjectIds(): Promise<unknown[]> {
   const deleted: unknown[] = await DeletedProject.distinct("projectIds");
   if (roadshowOn()) return deleted;
   // the raw collection: the model itself uses this filter
