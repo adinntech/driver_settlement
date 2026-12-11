@@ -1,0 +1,117 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+process.env.ROADSHOW = "on";
+process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_on_road_export";
+process.env.JWT_SECRET = "test-secret";
+for (const [r, p] of [["RSOP", "p1"], ["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4"], ["RSO", "p5"]]) {
+  process.env[`${r}_USERNAME`] = r;
+  process.env[`${r}_PASSWORD`] = p;
+}
+process.env.STORAGE_TYPE = "local";
+
+import test, { after, before } from "node:test";
+import assert from "node:assert/strict";
+import type { Server } from "node:http";
+import mongoose from "mongoose";
+import ExcelJS from "exceljs";
+
+const { config: cfg } = await import("../src/config/index.js");
+cfg.mongoUri = process.env.MONGO_URI!;
+cfg.env = "test";
+const { default: app } = await import("../src/app.js");
+const { connectDB } = await import("../src/db/connect.js");
+const { seedUsers } = await import("../src/services/auth.service.js");
+
+const COLUMNS = ["Project Code", "Trackup No", "PIF No", "Client", "Vertical", "Vehicle No", "Driver", "Campaign", "Delivered", "Daily Payments"];
+let server: Server;
+let base = "";
+const tok: Record<string, string> = {};
+const get = (role: string, url: string) => fetch(`${base}${url}`, { headers: { Authorization: `Bearer ${tok[role]}` } });
+const list = async (query = "") => ((await (await get("RBP", `/settlements/on-road?limit=25${query}`)).json()) as any).data;
+async function excel(query = "", role = "RBP") {
+  const res = await get(role, `/settlements/on-road/export?${query}`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-disposition")!, /On-Road-Vehicles-\d{4}-\d{2}-\d{2}\.xlsx/);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await res.arrayBuffer()) as any);
+  const ws = book.worksheets[0];
+  const rows: string[][] = [];
+  ws.eachRow((row, n) => { if (n > 3) rows.push(COLUMNS.map((_, i) => String(row.getCell(i + 1).value))); });
+  return { ws, rows, head: (ws.getRow(3).values as string[]).slice(1), inUse: ws.getCell("B1").value };
+}
+
+const id = () => new mongoose.Types.ObjectId();
+/** One delivered (or historical) project vehicle row, inserted directly. */
+async function row(n: number, o: { vehicle?: any; status?: string; availability?: string; type?: string } = {}) {
+  const db = mongoose.connection.db!;
+  const [project, tv, allotment, driver] = [id(), id(), id(), id()];
+  const vehicle = o.vehicle ?? id();
+  const pif = `PIF-${String(n).padStart(5, "0")}`;
+  const type = o.type ?? "SIGNAGE";
+  const historical = o.status === "HISTORICAL";
+  const common = { project, trackingVehicle: tv, vehicle, driver, trackupNumber: `JS-${n}`, pifNumber: pif, clientName: `Client ${n}`, vehicleNo: `TN01AB${1000 + n}`, driverName: `Driver ${n}`, driverNumber: `DR-${n}` };
+  await db.collection("trackingprojects").insertOne({ _id: project, projectCode: String(10000000 + n), projectType: type, details: {} });
+  await db.collection("trackingvehicles").insertOne({ _id: tv, project, pifNumber: pif, trackupNumber: `JS-${n}` });
+  if (!o.vehicle) await db.collection("vehicles").insertOne({ _id: vehicle, vehicleNo: common.vehicleNo, availability: { status: o.availability ?? "IN_USE", project: { pifNumber: pif } } });
+  await db.collection("vehicleallotments").insertOne({ _id: allotment, ...common, status: o.status ?? "ACTIVE", activeDriver: historical ? undefined : driver });
+  if (historical) await db.collection("budgets").insertOne({ vehicle: tv, approvedVersion: 1 });
+  else await db.collection("clearances").insertOne({ ...common, allotment, projectType: type, status: "APPROVED", deliveryStatus: "DELIVERED", deliveredAt: new Date(Date.UTC(2026, 0, 1, 0, n)), deliveredBy: "RBP" });
+  return vehicle;
+}
+
+before(async () => {
+  await connectDB();
+  assert.match(mongoose.connection.name, /_test_/);
+  await mongoose.connection.dropDatabase();
+  await seedUsers();
+  server = app.listen(0);
+  base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
+  for (const [role, password] of [["RSOP", "p1"], ["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4"], ["RSO", "p5"]]) {
+    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password }) });
+    tok[role] = ((await r.json()) as any).data.token;
+  }
+});
+after(async () => {
+  server.close();
+  await mongoose.connection.dropDatabase();
+  await mongoose.disconnect();
+});
+
+test("empty result: headers only, count 0, same as the screen", async () => {
+  const x = await excel();
+  assert.deepEqual([x.head, x.rows, x.inUse, (await list()).vehiclesInUse], [COLUMNS, [], 0, 0]);
+});
+
+test("all pages, filters, unique IN_USE vehicles, historical excluded, screen = file", async () => {
+  let first: any;
+  for (let n = 1; n <= 28; n++) { const v = await row(n, { type: n <= 3 ? "ROADSHOW" : "SIGNAGE" }); first ??= v; }
+  await row(29, { vehicle: first, status: "HISTORICAL" }); // the same vehicle on a second row: counted once
+  await row(30, { availability: "AVAILABLE" }); // on road but not IN_USE
+  await row(31, { status: "HISTORICAL" }); // historical only: listed, not counted
+  const page = await list();
+  assert.deepEqual([page.total, page.items.length, page.vehiclesInUse], [31, 25, 28]);
+  assert.equal((await list("&page=2")).vehiclesInUse, 28);
+
+  for (const role of ["RBP", "RSA"]) {
+    const x = await excel("", role);
+    assert.deepEqual([x.head, x.rows.length, x.inUse], [COLUMNS, 31, 28]);
+  }
+  const x = await excel("page=2&limit=5"); // paging is ignored by the export
+  assert.equal(x.rows.length, 31);
+  assert.equal(x.ws.getCell("A1").value, "Total Vehicles In Use");
+  assert.equal(x.ws.autoFilter && true, true);
+  assert.deepEqual(x.ws.views.map((v: any) => [v.state, v.ySplit]), [["frozen", 3]]);
+  const five = x.rows.find((r) => r[2] === "PIF-00005")!;
+  assert.deepEqual(five.slice(0, 7), ["10000005", "JS-5", "PIF-00005", "Client 5", "Signage", "TN01AB1005", "Driver 5 · DR-5"]);
+  assert.ok(x.rows.some((r) => r[2] === "PIF-00031 (Historical)"));
+
+  for (const [query, count, inUse] of [["projectType=ROADSHOW", 3, 3], ["q=PIF-00030", 1, 0], ["q=PIF-00031", 1, 0], ["q=nothing", 0, 0]] as const) {
+    const f = await excel(query);
+    const ui = await list(`&${query}`);
+    assert.deepEqual([f.rows.length, f.inUse, ui.total, ui.vehiclesInUse], [count, inUse, count, inUse], query);
+  }
+});
+
+test("only RBP and RSA may export", async () => {
+  for (const role of ["RSOM", "RSO", "RSOP"]) assert.equal((await get(role, "/settlements/on-road/export")).status, 403, role);
+  assert.equal((await fetch(`${base}/settlements/on-road/export`)).status, 401);
+});

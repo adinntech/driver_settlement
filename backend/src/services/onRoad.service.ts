@@ -4,6 +4,7 @@ import { Clearance } from "../models/Clearance.js";
 import { hiddenProjectIds } from "../models/DeletedProject.js";
 import { CURRENT_ALLOTMENT } from "./allotment.core.js";
 import { SettlementPayment } from "../models/SettlementPayment.js";
+import { Vehicle } from "../models/Vehicle.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 
@@ -18,7 +19,11 @@ export interface OnRoadQuery { q?: string; projectType?: string; page?: number; 
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export async function listOnRoadVehicles(q: OnRoadQuery) {
+/** Of the live (not historical) rows' vehicles: how many are actually IN_USE. A vehicle is counted once. */
+const vehiclesInUse = (ids: unknown[]): Promise<number> => Vehicle.countDocuments({ _id: { $in: ids }, "availability.status": "IN_USE" });
+
+/** `all` (the Excel export) returns every matching record instead of one page. */
+export async function listOnRoadVehicles(q: OnRoadQuery, all = false) {
   const limit = Math.min(Math.max(q.limit ?? 25, 1), 100);
   const page = Math.max(q.page ?? 1, 1);
   const and: any[] = [];
@@ -68,12 +73,19 @@ export async function listOnRoadVehicles(q: OnRoadQuery) {
     },
     { $addFields: { deliveredSort: { $ifNull: ["$deliveredOn", "$deliveredAt"] } } },
     { $sort: { deliveredSort: -1, _id: -1 } },
-    { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }], total: [{ $count: "n" }] } },
   ];
-  const [r]: any[] = await Clearance.aggregate(pipeline);
+  const paged = { $facet: {
+    items: [{ $skip: (page - 1) * limit }, { $limit: limit }], total: [{ $count: "n" }],
+    live: [{ $match: { historical: false } }, { $group: { _id: "$vehicle" } }],
+  } };
+  // not faceted for the export: a $facet result is one document, limited to 16 MB
+  const [r]: any[] = all ? [null] : await Clearance.aggregate([...pipeline, paged]);
+  const docs: any[] = all ? await Clearance.aggregate(pipeline) : r?.items ?? [];
+  const live = all ? docs.filter((x) => !x.historical).map((x) => x.vehicle) : (r?.live ?? []).map((x: any) => x._id);
+  const vehiclesInUseCount = await vehiclesInUse(live);
   const road = (x: any) => x.proj?.projectType === "ROADSHOW";
   const finalOf = (x: any) => (x.final?.[0] ? { paymentNumber: x.final[0].paymentNumber, status: x.final[0].status } : null);
-  const items = (r?.items ?? []).map((x: any) => {
+  const items = docs.map((x: any) => {
     const pay = x.pay?.[0];
     return {
       clearanceId: String(x._id), historical: !!x.historical, finalSettlement: finalOf(x), trackingVehicle: String(x.trackingVehicle), allotment: String(x.allotment),
@@ -86,5 +98,5 @@ export async function listOnRoadVehicles(q: OnRoadQuery) {
       dailyPayments: { count: pay?.count ?? 0, pending: pay?.pending ?? 0, rejected: pay?.rejected ?? 0, lastPaidUpTo: pay?.lastTo ?? null },
     };
   });
-  return { items, total: r?.total?.[0]?.n ?? 0, page, limit };
+  return { items, total: all ? items.length : r?.total?.[0]?.n ?? 0, page, limit, vehiclesInUse: vehiclesInUseCount };
 }
