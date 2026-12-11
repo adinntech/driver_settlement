@@ -454,7 +454,9 @@ function FinalBreakdown({ data }: { data: Record<string, any> }) {
           ["Mileage Short", formatInr(data.deductions.mileageShort)], ...(data.deductions.driverChangeTravel !== undefined ? [["Driver Change Travel", formatInr(data.deductions.driverChangeTravel)] as [string, string]] : []), ["Vehicle Damage", formatInr(data.deductions.vehicleDamage)],
           ["Previous Salary", formatInr(data.deductions.previousSalary)], ["Other", `${formatInr(data.deductions.other)}${data.otherDeductionRemark ? ` (${data.otherDeductionRemark})` : ""}`],
         ]} />
-        <div className="ds-totals"><span>Gross <b>{formatInr(data.gross)}</b></span><span>Suspense <b>{formatInr(data.suspenseAmount)}</b></span><span>{data.totalDeductionIncludesSuspense ? "Total Deduction (incl. Suspense)" : "Total Deduction"} <b>{formatInr(data.totalDeduction)}</b></span><span className="ds-grand">Net Amount <b>{formatInr(data.netAmount)}</b></span></div>
+        <div className="ds-totals"><span>Gross <b>{formatInr(data.gross)}</b></span><span>Suspense <b>{formatInr(data.suspenseAmount)}</b></span>{data.carriedTotal > 0 && <span>Carried Suspense <b>{formatInr(data.carriedTotal)}</b></span>}{data.suspenseExcess > 0 && <span>Excess Carried On <b>{formatInr(data.suspenseExcess)}</b></span>}<span>{data.totalDeductionIncludesSuspense ? "Total Deduction (incl. Suspense)" : "Total Deduction"} <b>{formatInr(data.totalDeduction)}</b></span><span className="ds-grand">Net Amount <b>{formatInr(data.netAmount)}</b></span></div>
+        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+        {(data.carriedSuspense ?? []).map((c: any) => <p key={c.sourceId} className="muted">Carried from {c.reference} ({c.pifNumber}): {formatInr(c.amount)}</p>)}
       </section>
     </>
   );

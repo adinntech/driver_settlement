@@ -3,6 +3,7 @@ import { asVertical } from "../utils/vertical.js";
 import mongoose from "mongoose";
 import { Budget, BudgetVersion } from "../models/Budget.js";
 import { BudgetEvent } from "../models/Approval.js";
+import { hasApprovedVersion } from "./budgetEvents.js";
 import { Driver } from "../models/Driver.js";
 import { DriverAdvance } from "../models/DriverAdvance.js";
 import { Counter, RsaPayment } from "../models/RsaPayment.js";
@@ -27,25 +28,31 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
 const oid = (id: string) => new mongoose.Types.ObjectId(id);
 
-export interface EligibleQuery { forFinal?: boolean; q?: string; projectType?: string; paymentStatus?: string; from?: string; to?: string; page?: number; limit?: number }
+export interface EligibleQuery { historical?: boolean; forFinal?: boolean; q?: string; projectType?: string; paymentStatus?: string; from?: string; to?: string; page?: number; limit?: number }
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Eligible = the project vehicle's latest allotment (active, or finished but still to be paid) that has a driver, whose budget is
- * Approved by RSOM AND is the current version (no newer unapproved edit). Draft / pending / rejected budgets, vehicle-less and
- * driver-less projects never appear.
+ * Eligible = the project vehicle's latest allotment (active, historical, or finished but still to be paid) that has a driver,
+ * whose budget RSOM has approved (the approved version stays in force during a later revision). Never-approved budgets,
+ * vehicle-less and driver-less projects never appear.
  */
 function eligiblePipeline(first: any[] = []): any[] {
   return [
     ...first,
-    { $match: { status: { $in: ["ACTIVE", "RELEASED"] } } },
+    { $match: { status: { $in: ["ACTIVE", "RELEASED", "HISTORICAL"] } } },
     { $sort: { createdAt: -1, _id: -1 } },
     { $group: { _id: "$trackingVehicle", a: { $first: "$$ROOT" } } }, // latest allotment of each project vehicle
     { $replaceRoot: { newRoot: "$a" } },
     { $match: { driver: { $type: "objectId" } } },
     { $lookup: { from: Budget.collection.name, localField: "trackingVehicle", foreignField: "vehicle", as: "budget" } },
     { $unwind: "$budget" },
-    { $match: { "budget.approvalStatus": "APPROVED", $expr: { $eq: ["$budget.approvedVersion", "$budget.currentVersion"] } } },
+    { $match: { "budget.approvedVersion": { $type: "number" } } },
+    {
+      $lookup: {
+        from: BudgetVersion.collection.name, let: { b: "$budget._id", v: "$budget.approvedVersion" },
+        pipeline: [{ $match: { $expr: { $and: [{ $eq: ["$budget", "$$b"] }, { $eq: ["$version", "$$v"] }] } } }, { $project: { total: 1 } }], as: "approved",
+      },
+    },
     { $lookup: { from: TrackingVehicle.collection.name, localField: "trackingVehicle", foreignField: "_id", as: "tv" } },
     { $unwind: "$tv" },
     { $lookup: { from: TrackingProject.collection.name, localField: "project", foreignField: "_id", as: "proj" } },
@@ -70,7 +77,7 @@ const shape = (r: any) => ({
   trackingVehicle: String(r.trackingVehicle), allotment: String(r._id), trackupNumber: r.trackupNumber, pifNumber: r.pifNumber, 
   projectType: r.proj?.projectType ?? r.projectType, clientName: r.proj?.clientName ?? r.clientName, projectName: r.projectName ?? null, vehicleNo: r.vehicleNo ?? null, requestedVehicleType: r.tv?.vehicleType ?? null,
   driverNumber: r.driverNumber ?? null, driverName: r.driverName ?? null, campaignFromDate: r.campaignFromDate ?? null, campaignToDate: r.campaignToDate ?? null,
-  approvedBudgetAmount: r.budget?.total ?? null, budgetVersion: r.budget?.approvedVersion ?? null, vehicleAllottedAt: r.allottedAt ?? null, driverAssignedAt: r.driverAssignedAt ?? null,
+  approvedBudgetAmount: r.approved?.[0]?.total ?? r.budget?.total ?? null, budgetVersion: r.budget?.approvedVersion ?? null, vehicleAllottedAt: r.allottedAt ?? null, driverAssignedAt: r.driverAssignedAt ?? null,
   allotmentStatus: r.status, paymentCount: r.paymentCount, paymentStatus: r.paymentCount > 0 ? "ENTERED" : "PENDING", lastPaymentAt: r.lastPaymentAt ?? null,
 });
 
@@ -98,6 +105,7 @@ export async function listEligibleProjects(q: EligibleQuery) {
     and.push({ $or: [{ trackupNumber: rx }, { pifNumber: rx }, { "proj.clientName": rx }, { vehicleNo: rx }, { driverName: rx }, { driverNumber: rx }, { billNumber: rx }, { projectName: rx }] });
   }
   if (q.projectType && ["ROADSHOW", "SIGNAGE"].includes(q.projectType)) and.push({ "proj.projectType": q.projectType });
+  if (q.historical) and.push({ status: "HISTORICAL" });
   if (q.paymentStatus === "ENTERED") and.push({ paymentCount: { $gt: 0 } });
   else if (q.paymentStatus === "PENDING") and.push({ paymentCount: 0 });
   // date range: the campaign period overlaps [from, to]
@@ -117,7 +125,7 @@ export async function listEligibleProjects(q: EligibleQuery) {
 /** Why a project vehicle is not eligible (for a precise 409 instead of a bare "not found"). */
 async function ineligibleReason(tvId: string): Promise<string> {
   const budget: any = await Budget.findOne({ vehicle: tvId }).lean();
-  if (!budget || budget.approvalStatus !== "APPROVED" || budget.approvedVersion !== budget.currentVersion) return "The latest budget of this project is not approved by RSOM";
+  if (!hasApprovedVersion(budget)) return "The budget of this project is not approved by RSOM";
   const a: any = await VehicleAllotment.findOne({ trackingVehicle: tvId, status: { $in: ["ACTIVE", "RELEASED", "HISTORICAL"] } }).sort({ createdAt: -1 }).lean();
   if (!a) return "No vehicle is allotted to this project";
   if (!a.driver) return "No driver is allotted to this project";

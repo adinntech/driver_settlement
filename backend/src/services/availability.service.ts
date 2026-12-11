@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { asVertical } from "../utils/vertical.js";
+import { hasApprovedVersion } from "./budgetEvents.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { Vehicle, VehicleHistory } from "../models/Vehicle.js";
@@ -121,9 +122,8 @@ export function projectFromTracking(tv: any, proj: any, budget?: any) {
   };
 }
 
-/** A budget is allocatable only when it is Approved AND the approved version is the current one (no newer unapproved edit). */
-export const APPROVED_BUDGET = { approvalStatus: "APPROVED", $expr: { $eq: ["$approvedVersion", "$currentVersion"] } };
-export const isApprovedCurrent = (b: any) => !!b && b.approvalStatus === "APPROVED" && b.approvedVersion === b.currentVersion;
+/** A budget is allocatable once RSOM has approved a version of it; a later revision does not take that approval away. */
+export const APPROVED_BUDGET = { approvedVersion: { $type: "number" } };
 
 /**
  * Resolves the project a vehicle is being allocated to. A PIF identifies one vehicle; a Trackup alone works only when it covers a single vehicle.
@@ -146,7 +146,7 @@ export async function resolveApprovedProject(trackupIn: unknown, pifIn: unknown)
   const tv = byP ?? byT[0];
   const [proj, budget]: any[] = await Promise.all([TrackingProject.findById(tv.project).lean(), Budget.findOne({ vehicle: tv._id }).lean()]);
   if (!proj) return { error: `Project for trackup number ${tv.trackupNumber} was not found` };
-  if (!isApprovedCurrent(budget)) {
+  if (!hasApprovedVersion(budget)) {
     const st = budget ? (budget.approvalStatus ?? "DRAFT") : "not created";
     return { error: `Only approved projects can be allocated: the budget for ${tv.pifNumber} (${tv.trackupNumber}) is ${String(st).toLowerCase()}` };
   }
@@ -205,7 +205,7 @@ async function toChoices(budgets: any[]) {
 
 /**
  * Approved projects RBP can allocate a vehicle to (server-side search + pagination).
- * Draft / pending / rejected budgets, and approved budgets with a newer unapproved version, never appear.
+ * Budgets RSOM has never approved do not appear.
  * Searches trackup (the Job Sheet No), PIF, client / billing name and project type (roadshow / signage).
  */
 export async function searchApprovedProjects(q: string, page = 1, limit = 10, projectType?: string) {
@@ -250,7 +250,7 @@ export async function budgetReviewFlags(vehicles: any[]): Promise<Map<string, st
   const by = new Map(budgets.map((b) => [String(b.vehicle), b]));
   for (const v of linked) {
     const b = by.get(String(v.availability.project.trackingVehicle));
-    if (!isApprovedCurrent(b)) out.set(String(v._id), `Review needed: the project's budget is now ${String(b?.approvalStatus ?? "missing").toLowerCase()}, not approved`);
+    if (!hasApprovedVersion(b)) out.set(String(v._id), `Review needed: the project's budget is now ${String(b?.approvalStatus ?? "missing").toLowerCase()}, not approved`);
   }
   return out;
 }

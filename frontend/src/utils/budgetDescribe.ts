@@ -101,8 +101,10 @@ export const statusOf = (s: string | null | undefined): ApprovalStatus =>
 /** Only Draft and Rejected budgets can be edited by RBP. */
 export const canEdit = (s: string | null | undefined): boolean => statusOf(s) === "DRAFT" || statusOf(s) === "REJECTED";
 /** A first submission still waiting for RSOM may be corrected once, with a reason (same rule as the server). */
-export const canSelfCorrect = (b: { approvalStatus?: string | null; rejectedVersion?: number | null; selfRevisedVersion?: number | null }): boolean =>
-  statusOf(b.approvalStatus) === "PENDING" && !b.rejectedVersion && !b.selfRevisedVersion;
+export const canSelfCorrect = (b: { approvalStatus?: string | null; rejectedVersion?: number | null; selfRevisedVersion?: number | null; approvedVersion?: number | null }): boolean =>
+  statusOf(b.approvalStatus) === "PENDING" && !b.rejectedVersion && !b.selfRevisedVersion && !b.approvedVersion;
+/** An approved budget may be revised: the edit becomes a new version that goes back to RSOM (same rule as the server). */
+export const canRevise = (b: { approvalStatus?: string | null }): boolean => statusOf(b.approvalStatus) === "APPROVED";
 /** Draft can be submitted; Rejected only after a new version exists. */
 export const canSubmit = (s: string | null | undefined, currentVersion: number, rejectedVersion?: number | null): boolean =>
   statusOf(s) === "DRAFT" || (statusOf(s) === "REJECTED" && currentVersion > (rejectedVersion ?? 0));

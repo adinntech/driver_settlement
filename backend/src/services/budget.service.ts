@@ -171,15 +171,19 @@ export async function updateBudget(budgetId: string, input: unknown, username: s
   const existing = await Budget.findById(budgetId);
   if (!existing) throw new AppError("Budget not found", 404);
   const st = statusOf(existing);
-  if (st === "APPROVED") throw new AppError("An approved budget cannot be edited", 409);
   // Self-correction: RBP fixes a first submission before RSOM reviews it. It is saved and resubmitted in one step, once.
-  const body = (input ?? {}) as { selfCorrection?: unknown; revisionReason?: unknown };
+  const body = (input ?? {}) as { selfCorrection?: unknown; revisionReason?: unknown; baseVersion?: unknown };
+  // Revising an approved budget: saved as a new version and sent to RSOM at once. The approved version stays in force meanwhile.
+  const revising = st === "APPROVED";
+  // The version the editor started from; a newer one means someone else saved first.
+  if ((revising || body.baseVersion !== undefined) && body.baseVersion !== existing.currentVersion)
+    throw new AppError("Budget was modified by someone else; reload and retry", 409);
   const correcting = body.selfCorrection === true;
-  if (st === "PENDING" && (!correcting || existing.rejectedVersion || existing.selfRevisedVersion))
+  if (st === "PENDING" && (!correcting || existing.rejectedVersion || existing.selfRevisedVersion || existing.approvedVersion))
     throw new AppError("This budget is waiting for approval and cannot be edited", 409);
   if (st !== "PENDING" && correcting) throw new AppError("This budget is no longer waiting for approval; reload", 409);
-  const revisionReason = correcting && typeof body.revisionReason === "string" ? body.revisionReason.trim() : "";
-  if (correcting && !revisionReason) throw new AppError("Enter the reason for revision", 400);
+  const revisionReason = (correcting || revising) && typeof body.revisionReason === "string" ? body.revisionReason.trim() : "";
+  if ((correcting || revising) && !revisionReason) throw new AppError("Enter the reason for revision", 400);
   if (revisionReason.length > 1000) throw new AppError("Revision reason is too long", 400);
   const { context } = await contextFor(String(existing.vehicle));
   const v = validateBudget(input, {
@@ -204,7 +208,9 @@ export async function updateBudget(budgetId: string, input: unknown, username: s
     },
     {
       data: toStored(v.data), total, currentVersion: nextVersion, updatedBy: username, preparedOn: on,
-      ...(correcting ? { submittedVersion: nextVersion, selfRevisedVersion: nextVersion, submittedBy: username, submittedAt: new Date(), submittedOn: on, $unset: { resubmissionComment: 1 } } : {}),
+      ...(correcting || revising ? { submittedVersion: nextVersion, submittedBy: username, submittedAt: new Date(), submittedOn: on, $unset: { resubmissionComment: 1 } } : {}),
+      ...(correcting ? { selfRevisedVersion: nextVersion } : {}),
+      ...(revising ? { approvalStatus: "PENDING" } : {}),
     },
     { new: true },
   );
@@ -222,7 +228,7 @@ export async function updateBudget(budgetId: string, input: unknown, username: s
   await recordEvent(budgetId, nextVersion, "UPDATED", username, "RBP", {
     total, businessOn: on, changedFields: changes.map((c) => c.field), ...(revisionReason ? { revisionReason } : {}),
   });
-  if (correcting) await announceSelfCorrection(updated.toObject(), username, revisionReason, on);
+  if (correcting || revising) await announceSelfCorrection(updated.toObject(), username, revisionReason, on);
   return updated.toObject();
 }
 

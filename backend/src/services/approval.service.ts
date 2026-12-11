@@ -96,7 +96,7 @@ export async function submitBudget(budgetId: string, username: string, comment: 
   return updated;
 }
 
-/** A self-corrected version goes straight back to RSOM: history entry and notification. */
+/** A self-corrected version, or a revision of an approved budget, goes straight to RSOM: history entry and notification. */
 export async function announceSelfCorrection(updated: { _id: unknown; currentVersion: number; total: number }, username: string, reason: string, on?: Date) {
   const budgetId = String(updated._id);
   const version = updated.currentVersion;
@@ -106,7 +106,7 @@ export async function announceSelfCorrection(updated: { _id: unknown; currentVer
   await notifyRole("RSOM", {
     type: "BUDGET_RESUBMITTED",
     title: "Revised budget ready for review",
-    message: `${project.clientName} · ${vehicle.trackupNumber} · PIF ${vehicle.pifNumber} · ${inr(updated.total)} · V${version} · corrected by ${username} on ${ist(on ?? now)} · Reason: ${reason}`,
+    message: `${project.clientName} · ${vehicle.trackupNumber} · PIF ${vehicle.pifNumber} · ${inr(updated.total)} · V${version} · revised by ${username} on ${ist(on ?? now)} · Reason: ${reason}`,
     link: `/rsom/review?budget=${budgetId}`,
     meta: { budgetId, version, trackupNumber: vehicle.trackupNumber, total: updated.total },
     dedupeKey: `RESUB:${budgetId}:${version}`,
@@ -294,7 +294,9 @@ export async function reviewDetail(budgetId: string, desc = false) {
   ]);
   // After a resubmission: rejected version vs the newly submitted version.
   let comparison: unknown = null;
-  if (budget.rejection?.version && budget.currentVersion > budget.rejection.version) {
+  // (not once an approved budget is revised again: that rejection is then history)
+  const revisedSinceApproval = (budget.approvedVersion ?? 0) > (budget.rejection?.version ?? 0) && budget.currentVersion > budget.approvedVersion;
+  if (budget.rejection?.version && budget.currentVersion > budget.rejection.version && !revisedSinceApproval) {
     const prev: any = versions.find((x: any) => x.version === budget.rejection.version);
     const cur: any = versions.find((x: any) => x.version === budget.currentVersion);
     if (prev && cur)
@@ -312,6 +314,15 @@ export async function reviewDetail(budgetId: string, desc = false) {
     if (prev && cur?.revisionReason)
       selfCorrection = { fromVersion: prev.version, toVersion: cur.version, changes: comparable(prev.data, cur.data), reason: cur.revisionReason, by: cur.updatedBy, at: cur.createdAt };
   }
+  // Revision of an approved budget: the version still in force against the one under review.
+  let revisionOfApproved: unknown = null;
+  if (budget.approvedVersion && budget.currentVersion > budget.approvedVersion) {
+    const prev: any = versions.find((x: any) => x.version === budget.approvedVersion);
+    const cur: any = versions.find((x: any) => x.version === budget.currentVersion);
+    const why = await latestRevision(budgetId, budget.approvedVersion, budget.currentVersion);
+    if (prev && cur)
+      revisionOfApproved = { fromVersion: prev.version, toVersion: cur.version, changes: comparable(prev.data, cur.data), reason: why?.reason ?? null, by: cur.updatedBy, at: cur.createdAt };
+  }
   const activity = await buildActivity(budget);
-  return { selfCorrection, context, projectDetails: project.details, vehicleId: String(vehicle._id), budget, versions, events, comparison, activity };
+  return { revisionOfApproved, selfCorrection, context, projectDetails: project.details, vehicleId: String(vehicle._id), budget, versions, events, comparison, activity };
 }

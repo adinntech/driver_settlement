@@ -53,6 +53,7 @@ export function DriverPaymentsList({ role }: { role: EntryRole }) {
         </div>
         <div className="inline ds-gap">
           <Link href={onRoadBase(role)} className="btn btn-outline">On Road Vehicles</Link>
+          <Link href={`${base}/new?type=daily&historical=true`} className="btn btn-outline">Previous Daily Payment</Link>
           <Link href={`${base}/new?type=final`} className="btn btn-primary">+ Final Driver Settlement</Link>
           {role === "RSA" && <button type="button" className="btn btn-primary" onClick={() => setBulk(true)}>Bulk Entry</button>}
           {role === "RSA" && (
@@ -81,17 +82,19 @@ export function DriverPaymentsNew({ role }: { role: EntryRole }) {
   );
 }
 function NewInner({ role }: { role: EntryRole }) {
-  const kind = useSearchParams().get("type") === "final" ? "final" : "daily";
+  const params = useSearchParams();
+  const kind = params.get("type") === "final" ? "final" : "daily";
+  const historical = params.get("historical") === "true"; // historical allotments: they have no On Road row to start from
   return (
     <>
       <div className="page-head">
         <div>
           <Link href={paymentsBase(role)} className="back">← Back to driver payments</Link>
           <h1>{kind === "final" ? "Final Driver Salary & Expenses" : "Daily Vehicle Payment"}</h1>
-          <p className="muted">Select the project vehicle. Only projects with an RSOM-approved budget and an allotted vehicle and driver are listed.</p>
+          <p className="muted">{historical ? "Historical allotments only. " : ""}Select the project vehicle. Only projects with an RSOM-approved budget and an allotted vehicle and driver are listed.</p>
         </div>
       </div>
-      <ProjectPicker kind={kind} />
+      <ProjectPicker kind={kind} historical={historical} />
     </>
   );
 }

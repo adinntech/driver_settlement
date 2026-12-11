@@ -13,6 +13,7 @@ import {
 import { validateAllot, validateChange, validateRelease, validateSchedule, type Schedule } from "../validators/allotment.validator.js";
 import { allocationConflict, availabilityHistory, projectFromTracking, resolveApprovedProject, searchApprovedProjects } from "./availability.service.js";
 import { CURRENT_ALLOTMENT, dateToIst, holdsDriver, istToDate, logAllotment } from "./allotment.core.js";
+import { approvedBudget } from "./budgetEvents.js";
 import {
   allotmentDriverView, driverFields, driverInUseBlock, driverUnavailableReason, releaseAllotmentDriver, reserveDriver, restoreDriver, syncDriverSchedule,
 } from "./allotmentDriver.service.js";
@@ -132,7 +133,8 @@ export async function listAllotmentProjects(q: string, page = 1, limit = 10, pro
   const items = base.items as any[];
   if (!items.length) return base;
   const [budgets, projects, allots]: any[][] = await Promise.all([
-    Budget.find({ _id: { $in: items.map((i) => i.budget).filter(Boolean) } }).select("total reviewedAt approvalStatus approvedVersion budgetNumber").lean(),
+    Budget.find({ _id: { $in: items.map((i) => i.budget).filter(Boolean) } }).select("total reviewedAt approvalStatus approvedVersion currentVersion budgetNumber").lean()
+      .then((rows) => Promise.all(rows.map(approvedBudget))),
     TrackingProject.find({ _id: { $in: [...new Set(items.map((i) => i.trackingProject))] } }).select("vehicleCount").lean(),
     VehicleAllotment.find({ trackingVehicle: { $in: items.map((i) => i.trackingVehicle) }, status: { $in: CURRENT_ALLOTMENT } }).lean(),
   ]);

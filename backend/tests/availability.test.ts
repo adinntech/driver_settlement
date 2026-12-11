@@ -224,8 +224,8 @@ const mkBudget = (tv: any, projectId: string, state: Record<string, unknown>) =>
   await mkBudget(proj.vehicles[8], proj._id, { approvalStatus: "PENDING", submittedVersion: 1 });
   await mkBudget(proj.vehicles[9], proj._id, { approvalStatus: "REJECTED", rejectedVersion: 1 });
   await mkBudget(proj.vehicles[10], proj._id, { approvalStatus: "DRAFT" });
-  await mkBudget(proj.vehicles[11], proj._id, { approvalStatus: "PENDING", approvedVersion: 1, currentVersion: 2, submittedVersion: 2 }); // older approved version, newer pending
-  await mkBudget(proj.vehicles[12], proj._id, { approvalStatus: "APPROVED", approvedVersion: 1, currentVersion: 2 }); // approved v1 but v2 not approved
+  await mkBudget(proj.vehicles[11], proj._id, { approvalStatus: "PENDING", currentVersion: 2, submittedVersion: 2 }); // two versions, none approved
+  await mkBudget(proj.vehicles[12], proj._id, { approvalStatus: "APPROVED", currentVersion: 2 }); // status without any approved version
   // vehicles[13]: no budget at all
   for (const tv of road.vehicles) await mkBudget(tv, road._id, approved);
   const ar = await call("/tracking", "POST", {
@@ -263,9 +263,9 @@ test("suggestions: only projects with a currently approved budget; draft / pendi
   assert.equal(row.allocatedTo, null);
   assert.ok(row.budgetNumber && row.budgetVersion === 1);
   // a budget that stops being approved disappears from suggestions
-  await Budget.updateOne({ vehicle: proj.vehicles[7]._id }, { $set: { approvalStatus: "PENDING" } });
+  await Budget.updateOne({ vehicle: proj.vehicles[7]._id }, { $set: { approvalStatus: "PENDING" }, $unset: { approvedVersion: 1 } });
   assert.ok(!(await call("/vehicles/projects?limit=50", "GET", undefined, t.rbp)).body.data.items.some((x: any) => x.trackupNumber === trk[7]));
-  await Budget.updateOne({ vehicle: proj.vehicles[7]._id }, { $set: { approvalStatus: "APPROVED" } });
+  await Budget.updateOne({ vehicle: proj.vehicles[7]._id }, { $set: { approvalStatus: "APPROVED", approvedVersion: 1 } });
 });
 
 test("suggestions: search by trackup, PIF, client / billing name, job sheet, project type; paginated on the server", async () => {
@@ -626,13 +626,13 @@ test("a budget that is no longer approved after allocation is flagged for review
   const t = await T();
   const keep = await fresh({ trackupNumber: au[8] });
   assert.equal((await call(`/vehicles/${keep._id}`, "GET", undefined, t.rbp)).body.data.allocationReview, undefined);
-  await Budget.updateOne({ vehicle: auto.vehicles[8]._id }, { $set: { approvalStatus: "PENDING" } });
+  await Budget.updateOne({ vehicle: auto.vehicles[8]._id }, { $set: { approvalStatus: "PENDING" }, $unset: { approvedVersion: 1 } });
   const g = (await call(`/vehicles/${keep._id}`, "GET", undefined, t.rbp)).body.data;
   assert.equal(g.availability.status, "IN_USE");
   assert.match(g.allocationReview, /budget is now pending/);
   const listed = (await call(`/vehicles?availabilityStatus=IN_USE&limit=100`, "GET", undefined, t.rbp)).body.data.items.find((x: any) => x._id === keep._id);
   assert.match(listed.allocationReview, /Review needed/);
-  await Budget.updateOne({ vehicle: auto.vehicles[8]._id }, { $set: { approvalStatus: "APPROVED" } });
+  await Budget.updateOne({ vehicle: auto.vehicles[8]._id }, { $set: { approvalStatus: "APPROVED", approvedVersion: 1 } });
   assert.equal((await call(`/vehicles/${keep._id}`, "GET", undefined, t.rbp)).body.data.allocationReview, undefined);
 });
 

@@ -140,7 +140,7 @@ export interface FinalInput {
 
 const KEY = /^[A-Za-z0-9_-]{8,64}$/;
 
-export function validateFinalInput(input: unknown, ctx: { totalDays: number | null; fromDate?: string; toDate?: string }): { errors: string[]; data: FinalInput | null } {
+export function validateFinalInput(input: unknown, ctx: { totalDays: number | null; fromDate?: string; toDate?: string; allowSuspenseExcess?: boolean }): { errors: string[]; data: FinalInput | null } {
   const b = (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Obj;
   const errors: string[] = [];
   const num = (raw: unknown, label: string) => {
@@ -211,7 +211,8 @@ export function validateFinalInput(input: unknown, ctx: { totalDays: number | nu
     jsNumber: text(b.jsNumber, "JS No", 60), location: text(b.location, "Location", 120), reportingDate, travelDetails: text(b.travelDetails, "Travel details", 300), n, expenses, deductions, otherDeductionRemark,
     idempotencyKey: b.idempotencyKey as string,
   };
-  if (!errors.length && calculateFinal(data).netP < 0) errors.push("Total deduction and suspense amount are more than the gross amount");
+  // a historical source may exceed the gross by its own suspense; whether this one may is decided where it is saved
+  if (!errors.length && calculateFinal(data).netP + (ctx.allowSuspenseExcess ? n.suspenseAmount : 0) < 0) errors.push("Total deduction and suspense amount are more than the gross amount");
   return errors.length ? { errors, data: null } : { errors, data };
 }
 

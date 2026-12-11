@@ -27,6 +27,7 @@ interface Review {
   events: BudgetEvent[];
   activity: Activity | null;
   selfCorrection: null | { fromVersion: number; toVersion: number; reason: string; by: string; at: string; changes: { field: string; from: unknown; to: unknown }[] };
+  revisionOfApproved?: null | { fromVersion: number; toVersion: number; reason: string | null; by: string; at: string; changes: { field: string; from: unknown; to: unknown }[] };
   comparison: null | {
     fromVersion: number;
     toVersion: number;
@@ -64,7 +65,7 @@ function ReviewView() {
 }
 
 function Body({ data, reload }: { data: Review; reload: () => void }) {
-  const { context: c, budget, versions, events, comparison, selfCorrection, projectDetails, activity } = data;
+  const { context: c, budget, versions, events, comparison, selfCorrection, revisionOfApproved, projectDetails, activity } = data;
   const toast = useToast();
   const status = statusOf(budget.approvalStatus);
   const [confirm, setConfirm] = useState(false);
@@ -155,6 +156,27 @@ function Body({ data, reload }: { data: Review; reload: () => void }) {
               <li key={ch.field}>{fieldLabel(ch.field)}: <s>{show(ch.from)}</s> → <strong>{show(ch.to)}</strong></li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {revisionOfApproved && (
+        <div className="card compare fade-in">
+          <h3 className="sub">Revision of an approved budget — V{revisionOfApproved.fromVersion} (approved) vs V{revisionOfApproved.toVersion}</h3>
+          {revisionOfApproved.reason && <ReadMore><strong>Reason for revision:</strong> {revisionOfApproved.reason}</ReadMore>}
+          <p className="muted">Edited by {revisionOfApproved.by} on {formatDateTime(revisionOfApproved.at)}</p>
+          <table className="table">
+            <thead><tr><th>Field</th><th>Previous Value</th><th>Updated Value</th></tr></thead>
+            <tbody>
+              {revisionOfApproved.changes.map((ch) => (
+                <tr key={ch.field}>
+                  <td><strong>{fieldLabel(ch.field)}</strong></td>
+                  <td><s>{show(ch.from)}</s></td>
+                  <td><strong>{show(ch.to)}</strong></td>
+                </tr>
+              ))}
+              {revisionOfApproved.changes.length === 0 && <tr><td colSpan={3} className="muted">No field values changed.</td></tr>}
+            </tbody>
+          </table>
         </div>
       )}
 

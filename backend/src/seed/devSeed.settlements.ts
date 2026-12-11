@@ -2,7 +2,7 @@
 import { User } from "../models/User.js";
 import { SettlementPayment } from "../models/SettlementPayment.js";
 import type { RoleKey } from "../config/roles.js";
-import { completeSettlement, listEligibleProjects, reviewSettlement, settlementContext, submitSettlement } from "../services/settlement.service.js";
+import { addPaymentReference, completeSettlement, dailyReferences, listEligibleProjects, reviewSettlement, settlementContext, submitSettlement } from "../services/settlement.service.js";
 
 /**
  * Development-only: daily vehicle payments and final driver settlements in every workflow state, created through the real
@@ -62,6 +62,8 @@ export async function seedSettlements(add: (kind: string, created: boolean) => v
       const key = `devseed-settle-${ref}-final`.replace(/[^A-Za-z0-9_-]/g, "-");
       const had = await SettlementPayment.exists({ idempotencyKey: key });
       if (!had && ctx.existingFinal) continue; // a final settlement for this driver was already entered by hand: never add a second one
+      // a final settlement needs a reference on every daily payment of the vehicle
+      if (!had) for (const d of await dailyReferences(row.trackingVehicle)) if (!d.reference) await addPaymentReference(d._id, { reference: `SEED-${d.paymentNumber.replace(/\D/g, "")}` }, { username: rsa.username, role: "RSA" });
       const p = (await settlementContext(row.trackingVehicle)).prefill as any; // re-read: the suspense includes the daily payments just paid
       const total = Math.max(3, Number(ctx.campaign.totalDays) || 10);
       const onRoad = Math.max(1, Math.min(total - 2, 12));

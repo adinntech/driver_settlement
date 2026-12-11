@@ -4,14 +4,13 @@ import { addOldDriverCodes } from "../middleware/oldDriverCodes.js";
 import { config } from "../config/index.js";
 import { Driver } from "../models/Driver.js";
 import { countedHistorical } from "../models/HistoricalSuspense.js";
-import { DriverAdvance } from "../models/DriverAdvance.js";
 import { PAYMENT_MODE_LABEL, SettlementPayment } from "../models/SettlementPayment.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { AppError } from "../utils/AppError.js";
 import { unseal } from "../utils/secureField.js";
 import { verticalLabel } from "../utils/vertical.js";
 import { projectContext } from "./rsa.service.js";
-import { businessRange } from "../utils/businessDate.js";
+import { advancesFor } from "./suspenseLedger.js";
 import { renderPaymentDetailsExcel } from "./suspenseExcel.js";
 
 /**
@@ -121,7 +120,7 @@ export function renderPaymentDetails(head: DetailHead, groups: DetailGroup[]): P
 /** The one lookup: records of this driver on this project vehicle only (any allotment of it), each payment once. */
 export async function suspenseFor(trackingVehicle: string, driver: string, campaignFrom: string | null) {
   const [advances, payments, previous]: any[] = await Promise.all([
-    DriverAdvance.find({ driver, ...businessRange("advanceOn", "submittedAt", { $gte: new Date(`${campaignFrom ?? "1970-01-01"}T00:00:00+05:30`) }) }).sort({ submittedAt: 1 }).lean(),
+    advancesFor(trackingVehicle, driver, campaignFrom),
     SettlementPayment.find({ trackingVehicle, driver, category: "DAILY", status: { $in: ["APPROVED", "COMPLETED"] }, "completion.paymentDate": /\S/ }).sort({ fromDate: 1 }).lean(),
     countedHistorical(trackingVehicle, driver), // Previous Data (latest submitted revision of each entry), counted once
   ]);
@@ -135,6 +134,7 @@ export async function suspenseFor(trackingVehicle: string, driver: string, campa
   const lines = groups.flatMap((g) => g.lines);
   return {
     groups,
+    advances: (advances as any[]).map((a) => ({ advance: String(a._id), amount: a.finalAdvanceAmount as number })),
     rows: lines.map((l) => ({ source: l.source, date: l.date, description: l.description, amount: l.paise / 100 })),
     total: lines.reduce((s, l) => s + l.paise, 0) / 100,
   };
@@ -167,7 +167,7 @@ async function ofSettlement(id: string) {
 
 export async function settlementSuspense(id: string) {
   const { p, rows, total } = await ofSettlement(id);
-  return { rows, total, saved: p.data?.suspenseAmount ?? 0 };
+  return { rows, total, saved: p.data?.suspenseTotal ?? p.data?.suspenseAmount ?? 0 };
 }
 
 /** The heading of a saved settlement's statement: its own driver, vehicle and bank snapshot. */
@@ -186,7 +186,7 @@ export async function settlementSuspensePdf(id: string): Promise<{ name: string;
 /** The same records as the PDF, as a workbook. Refused when they no longer add up to the Suspense Amount saved on the settlement. */
 export async function settlementSuspenseExcel(id: string): Promise<{ name: string; buffer: Buffer }> {
   const { p, groups, total } = await ofSettlement(id);
-  const saved = p.data?.suspenseAmount ?? 0;
+  const saved = p.data?.suspenseTotal ?? p.data?.suspenseAmount ?? 0; // all the records, including any excess carried on
   if (paiseOf(total) !== paiseOf(saved))
     throw new AppError(`The suspense records now total ₹${money(paiseOf(total))}, but ₹${money(paiseOf(saved))} is saved on this settlement; the Excel file was not created`, 409);
   const buffer = await renderPaymentDetailsExcel((await addOldDriverCodes(p), settlementHead(p)), groups);

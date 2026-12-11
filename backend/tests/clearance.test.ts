@@ -126,9 +126,9 @@ const alA = await allotTo(A, drvA); // eligible
 const alB = await allotTo(B, drvB); // eligible, driver has an advance
 const alC = await allotTo(C); // vehicle only: not eligible
 await allotTo(E, await mkDriver("Pending Budget Driver"));
-await Budget.updateOne({ vehicle: E._id }, { $set: { approvalStatus: "PENDING" } }); // budget no longer approved
+await Budget.updateOne({ vehicle: E._id }, { $set: { approvalStatus: "PENDING" }, $unset: { approvedVersion: 1 } }); // budget not approved
 await allotTo(F, await mkDriver("Rejected Budget Driver"));
-await Budget.updateOne({ vehicle: F._id }, { $set: { approvalStatus: "REJECTED" } });
+await Budget.updateOne({ vehicle: F._id }, { $set: { approvalStatus: "REJECTED" }, $unset: { approvedVersion: 1 } });
 // E / F were cleared while their budget was still approved; drop those rows so the test can show that unapproved budgets are never picked up by a sync
 await Clearance.deleteMany({ trackingVehicle: { $in: [E._id, F._id] } });
 await Notification.deleteMany({ "meta.trackupNumber": { $in: [E.trackupNumber, F.trackupNumber] } });
@@ -159,7 +159,7 @@ test("an approved clearance whose budget later stops being approved cannot be ap
   await mkBudget(tvx, sig);
   await allotTo(tvx, await mkDriver("Budget Flip Driver"));
   const c = await clr(tvx);
-  await Budget.updateOne({ vehicle: tvx._id }, { $set: { approvalStatus: "PENDING" } });
+  await Budget.updateOne({ vehicle: tvx._id }, { $set: { approvalStatus: "PENDING" }, $unset: { approvedVersion: 1 } });
   const r = await rsa(`/${c._id}/approve`, "POST", {});
   assert.equal(r.status, 409);
   assert.match(r.body.message, /not approved by RSOM/);

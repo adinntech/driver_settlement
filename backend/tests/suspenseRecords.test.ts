@@ -18,6 +18,7 @@ import type { Server } from "node:http";
 import mongoose from "mongoose";
 import ExcelJS from "exceljs";
 import "./dataEntryUser.js"; // DATA ENTRY MODE stays on
+import { addReferences } from "./addReferences.js";
 
 const { config: cfg } = await import("../src/config/index.js");
 cfg.mongoUri = process.env.MONGO_URI!;
@@ -147,6 +148,7 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
   assert.equal((await call("RSOM", "GET", `/settlements/projects/${tv}/suspense-records-pdf`)).status, 403);
   assert.equal((await call("RSA", "GET", `/settlements/projects/${tv}/suspense-records-csv`)).status, 404);
   const url = `/settlements/projects/${tv}/final`;
+  await addReferences((m, u, b) => api("RSA", m, u, b), tv);
   for (const [key, wrong] of [["zero", "0"], ["less", String(due - 1)], ["more", String(due + 1)]]) {
     const r = await api("RBP", "POST", url, finalBody(c, `suspense-${key}-key`, { suspenseAmount: wrong }));
     assert.equal(r.status, 409, key);
@@ -200,6 +202,7 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
   assert.equal((await api("RBP", "POST", `/settlements/${id}/resubmit`, finalBody(c, "ignored-key-1"))).status, 409);
   const now = await context();
   assert.equal(now.prefill.suspenseAmount, due - 400);
+  await addReferences((m, u, b) => api("RSA", m, u, b), tv); // the unrecorded payment lost its UTR
   const re = await api("RBP", "POST", `/settlements/${id}/resubmit`, finalBody(now, "ignored-key-2"));
   assert.equal(re.status, 200, JSON.stringify(re.body));
   assert.deepEqual(figures(re.body.data.data), [d.gross, due - 400, other + due - 400, d.netAmount + 400]);

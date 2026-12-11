@@ -373,6 +373,56 @@ test("approved budget is locked: edit and resubmit are refused, also concurrentl
   assert.equal(await BudgetVersion.countDocuments({ budget: b._id }), 1);
 });
 
+test("approved budget can be revised: new version to RSOM, approved one stays in force until the new one is approved", async () => {
+  const { dataEntry } = await import("../src/config/dataEntry.js");
+  for (const mode of [true, false]) {
+    dataEntry.enabled = mode;
+    try {
+      const { t, b, vehicle } = await newBudget(`Revise Co ${mode ? "On" : "Off"}`);
+      await call(`/budgets/${b._id}/submit`, "POST", {}, t.rbp);
+      assert.equal((await call(`/approvals/${b._id}/approve`, "POST", { version: 1 }, t.rsom)).status, 200);
+      const v1: any = await BudgetVersion.findOne({ budget: b._id, version: 1 }).lean();
+      const put = (patch: object, token = t.rbp) => call(`/budgets/${b._id}`, "PUT", { ...budgetBody, ...patch }, token);
+      const listed = async () => (await call(`/vehicle-allotments/projects?q=${vehicle.pifNumber}`, "GET", undefined, t.rbp)).body.data.items;
+
+      assert.equal((await put({ haltFood: 250, baseVersion: 1 })).status, 400, "reason is mandatory");
+      assert.equal((await put({ haltFood: 250, revisionReason: "r" })).status, 409, "the version the editor started from is mandatory");
+      assert.equal((await put({ haltFood: 250, revisionReason: "r", baseVersion: 1 }, t.rsom)).status, 403);
+      const both = await Promise.all([250, 260].map((haltFood) => put({ haltFood, revisionReason: "Halt food revised", baseVersion: 1 })));
+      assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+
+      const saved: any = await Budget.findById(b._id).lean();
+      assert.deepEqual([saved.approvalStatus, saved.currentVersion, saved.approvedVersion, saved.submittedVersion], ["PENDING", 2, 1, 2]);
+      assert.deepEqual(await BudgetVersion.findOne({ budget: b._id, version: 1 }).lean(), v1);
+      const v2: any = await BudgetVersion.findOne({ budget: b._id, version: 2 }).lean();
+      assert.deepEqual([v2.updatedBy, v2.changes.map((c: any) => c.field), !!v2.createdAt], ["RBP", ["haltFood"], true]);
+      assert.equal((await put({ haltFood: 270, revisionReason: "again", baseVersion: 2 })).status, 409, "pending revision is locked");
+
+      let [row] = await listed();
+      assert.deepEqual([row.budgetAmount, row.budgetVersion], [v1.total, 1], "V1 still in force");
+
+      let review = (await call(`/approvals/${b._id}`, "GET", undefined, t.rsom)).body.data;
+      assert.deepEqual([review.revisionOfApproved.fromVersion, review.revisionOfApproved.toVersion, review.revisionOfApproved.reason], [1, 2, "Halt food revised"]);
+
+      // rejection of the revision keeps V1 in force; the existing edit + resubmit flow then applies
+      assert.equal((await call(`/approvals/${b._id}/reject`, "POST", { version: 2, fields: [{ field: "haltFood", comment: "too high" }] }, t.rsom)).status, 200);
+      assert.equal((await listed())[0].budgetAmount, v1.total);
+      assert.equal((await put({ haltFood: 210, baseVersion: 2 })).status, 200);
+      assert.equal((await call(`/budgets/${b._id}/submit`, "POST", {}, t.rbp)).status, 200);
+      review = (await call(`/approvals/${b._id}`, "GET", undefined, t.rsom)).body.data;
+      assert.equal(review.comparison.fromVersion, 2);
+      assert.equal((await call(`/approvals/${b._id}/approve`, "POST", { version: 3 }, t.rsom)).status, 200);
+      [row] = await listed();
+      const v3: any = await BudgetVersion.findOne({ budget: b._id, version: 3 }).lean();
+      assert.deepEqual([row.budgetAmount, row.budgetVersion], [v3.total, 3]);
+      const events = await BudgetEvent.find({ budget: b._id, action: "APPROVED" }).sort({ version: 1 }).lean();
+      assert.deepEqual(events.map((e: any) => e.version), [1, 3], "earlier approval kept");
+    } finally {
+      dataEntry.enabled = true;
+    }
+  }
+});
+
 test("notifications: own only, mark read, read-all, unread filter, no duplicates", async () => {
   const t = await T();
   const { b } = await newBudget("Notify Client");

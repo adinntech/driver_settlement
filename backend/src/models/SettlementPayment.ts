@@ -13,7 +13,7 @@ export const PAYMENT_CATEGORIES = ["DAILY", "FINAL"] as const;
 export type PaymentCategory = (typeof PAYMENT_CATEGORIES)[number];
 export const SETTLEMENT_STATUSES = ["PENDING", "APPROVED", "REJECTED", "COMPLETED"] as const;
 export type SettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
-export const SETTLEMENT_ACTIONS = ["SUBMITTED", "RESUBMITTED", "APPROVED", "REJECTED", "EXPORTED", "COMPLETED", "MILEAGE_EDITED", "CORRECTED", "EDITED"] as const;
+export const SETTLEMENT_ACTIONS = ["SUBMITTED", "RESUBMITTED", "APPROVED", "REJECTED", "EXPORTED", "COMPLETED", "MILEAGE_EDITED", "CORRECTED", "EDITED", "REFERENCE_ADDED"] as const;
 /** Modes RSA chooses in the payment Entry popup. */
 export const ENTRY_PAYMENT_MODES = ["CASH", "CHEQUE", "DD", "EPAYMENT"] as const;
 export const PAYMENT_MODE_LABEL: Record<string, string> = { CASH: "Cash", CHEQUE: "Cheque", DD: "DD", EPAYMENT: "ePayment", NEFT: "NEFT", RTGS: "RTGS", IMPS: "IMPS", UPI: "UPI" };
@@ -76,6 +76,8 @@ const paymentSchema = new Schema(
     reviewedAt: Date,
     rejectionReason: String,
     completion: { type: completionSchema, default: null },
+    // DAILY only: the UTR / Payment Reference typed in before the payment is completed (completion.referenceNumber takes precedence)
+    paymentReference: { type: new Schema({ number: { type: String, required: true }, addedBy: String, addedAt: Date }, { _id: false }), default: undefined },
     exportedAt: Date,
     exportCount: { type: Number, default: 0 },
     idempotencyKey: { type: String, required: true },

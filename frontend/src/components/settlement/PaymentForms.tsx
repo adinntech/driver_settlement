@@ -24,7 +24,7 @@ import { earlierOf, keepInRange, laterOf } from "@/utils/dates";
 import { amountPaise, money, newSubmissionKey, rowId, sanitizeAmount, type RsaProjectRow } from "@/utils/rsa";
 import { allowanceText, kmText, kmUsage } from "@/utils/kmAllowance";
 import {
-  DEDUCTION_KEYS, campaignDays, isHighlightedExpense, travelPayPaise, onRoadBase, paymentsBase, finalFormFrom, finalPayload, finalTotals, validateFinalForm, type FinalForm, type FinalNumberKey, type SettlementContext, type SettlementDetail, type SettlementOptions, type SuspenseRecords,
+  DEDUCTION_KEYS, STATUS_LABEL, campaignDays, missingReferences, type DailyReference, isHighlightedExpense, travelPayPaise, onRoadBase, paymentsBase, finalFormFrom, finalPayload, finalTotals, validateFinalForm, type FinalForm, type FinalNumberKey, type SettlementContext, type SettlementDetail, type SettlementOptions, type SuspenseRecords,
 } from "@/utils/settlement";
 import { autoDate, campaignBound, dataEntry } from "@/utils/dataEntry";
 import { useActionDate } from "@/components/ui/ActionDate";
@@ -33,13 +33,13 @@ const d = (v: unknown) => (v === null || v === undefined || v === "" ? "-" : Str
 
 // ------------------------------------------------------------------------------------------------ project picker
 
-export function ProjectPicker({ kind }: { kind: "daily" | "final" }) {
+export function ProjectPicker({ kind, historical = false }: { kind: "daily" | "final"; historical?: boolean }) {
   const base = paymentsBase(useAuth().user?.role);
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [vertical, setVertical] = useState("");
   const dq = useDebounce(q);
-  const list = useApi<{ items: RsaProjectRow[]; total: number; page: number; limit: number }>(`/settlements/projects?q=${encodeURIComponent(dq)}&page=${page}&limit=10${kind === "final" ? "&kind=final" : ""}${vertical ? `&projectType=${vertical}` : ""}`);
+  const list = useApi<{ items: RsaProjectRow[]; total: number; page: number; limit: number }>(`/settlements/projects?q=${encodeURIComponent(dq)}&page=${page}&limit=10${kind === "final" ? "&kind=final" : ""}${historical ? "&historical=true" : ""}${vertical ? `&projectType=${vertical}` : ""}`);
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / 10)) : 1;
   return (
     <div className="card ds-card">
@@ -81,6 +81,54 @@ export function ProjectPicker({ kind }: { kind: "daily" | "final" }) {
         </>
       )}
     </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ UTR / reference check
+
+/** The daily payments of the project vehicle with their UTR / Payment Reference; RSA fills a missing one here. */
+function ReferenceTable({ rows, onSaved }: { rows: DailyReference[]; onSaved: (id: string, reference: string) => void }) {
+  const isRsa = useAuth().user?.role === "RSA";
+  const toast = useToast();
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
+  const save = async (id: string) => {
+    setBusy(id);
+    try {
+      const reference = (typed[id] ?? "").trim();
+      await request(`/settlements/${id}/reference`, "POST", { reference });
+      onSaved(id, reference);
+      toast("Reference saved");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy("");
+    }
+  };
+  if (!rows.length) return <p className="muted">No daily payments for this project vehicle.</p>;
+  return (
+    <TableWrap>
+      <table className="table ds-mini" data-section="daily-references">
+        <thead><tr><th>Payment Date</th><th>Project Code</th><th>Vehicle Number</th><th>Driver</th><th className="ds-amt">Amount</th><th>Payment Status</th><th>UTR / Payment Reference</th><th>Verification</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r._id} title={r.paymentNumber}>
+              <td>{formatDate(r.date)}</td><td>{d(r.projectCode)}</td><td>{d(r.vehicleNo)}</td><td>{d(r.driverName)} <small className="muted">{r.driverNumber}</small></td>
+              <td className="ds-amt">{formatInr(r.amount)}</td><td>{STATUS_LABEL[r.status]}</td>
+              <td>
+                {r.reference ?? (isRsa ? (
+                  <span className="inline">
+                    <input className="dsf-in" aria-label={`UTR / Payment Reference of ${r.paymentNumber}`} maxLength={60} value={typed[r._id] ?? ""} onChange={(e) => setTyped({ ...typed, [r._id]: e.target.value })} />
+                    <button type="button" className="btn btn-outline btn-sm" disabled={!!busy || !typed[r._id]?.trim()} onClick={() => save(r._id)}>Save Reference</button>
+                  </span>
+                ) : <span className="muted">RSA adds it</span>)}
+              </td>
+              <td className={r.reference ? undefined : "text-danger"}>{r.reference ? "Reference Available" : "Reference Pending"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableWrap>
   );
 }
 
@@ -318,6 +366,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
 
   const label = (k: string) => expenseOptions.find((o) => o.key === k)?.label ?? k;
   const history = ctx.previousPayments ?? [];
+  const [references, setReferences] = useState(ctx.dailyReferences ?? []);
   // unsaved entries are protected against reload / tab close / Close (not after a successful save)
   const dirty = !busy && (diesel.length > 0 || rows.length > 0 || !!food.trim() || !!advance.trim() || !!dDraft.amount.trim() || !!xDraft.amount.trim() || !!comment.trim());
   const confirmLeave = useUnsavedChanges(dirty);
@@ -414,7 +463,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
                 {history.length === 0 && <tr><td colSpan={4} className="dsf-empty">No previous payments for this vehicle</td></tr>}
                 {history.map((h) => (
                   <tr key={`${h.source}-${h.paymentNumber}`} title={`${h.paymentNumber} · ${h.status}`}>
-                    <td>{formatDate(h.date)}</td><td className="ds-amt">{(Number(h.amount) || 0).toFixed(2)}</td><td>{h.mode}</td><td>{d(h.bankName)}</td>
+                    <td>{formatDate(h.date)}</td><td className="ds-amt">{(Number(h.amount) || 0).toFixed(2)}</td><td>{h.mode}{h.source === "FINAL" ? " · Final settlement" : ""}{h.driverName ? ` · ${h.driverName}` : ""}</td><td>{d(h.bankName)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -422,6 +471,12 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
           </div>
         </div>
       </div>
+
+      <section className="fsf-card" aria-label="Daily payment history">
+        <h2>Daily Payment History</h2>
+        {missingReferences(references).length > 0 && <p className="text-danger">{missingReferences(references).length} without a UTR / Payment Reference: the final settlement stays blocked until they are added.</p>}
+        <ReferenceTable rows={references} onSaved={(id, reference) => setReferences((all) => all.map((r) => (r._id === id ? { ...r, reference } : r)))} />
+      </section>
 
       {when.field}
       <div className="dsf-actions">
@@ -521,6 +576,23 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
   const setN = (k: FinalNumberKey, v: string) => setF({ ...f, n: { ...f.n, [k]: v } });
   const setD = (k: (typeof DEDUCTION_KEYS)[number], v: string) => setF({ ...f, deductions: { ...f.deductions, [k]: v } });
   const blocked = !existing && ctx.existingFinal;
+  const [references, setReferences] = useState(ctx.dailyReferences ?? []);
+  // an RSA edit of a pending settlement is not a new submission
+  const missing = editReason ? 0 : missingReferences(references).length;
+  const marked = existing ? null : ctx.carryForward;
+  const isRsa = useAuth().user?.role === "RSA";
+  const [cancelReason, setCancelReason] = useState("");
+  const carryAction = async (url: string, body: unknown, done: string) => {
+    setBusy(true);
+    try {
+      await request(url, "POST", body);
+      toast(done);
+      router.push(base);
+    } catch (x) {
+      toast((x as Error).message, "error");
+      setBusy(false);
+    }
+  };
   const isRoadshow = ctx.projectType === "ROADSHOW";
 
   // plain render helpers (not components), so inputs keep focus while typing
@@ -592,6 +664,26 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       </header>
       {blocked && <div className="alert">A final settlement ({ctx.existingFinal!.paymentNumber}, {ctx.existingFinal!.status.toLowerCase()}) already exists for this driver on this vehicle. Only one final settlement is allowed.</div>}
       {existing && <div className="alert"><ReadMore>{editReason ? `Editing ${existing.paymentNumber} (reason: ${editReason})` : `Correcting ${existing.paymentNumber} (rejected: ${existing.rejectionReason})`}. Saving creates version {existing.version + 1}.</ReadMore></div>}
+
+      {marked && (
+        <div className="alert">
+          Suspense of {formatInr(marked.amount)} was marked for carry forward by {marked.markedBy} on {formatDate(marked.markedAt.slice(0, 10))}. No final settlement can be saved here.
+          {isRsa && (
+            <span className="dsf-period">
+              <input className="dsf-in" aria-label="Reason for cancelling the carry forward" placeholder="Reason for cancelling" maxLength={500} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+              <button type="button" className="dsf-btn dsf-btn-plain" disabled={busy || cancelReason.trim().length < 3} onClick={() => carryAction(`/settlements/carry-forward/${marked._id}/cancel`, { reason: cancelReason }, "Carry forward cancelled")}>Cancel carry forward</button>
+            </span>
+          )}
+        </div>
+      )}
+
+      {!editReason && references.length > 0 && (
+        <section className="fsf-card" aria-label="Payment reference check">
+          <h2>Daily Payment References</h2>
+          {missing > 0 && <div className="alert" role="alert">{missing} daily payment{missing > 1 ? "s have" : " has"} no UTR / Payment Reference. The final settlement can be saved only after every one has a reference.</div>}
+          <ReferenceTable rows={references} onSaved={(id, reference) => setReferences((all) => all.map((r) => (r._id === id ? { ...r, reference } : r)))} />
+        </section>
+      )}
 
       <div className="fsf-top">
         <section className="fsf-card">
@@ -742,6 +834,13 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
         </section>
         <section className="fsf-card fsf-summary" aria-label="Settlement summary">
           <div className="fsf-total"><span>Suspense Amount</span>{ro(money(pv(f.n.suspenseAmount)))}</div>
+          {t.suspenseExcess > 0 && <div className="fsf-total"><span>Excess Suspense (to the next settlement)</span>{ro(money(t.suspenseExcess))}</div>}
+          {!!ctx.carried?.sources.length && (
+            <>
+              <div className="fsf-total"><span>Carried Suspense recovered here</span>{ro(money(t.carried))}</div>
+              <ul className="dsf-hint">{ctx.carried.sources.map((s) => <li key={s.sourceId}>{s.reference} · {[s.pifNumber, s.vehicleNo].filter(Boolean).join(" · ")}: {formatInr(s.amount)} waiting</li>)}</ul>
+            </>
+          )}
           <div className="fsf-total"><span>Total Deduction Amount</span>{ro(money(t.totalDeduction))}</div>
           <div className="fsf-total fsf-net"><span>Net Amount</span>{ro(money(t.net), t.net < 0 ? "dsf-neg" : undefined)}</div>
         </section>
@@ -750,8 +849,12 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       <div className="dsf-actions">
         <button type="button" className="dsf-btn dsf-btn-blue" onClick={() => setPanel("closing")}>Closing Balance View</button>
         <button type="button" className="dsf-btn dsf-btn-blue" onClick={() => setPanel("onroad")}>OnRoad Report</button>
+        {isRsa && !existing && !blocked && !marked && ctx.historicalSource && suspense.total > 0 && (
+          <button type="button" className="dsf-btn dsf-btn-amber" disabled={busy} title="Use when this project will not get a final settlement"
+            onClick={() => window.confirm(`Carry ${formatInr(suspense.total)} forward to this driver's next final settlement? No final settlement can then be saved for this project vehicle.`) && carryAction(`/settlements/projects/${ctx.trackingVehicle}/carry-forward`, {}, "Marked for carry forward")}>Carry Forward</button>
+        )}
         <span className="topbar-spacer" />
-        <button type="button" className="dsf-btn dsf-btn-pink" disabled={busy || !!blocked} onClick={submit}>{busy ? "Saving…" : "Save"}</button>
+        <button type="button" className="dsf-btn dsf-btn-pink" disabled={busy || !!blocked || !!marked || missing > 0} onClick={submit}>{busy ? "Saving…" : "Save"}</button>
         <Link className="dsf-btn dsf-btn-plain" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>Close</Link>
       </div>
 
@@ -792,6 +895,9 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       )}
       {panel === "onroad" && (
         <Modal title="OnRoad Report: daily payments" onClose={() => setPanel(null)} wide>
+          {(ctx.previousPayments ?? []).filter((p) => p.source === "FINAL" || p.driverName).map((p) => (
+            <p key={p.paymentNumber} className="muted">{p.source === "FINAL" ? "Final settlement" : "Daily payment"} {p.paymentNumber} · {p.status} · {formatInr(p.amount)}{p.driverName ? ` · ${p.driverName}` : ""}</p>
+          ))}
           {(ctx.dailyPayments ?? []).length === 0 ? <p className="muted">No daily payments recorded for this driver on this vehicle.</p> : (
             <table className="table ds-mini"><thead><tr><th>Payment No</th><th>Period</th><th>Status</th><th className="ds-amt">Diesel</th><th className="ds-amt">Food</th><th className="ds-amt">Salary Adv.</th><th className="ds-amt">Total Payable</th></tr></thead>
               <tbody>{ctx.dailyPayments!.map((p) => <tr key={p.paymentNumber}><td>{p.paymentNumber}</td><td>{formatDate(p.fromDate)} – {formatDate(p.toDate)}</td><td>{p.status}</td><td className="ds-amt">{formatInr(p.diesel)}</td><td className="ds-amt">{formatInr(p.food)}</td><td className="ds-amt">{formatInr(p.salaryAdvance)}</td><td className="ds-amt">{formatInr(p.amount)}</td></tr>)}</tbody>

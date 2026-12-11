@@ -59,16 +59,26 @@ export interface SettlementPage { items: SettlementRow[]; total: number; page: n
 /** Every line behind the Suspense Amount, as the server lists it. */
 export interface SuspenseRecords { rows: { source: string; date: string; description: string; amount: number }[]; total: number }
 
+export interface DailyReference {
+  _id: string; paymentNumber: string; date: string; projectCode?: string | null; trackupNumber: string; vehicleNo: string | null;
+  driverNumber: string | null; driverName: string | null; amount: number; status: SettlementStatus; reference: string | null;
+}
+export const missingReferences = (rows: DailyReference[] | undefined): DailyReference[] => (rows ?? []).filter((r) => !r.reference);
+
 export interface SettlementContext {
   trackingVehicle: string; projectCode?: string | null; trackupNumber: string; pifNumber: string; clientName: string; projectType: "ROADSHOW" | "SIGNAGE"; vehicleNo: string; driverNumber: string; oldDriverCode?: string | null; driverName: string;
   approvedBudgetAmount: number | null; budgetVersion: number | null;
   campaign: { fromDate: string | null; toDate: string | null; totalDays: number | null; location: string | null; jsNumber: string | null; reportingDate: string | null; sundayHalt?: boolean; km?: KmAllowance | null };
   advances?: { source: string; date: string; amount: number; note: string }[];
-  previousPayments?: { source: string; paymentNumber: string; status: string; date: string; amount: number; mode: string; bankName: string | null; referenceNumber?: string | null }[];
+  previousPayments?: { source: string; paymentNumber: string; status: string; date: string; amount: number; mode: string; bankName: string | null; referenceNumber?: string | null; driverName?: string | null }[];
   dailyPayments?: { paymentNumber: string; status: string; fromDate: string; toDate: string; amount: number; salaryAdvance: number; diesel: number; food: number }[];
   bank: { accountName: string | null; bankName: string | null; ifscCode: string | null; accountNumber: string | null };
   existingFinal: { paymentNumber: string; status: string } | null;
   suspense?: SuspenseRecords;
+  historicalSource?: boolean;
+  dailyReferences?: DailyReference[]; // every daily payment of this project vehicle that counts, with its UTR / reference
+  carried?: { total: number; sources: { sourceId: string; reference: string; pifNumber: string; vehicleNo: string | null; amount: number }[] };
+  carryForward?: { _id: string; amount: number; markedBy: string; markedAt: string } | null;
   prefill: Record<string, number | string | null>;
 }
 export interface SettlementOptions {
@@ -81,7 +91,7 @@ export interface SettlementOptions {
 // ---------------------------------------------------------------- labels
 export const STATUS_LABEL: Record<SettlementStatus, string> = { PENDING: "Pending Approval", APPROVED: "Approved", REJECTED: "Rejected", COMPLETED: "Paid" };
 export const CATEGORY_SHORT: Record<PaymentCategory, string> = { DAILY: "Daily", FINAL: "Final" };
-export const ACTION_LABEL: Record<string, string> = { CORRECTED: "Corrected", SUBMITTED: "Submitted", RESUBMITTED: "Resubmitted", APPROVED: "Approved", REJECTED: "Rejected", MILEAGE_EDITED: "Mileage edited", EXPORTED: "Exported to accounts", COMPLETED: "Payment completed", EDITED: "Edited" };
+export const ACTION_LABEL: Record<string, string> = { CORRECTED: "Corrected", REFERENCE_ADDED: "Reference added", SUBMITTED: "Submitted", RESUBMITTED: "Resubmitted", APPROVED: "Approved", REJECTED: "Rejected", MILEAGE_EDITED: "Mileage edited", EXPORTED: "Exported to accounts", COMPLETED: "Payment completed", EDITED: "Edited" };
 
 export interface QueueFilters { projectType?: string; category: "" | PaymentCategory; status: string; q: string; from: string; to: string; sort: string; dir: "asc" | "desc" }
 export const emptyQueueFilters = (category: "" | PaymentCategory = "", status = ""): QueueFilters => ({ category, status, q: "", from: "", to: "", sort: "submittedAt", dir: "desc" });
@@ -141,6 +151,8 @@ export interface FinalForm {
   jsNumber: string; location: string; reportingDate: string; travelDetails: string;
   campaignFrom: string; campaignTo: string;
   driverChangeAmount: string; // owed from Change Driver: the minimum of Previous Salary Deduction ("" when nothing)
+  carriedAvailable: string; // suspense carried forward from historical projects, waiting for this driver ("" when none)
+  historicalSource: boolean; // its own suspense may exceed the gross; the rest is carried on
   n: Record<FinalNumberKey, string>;
   expenses: FinalExpenseRow[];
   deductions: Record<DeductionKey, string>;
@@ -150,6 +162,7 @@ export interface FinalForm {
 const str = (v: unknown) => (v === null || v === undefined || v === 0 ? "" : String(v));
 export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<string, unknown> | null): FinalForm {
   const due = Number(ctx?.prefill.driverChangeAmount) || 0;
+  const carry = { carriedAvailable: str(ctx?.carried?.total), historicalSource: !!ctx?.historicalSource };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const s = saved as any;
   const n = Object.fromEntries(FINAL_NUMBER_FIELDS.map((k) => [k, ""])) as Record<FinalNumberKey, string>;
@@ -161,7 +174,7 @@ export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<stri
       estimatedKmPerDay: str(s.estimatedKmPerDay), fixedMileage: str(s.fuel?.fixedMileage), openingKm: str(s.fuel?.openingKm), closingKm: str(s.fuel?.closingKm), dieselCost: str(s.fuel?.dieselCost),
       ioclLitres: str(s.fuel?.ioclLitres), ioclKms: str(s.fuel?.ioclKms), estimatedBudget: str(s.estimate?.estimatedBudget), estimatedKm: str(s.estimate?.estimatedKm), estimatedFuel: str(s.estimate?.estimatedFuel),
       perDaySalary: str(s.rates?.perDaySalary), perDayFood: str(s.rates?.perDayFood), travelPay: str(s.rates?.travelPay), travelKm: str(s.rates?.travelKm), travelRate: str(s.rates?.travelRate),
-      onRoadDays: str(s.days?.onRoadDays), onRoadSundays: str(s.days?.onRoadSundays), suspenseAmount: str(s.suspenseAmount),
+      onRoadDays: str(s.days?.onRoadDays), onRoadSundays: str(s.days?.onRoadSundays), suspenseAmount: str(s.suspenseTotal ?? s.suspenseAmount),
     });
     return {
       jsNumber: s.jsNumber ?? "", location: s.location ?? "", reportingDate: s.reportingDate ?? "", travelDetails: s.travelDetails ?? "", n,
@@ -169,7 +182,7 @@ export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<stri
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       expenses: (s.expenses ?? []).map((e: any, i: number) => ({ id: `e${i}`, category: e.category, description: e.description ?? "", quantity: str(e.quantity), cost: str(e.cost), approved: String(e.approved ?? "") })),
       deductions: { ...(Object.fromEntries(DEDUCTION_KEYS.map((k) => [k, str(s.deductions?.[k])])) as Record<DeductionKey, string>), previousSalary: str(Math.max(manual, 0) + due) }, otherRemark: s.otherDeductionRemark ?? "",
-      driverChangeAmount: str(due),
+      driverChangeAmount: str(due), ...carry,
     };
   }
   const p: Record<string, unknown> = ctx?.prefill ?? {};
@@ -179,7 +192,7 @@ export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<stri
   return {
     jsNumber: String(p.jsNumber ?? ""), location: String(p.location ?? ""), reportingDate: String(p.reportingDate ?? ctx?.campaign.fromDate ?? ""), travelDetails: "", n, expenses: [],
     campaignFrom: ctx?.campaign.fromDate ?? "", campaignTo: ctx?.campaign.toDate ?? "",
-    deductions: { mileageShort: "", vehicleDamage: "", previousSalary: str(due), other: "" }, otherRemark: "", driverChangeAmount: str(due),
+    deductions: { mileageShort: "", vehicleDamage: "", previousSalary: str(due), other: "" }, otherRemark: "", driverChangeAmount: str(due), ...carry,
   };
 }
 
@@ -226,9 +239,15 @@ export function finalTotals(f: FinalForm) {
   const claimed = rows.reduce((s, r) => s + r.claimed, 0);
   const approved = rows.reduce((s, r) => s + r.approved, 0);
   const gross = earningsTotal + approved;
-  const totalDeduction = DEDUCTION_KEYS.reduce((s, k) => s + v(f.deductions[k]), 0) + n.suspenseAmount; // suspense counted here, once
+  // recovery order: normal deductions, own suspense (counted here, once), then carried amounts
+  const manual = DEDUCTION_KEYS.reduce((s, k) => s + v(f.deductions[k]), 0);
+  const room = gross - manual;
+  const suspenseTaken = f.historicalSource ? Math.min(n.suspenseAmount, Math.max(room, 0)) : n.suspenseAmount;
+  const suspenseExcess = n.suspenseAmount - suspenseTaken;
+  const carried = Math.max(0, Math.min(v(f.carriedAvailable), room - suspenseTaken));
+  const totalDeduction = manual + suspenseTaken + carried;
   const net = gross - totalDeduction;
-  return { resultKm, expectedLitres, variationLitres, mileageShortSuggested, earnings, earningsTotal, rows, claimed, approved, rejected: claimed - approved, gross, totalDeduction, net };
+  return { resultKm, expectedLitres, variationLitres, mileageShortSuggested, earnings, earningsTotal, rows, claimed, approved, rejected: claimed - approved, gross, totalDeduction, net, suspenseExcess, carried };
 }
 
 export function validateFinalForm(f: FinalForm, totalDays: number | null): string[] {
@@ -264,7 +283,7 @@ export function validateFinalForm(f: FinalForm, totalDays: number | null): strin
 
 export function finalPayload(f: FinalForm, idempotencyKey: string) {
   return {
-    driverChangeAmount: f.driverChangeAmount || undefined, campaignFrom: f.campaignFrom || undefined, campaignTo: f.campaignTo || undefined, jsNumber: f.jsNumber.trim() || undefined, location: f.location.trim() || undefined, travelDetails: f.travelDetails.trim() || undefined, ...Object.fromEntries(FINAL_NUMBER_FIELDS.map((k) => [k, f.n[k].trim()])),
+    driverChangeAmount: f.driverChangeAmount || undefined, carriedAvailable: f.carriedAvailable || undefined, campaignFrom: f.campaignFrom || undefined, campaignTo: f.campaignTo || undefined, jsNumber: f.jsNumber.trim() || undefined, location: f.location.trim() || undefined, travelDetails: f.travelDetails.trim() || undefined, ...Object.fromEntries(FINAL_NUMBER_FIELDS.map((k) => [k, f.n[k].trim()])),
     expenses: f.expenses.map((x) => ({ category: x.category, description: x.description.trim() || undefined, quantity: x.quantity.trim(), cost: x.cost.trim(), approved: x.approved.trim() || undefined })),
     deductions: { ...Object.fromEntries(DEDUCTION_KEYS.map((k) => [k, f.deductions[k].trim()])), otherRemark: f.otherRemark.trim() || undefined }, idempotencyKey,
   };
@@ -277,7 +296,7 @@ const FIELD_LABELS: Record<string, string> = {
   "rates.perDaySalary": "Per Day Salary", "rates.perDayFood": "Per Day Food", "rates.travelPay": "Travel Pay", "rates.travelKm": "Travel KM", "rates.travelRate": "Travel Rate per KM",
   "days.onRoadDays": "On Road Days", "days.onRoadSundays": "On Road Sundays",
   "deductions.mileageShort": "Mileage Short Deduction", "deductions.driverChangeTravel": "Driver Change Travel Deduction", "deductions.vehicleDamage": "Vehicle Damage Deduction", "deductions.previousSalary": "Previous Salary Deduction", "deductions.other": "Other Deduction", otherDeductionRemark: "Reason for Deduction",
-  earningsTotal: "Earnings", claimedTotal: "Claimed Expenses", approvedTotal: "Approved Expenses", rejectedTotal: "Rejected Expenses", gross: "Gross", suspenseAmount: "Suspense Amount", totalDeduction: "Total Deduction", netAmount: "Net Amount",
+  earningsTotal: "Earnings", claimedTotal: "Claimed Expenses", approvedTotal: "Approved Expenses", rejectedTotal: "Rejected Expenses", gross: "Gross", suspenseAmount: "Suspense Amount", suspenseExcess: "Excess Suspense Carried On", carriedTotal: "Carried Suspense", totalDeduction: "Total Deduction", netAmount: "Net Amount",
 };
 
 /** The readable fields of one saved final settlement version. */
