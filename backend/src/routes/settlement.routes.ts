@@ -11,6 +11,7 @@ import { projectSuspenseExport, settlementSuspenseExport } from "../services/sus
 import { cancelCarryForward, carryForwardsOf, markCarryForward } from "../services/carryForward.service.js";
 import { correctEntry, createHistorical, deleteDraft, listHistorical, submitDraft, updateDraft } from "../services/historicalSuspense.service.js";
 import { listOnRoadVehicles } from "../services/onRoad.service.js";
+import { onRoadWorkbook } from "../services/onRoadExport.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
 import { AppError } from "../utils/AppError.js";
 import { businessAt } from "../utils/businessDate.js";
@@ -53,6 +54,9 @@ router.get("/projects", ENTRY, wrap(async (req, res) => {
 // On Road Vehicles tab (RBP + RSA): delivered vehicles still on road; daily payments open the existing entry form below.
 router.get("/on-road", ENTRY, wrap(async (req, res) => {
   ok(res, "On road vehicles fetched", await listOnRoadVehicles({ q: q(req.query.q), projectType: q(req.query.projectType), page: n(req.query.page), limit: n(req.query.limit) }));
+}));
+router.get("/on-road/export", ENTRY, wrap(async (req, res) => {
+  sendFile(res, await onRoadWorkbook({ q: q(req.query.q), projectType: q(req.query.projectType) }));
 }));
 router.get("/projects/:tvId", ENTRY, wrap(async (req, res) => void ok(res, "Project fetched", await settlementContext(String(req.params.tvId)))));
 // Previous Data (historical suspense): RBP and RSA read; only RSA writes.

@@ -9,6 +9,8 @@ import TableWrap from "@/components/ui/TableWrap";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/Ui";
 import { useApi } from "@/hooks/useApi";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useToast } from "@/context/ToastContext";
+import { downloadFile } from "@/services/api";
 import { formatDate, formatDateTime } from "@/utils/format";
 import { STATUS_LABEL, dailyPaymentHref, paymentsBase, type SettlementStatus } from "@/utils/settlement";
 
@@ -43,7 +45,21 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
   const [page, setPage] = useState(1);
   const dq = useDebounce(q, 300);
   const qs = new URLSearchParams({ page: String(page), limit: "25", ...(dq.trim() ? { q: dq.trim() } : {}), ...(type ? { projectType: type } : {}) });
-  const list = useApi<{ items: OnRoadRow[]; total: number; page: number; limit: number }>(`/settlements/on-road?${qs}`);
+  const list = useApi<{ items: OnRoadRow[]; total: number; page: number; limit: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`);
+  const toast = useToast();
+  const [exporting, setExporting] = useState(false);
+  const exportExcel = async () => {
+    setExporting(true);
+    // the same filters as the list, without its page: the file holds every matching record
+    const filters = new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}), ...(type ? { projectType: type } : {}) });
+    try {
+      await downloadFile(`/settlements/on-road/export?${filters}`, "On-Road-Vehicles.xlsx");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setExporting(false);
+    }
+  };
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.limit)) : 1;
   // Bulk Payment (RBP and RSA). Only rows on screen count as selected; changing page or filter clears the selection.
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -63,8 +79,10 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
         </div>
         <div className="inline ds-gap">
           <Link href={paymentsBase(role)} className="btn btn-outline">All Driver Payments</Link>
+          <button type="button" className="btn btn-primary" disabled={exporting} aria-busy={exporting} onClick={exportExcel}>{exporting ? "Preparing…" : "Export Excel"}</button>
         </div>
       </div>
+      {list.data && <p data-section="vehicles-in-use">Total Vehicles In Use: <strong>{list.data.vehiclesInUse}</strong></p>}
       <div className="card filters">
         <input className="search-wide" placeholder="Search trackup no, PIF, client, vehicle no, driver" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); clear(); }} aria-label="Search on road vehicles" />
         <VerticalSelect value={type} onChange={(v) => { setType(v); setPage(1); clear(); }} />
