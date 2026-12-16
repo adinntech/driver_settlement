@@ -56,16 +56,16 @@ export function ProjectPicker({ kind, historical = false }: { kind: "daily" | "f
               <thead><tr><th>Project Code</th><th>Trackup No</th><th>Client</th><th>Vertical</th><th>Vehicle</th><th>Driver</th><th>Campaign</th><th>Approved Budget</th><th /></tr></thead>
               <tbody>
                 {list.data.items.map((p) => (
-                  <tr key={p.trackingVehicle}>
+                  <tr key={`${p.trackingVehicle}:${p.driverId ?? ""}`}>
                     <td className="num">{p.projectCode || "—"}</td>
                     <td><strong className="num">{p.trackupNumber}</strong><br /><small className="muted">{p.pifNumber}</small></td>
                     <td>{p.clientName}</td>
                     <td>{verticalLabel(p.projectType)}</td>
                     <td>{d(p.vehicleNo)}</td>
-                    <td>{d(p.driverName)}<br /><small className="muted">{d(p.driverNumber)}{p.oldDriverCode ? ` (Old: ${p.oldDriverCode})` : ""}</small></td>
+                    <td>{d(p.driverName)}<br /><small className="muted">{d(p.driverNumber)}{p.oldDriverCode ? ` (Old: ${p.oldDriverCode})` : ""}</small>{p.replaced && <><br /><small className="muted">Changed driver</small></>}</td>
                     <td className="ds-nowrap">{formatDate(p.campaignFromDate)}<br /><small className="muted">to {formatDate(p.campaignToDate)}</small></td>
                     <td className="ds-amt">{formatInr(p.approvedBudgetAmount)}</td>
-                    <td><Link className="btn btn-primary btn-sm" href={`${base}/${kind}?tv=${p.trackingVehicle}`}>Select</Link></td>
+                    <td><Link className="btn btn-primary btn-sm" href={`${base}/${kind}?tv=${p.trackingVehicle}${p.replaced ? `&driver=${p.driverId}` : ""}`}>Select</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -136,6 +136,8 @@ function ReferenceTable({ rows, onSaved }: { rows: DailyReference[]; onSaved: (i
 
 const Row = ({ k, v }: { k: string; v: ReactNode }) => <div><dt>{k}</dt><dd>{v === null || v === undefined || v === "" ? "-" : v}</dd></div>;
 
+const driverQuery = (driver?: string | null) => (driver ? `?driver=${encodeURIComponent(driver)}` : "");
+
 function BudgetPanel({ tv, onClose }: { tv: string; onClose: () => void }) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const b = useApi<any>(`/settlements/projects/${tv}/budget`);
@@ -159,9 +161,9 @@ function BudgetPanel({ tv, onClose }: { tv: string; onClose: () => void }) {
   );
 }
 
-function DriverPanel({ tv, onClose }: { tv: string; onClose: () => void }) {
+function DriverPanel({ tv, driver, onClose }: { tv: string; driver?: string; onClose: () => void }) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const r = useApi<any>(`/settlements/projects/${tv}/driver`);
+  const r = useApi<any>(`/settlements/projects/${tv}/driver${driverQuery(driver)}`);
   return (
     <Modal title="Driver" onClose={onClose} wide>
       {r.loading ? <Skeleton /> : r.error ? <ErrorState message={r.error} /> : r.data && (
@@ -182,7 +184,7 @@ function DriverPanel({ tv, onClose }: { tv: string; onClose: () => void }) {
   );
 }
 
-function AdvancePanel({ tv, onClose }: { tv: string; onClose: () => void }) {
+function AdvancePanel({ tv, driver, onClose }: { tv: string; driver?: string; onClose: () => void }) {
   const [days, setDays] = useState("");
   const [res, setRes] = useState<null | { workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number; finalAdvanceAmount: number }>(null);
   const [, setErr] = useErrorState<string>("");
@@ -190,7 +192,7 @@ function AdvancePanel({ tv, onClose }: { tv: string; onClose: () => void }) {
     setErr("");
     setRes(null);
     try {
-      setRes(await request(`/settlements/projects/${tv}/advance-eligibility?workingDays=${encodeURIComponent(days)}`));
+      setRes(await request(`/settlements/projects/${tv}/advance-eligibility?workingDays=${encodeURIComponent(days)}${driver ? `&driver=${encodeURIComponent(driver)}` : ""}`));
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -210,7 +212,8 @@ function AdvancePanel({ tv, onClose }: { tv: string; onClose: () => void }) {
 // ------------------------------------------------------------------------------------------------ shared field helpers
 
 function useEntry(tv: string | null, id: string | null) {
-  const ctx = useApi<SettlementContext>(tv ? `/settlements/projects/${tv}` : null);
+  const driver = useSearchParams().get("driver");
+  const ctx = useApi<SettlementContext>(tv ? `/settlements/projects/${tv}${driverQuery(id ? null : driver)}` : null);
   const existing = useApi<SettlementDetail>(id ? `/settlements/${id}` : null);
   return { ctx, existing };
 }
@@ -347,7 +350,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
     if (e.length) return;
     setBusy(true);
     const body = {
-      paymentFor, fromDate, toDate, cashInHand, foodAmount: food.trim(), salaryAdvance: advance.trim(), idempotencyKey: key.current, ...when.body,
+      paymentFor, fromDate, toDate, cashInHand, ...(ctx.replaced ? { driverId: ctx.driverId } : {}), foodAmount: food.trim(), salaryAdvance: advance.trim(), idempotencyKey: key.current, ...when.body,
       dieselEntries: diesel.map((r) => ({ amount: r.amount.trim(), mode: cashInHand ? "Cash" : undefined, reference: `${r.bunk}${r.date ? ` · ${formatDate(r.date)}` : ""}`.slice(0, 120), ...(dataEntry.enabled ? { date: r.date } : {}) })),
       expenses: rows.map((r) => ({ optionKey: r.optionKey, description: r.description.trim() || undefined, amount: r.amount.trim(), deduct: r.deduct, isDefault: r.isDefault })),
     };
@@ -388,7 +391,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
               <DateInput className="dsf-in dsf-w-date" value={toDate} min={laterOf(fromDate, campFrom)} max={campTo} onChange={(e) => { setTo(e.target.value); setPeriodNote(""); }} aria-label="To Date" />
               <label className="vp-check"><input type="checkbox" checked={cashInHand} onChange={(e) => setCash(e.target.checked)} /> Cash In Hand</label>
             </span>
-            {(periodNote || campFrom) && <><span /><small className={periodNote ? "toll-warn" : "muted"} role="status">{periodNote || `Campaign ${formatDate(campFrom)} → ${formatDate(campTo)}`}</small></>}
+            {(periodNote || campFrom) && <><span /><small className={periodNote ? "toll-warn" : "muted"} role="status">{periodNote || `${ctx.driverPeriod ? "Driver period" : "Campaign"} ${formatDate(campFrom)} → ${formatDate(campTo)}`}</small></>}
             <label>Fuel Cost</label>
             <span className="vp-inline">
               <input className="dsf-in num-input dsf-w-s" inputMode="decimal" placeholder="0.00" aria-label="Fuel cost" value={dDraft.amount} onChange={(e) => setDDraft({ ...dDraft, amount: sanitizeAmount(e.target.value) })} />
@@ -488,8 +491,8 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
         <Link className="dsf-btn dsf-btn-plain" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>Close</Link>
       </div>
       {panel === "budget" && <BudgetPanel tv={ctx.trackingVehicle} onClose={() => setPanel(null)} />}
-      {panel === "driver" && <DriverPanel tv={ctx.trackingVehicle} onClose={() => setPanel(null)} />}
-      {panel === "advance" && <AdvancePanel tv={ctx.trackingVehicle} onClose={() => setPanel(null)} />}
+      {panel === "driver" && <DriverPanel tv={ctx.trackingVehicle} driver={ctx.replaced ? ctx.driverId : undefined} onClose={() => setPanel(null)} />}
+      {panel === "advance" && <AdvancePanel tv={ctx.trackingVehicle} driver={ctx.replaced ? ctx.driverId : undefined} onClose={() => setPanel(null)} />}
     </div>
   );
 }
@@ -561,9 +564,14 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
   // the settlement's own campaign period (the project's dates until changed here)
   const period = (from: string, to: string) => campaignDays({ campaign: { ...ctx.campaign, fromDate: from, toDate: to } });
   const days = period(f.campaignFrom, f.campaignTo);
+  // after a driver change: the most days this driver can be paid for within the chosen dates (the server checks the same)
+  const worked = ctx.driverPeriod ? ctx.driverPeriod.ranges.reduce((s, r) => {
+    const x = period(r.from > f.campaignFrom ? r.from : f.campaignFrom, r.to < f.campaignTo ? r.to : f.campaignTo);
+    return { onRoadDays: s.onRoadDays + (x?.onRoadDays ?? 0), onRoadSundays: s.onRoadSundays + (x?.onRoadSundays ?? 0) };
+  }, { onRoadDays: 0, onRoadSundays: 0 }) : null;
   const periodChanged = f.campaignFrom !== (ctx.campaign.fromDate ?? "") || f.campaignTo !== (ctx.campaign.toDate ?? "");
   const setPeriod = (campaignFrom: string, campaignTo: string) => {
-    const next = period(campaignFrom, campaignTo);
+    const next = ctx.driverPeriod ? null : period(campaignFrom, campaignTo);
     setF({
       ...f, campaignFrom, campaignTo,
       n: next ? { ...f.n, onRoadDays: String(next.onRoadDays || ""), onRoadSundays: String(next.onRoadSundays || "") } : f.n,
@@ -617,13 +625,13 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
   };
 
   const submit = async () => {
-    const e = validateFinalForm(f, days?.calendar ?? null);
+    const e = validateFinalForm(f, worked ? worked.onRoadDays + worked.onRoadSundays : days?.calendar ?? null);
     if (when.error) e.push(when.error);
     setErrors(e);
     if (e.length) return;
     setBusy(true);
     try {
-      const body = { ...finalPayload(f, key.current), ...when.body };
+      const body = { ...finalPayload(f, key.current), ...(ctx.replaced ? { driverId: ctx.driverId } : {}), ...when.body };
       const saved = editReason
         ? await request<SettlementDetail>(`/settlements/${existing!._id}/edit`, "POST", { ...body, reason: editReason, version: existing!.version })
         : existing
@@ -774,7 +782,8 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
             <label>On Road Days</label>{num("onRoadDays", { w: "dsf-w-xs" })}{ro(money(earn("On Road Days Salary")))}
             <label>On Road Sunday</label>{num("onRoadSundays", { w: "dsf-w-xs" })}{ro(money(earn("On Road Sunday Salary")))}
           </div>
-          {days && <p className="dsf-hint">Campaign: {days.calendar} calendar days · {days.onRoadDays} weekdays · {days.calendar - days.onRoadDays} Sundays ({ctx.campaign.sundayHalt ? "not paid: Sunday halt" : "on road"}). Day amounts include Per Day Food.</p>}
+          {worked && <p className="dsf-hint" data-note="driver-period">Driver changed on this vehicle. This driver worked {ctx.driverPeriod!.ranges.map((r) => `${formatDate(r.from)} – ${formatDate(r.to)}`).join(", ")}: up to {worked.onRoadDays + worked.onRoadSundays} paid days. Reduce the days for any leave.</p>}
+          {!worked && days && <p className="dsf-hint">Campaign: {days.calendar} calendar days · {days.onRoadDays} weekdays · {days.calendar - days.onRoadDays} Sundays ({ctx.campaign.sundayHalt ? "not paid: Sunday halt" : "on road"}). Day amounts include Per Day Food.</p>}
         </section>
         <section className="fsf-card fsf-claims-card">
           <h2>Expense Claims</h2>
@@ -871,13 +880,13 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       {panel === "suspense" && (
         <Modal title="Suspense Amount (daily payments with Reference No. / UTR)" onClose={() => setPanel(null)} wide>
           <SuspenseTable records={suspense} />
-          {!editReason && <PreviousDataPanel who={{ trackingVehicle: ctx.trackingVehicle, driverNumber: ctx.driverNumber, oldDriverCode: ctx.oldDriverCode, driverName: ctx.driverName, trackupNumber: ctx.trackupNumber, pifNumber: ctx.pifNumber, vehicleNo: ctx.vehicleNo }}
+          {!editReason && !ctx.replaced && <PreviousDataPanel who={{ trackingVehicle: ctx.trackingVehicle, driverNumber: ctx.driverNumber, oldDriverCode: ctx.oldDriverCode, driverName: ctx.driverName, trackupNumber: ctx.trackupNumber, pifNumber: ctx.pifNumber, vehicleNo: ctx.vehicleNo }}
             total={suspense.total} onSuspense={onSuspense} />}
           <div className="actions-row">
             <button type="button" className="btn btn-outline btn-sm" title="Payment Details of these records"
-              onClick={() => downloadFile(editReason ? `/settlements/${existing!._id}/suspense-pdf` : `/settlements/projects/${ctx.trackingVehicle}/payments-pdf`, "payment-details.pdf").catch((e: Error) => toast(e.message, "error"))}>Download PDF</button>
+              onClick={() => downloadFile(editReason ? `/settlements/${existing!._id}/suspense-pdf` : `/settlements/projects/${ctx.trackingVehicle}/payments-pdf${driverQuery(ctx.replaced ? ctx.driverId : null)}`, "payment-details.pdf").catch((e: Error) => toast(e.message, "error"))}>Download PDF</button>
             <button type="button" className="btn btn-outline btn-sm" title="These records as shown: Source, Date, Description, Amount"
-              onClick={() => downloadFile(editReason ? `/settlements/${existing!._id}/suspense-records-excel` : `/settlements/projects/${ctx.trackingVehicle}/suspense-records-excel`, "Suspense-Amount.xlsx").catch((e: Error) => toast(e.message, "error"))}>
+              onClick={() => downloadFile(editReason ? `/settlements/${existing!._id}/suspense-records-excel` : `/settlements/projects/${ctx.trackingVehicle}/suspense-records-excel${driverQuery(ctx.replaced ? ctx.driverId : null)}`, "Suspense-Amount.xlsx").catch((e: Error) => toast(e.message, "error"))}>
               Download Suspense Excel
             </button>
           </div>

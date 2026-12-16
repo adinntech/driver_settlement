@@ -407,6 +407,7 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
   }
   function review() {
     const e = validateChangeDriverForm({ ...f, driverId: d?._id ?? "" }, current.driverId);
+    if (!target.historical && !f.completedDay) e.push(`Say whether ${current.driverName} completed work on the day of the change`);
     if (when.error) e.push(when.error);
     if (editingBank) e.push("Save or cancel the bank details before changing the driver");
     setErrors(e);
@@ -438,6 +439,7 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
           <KV k="Current Driver" v={driverLabel(current)} />
           <KV k="Replacement Driver" v={<strong>{driverLabel({ driverNumber: d.driverNumber, driverName: d.driverName })}</strong>} />
           <KV k="Change Reason" v={f.reason} />
+          {f.completedDay && <KV k="Salary of the change day" v={f.completedDay === "YES" ? `${current.driverName} (completed the day)` : `${d.driverName} (replacement)`} />}
           <KV k="Travel Amount Deduction" v={formatDeduction(deductionValue(f.travelAmountDeduction))} />
           <KV k="Attachments" v={f.attachments.map((x) => x.name).join(", ")} />
           <KV k="Remarks" v={f.remarks} />
@@ -463,6 +465,13 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
       {d && !target.historical && <DriverBankSection key={d._id} driverId={d._id} allotmentId={target._id} onEditingChange={setEditingBank} />}
       <Field label="Change Reason" req>
         <textarea rows={3} value={f.reason} maxLength={300} aria-label="Change Reason" onChange={(e) => setF((x) => ({ ...x, reason: e.target.value }))} placeholder="Why is the driver being changed?" />
+      </Field>
+      <Field label={`Did ${current.driverName} complete work on the day of the change?`} req={!target.historical}>
+        <select value={f.completedDay ?? ""} aria-label="Completed work on the day of the change" onChange={(e) => setF((x) => ({ ...x, completedDay: e.target.value as "" | "YES" | "NO" }))}>
+          <option value="">Select</option>
+          <option value="YES">Yes: that day&apos;s salary is for {current.driverName}</option>
+          <option value="NO">No: that day&apos;s salary is for the replacement driver</option>
+        </select>
       </Field>
       <Field label="Travel Amount Deduction">
         <input className="num-input" inputMode="decimal" value={f.travelAmountDeduction} placeholder="0" aria-label="Travel Amount Deduction" aria-invalid={!!validateDeduction(f.travelAmountDeduction)}

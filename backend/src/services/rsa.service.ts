@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { changesOf } from "./driverPeriods.js";
+import { AllotmentEvent } from "../models/VehicleAllotment.js";
 import { asVertical } from "../utils/vertical.js";
 import mongoose from "mongoose";
 import { Budget, BudgetVersion } from "../models/Budget.js";
@@ -28,7 +30,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
 const oid = (id: string) => new mongoose.Types.ObjectId(id);
 
-export interface EligibleQuery { historical?: boolean; forFinal?: boolean; q?: string; projectType?: string; paymentStatus?: string; from?: string; to?: string; page?: number; limit?: number }
+export interface EligibleQuery { replacedDrivers?: boolean; historical?: boolean; forFinal?: boolean; q?: string; projectType?: string; paymentStatus?: string; from?: string; to?: string; page?: number; limit?: number }
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -113,13 +115,62 @@ export async function listEligibleProjects(q: EligibleQuery) {
   if (q.to && YMD.test(q.to)) and.push({ campaignFromDate: { $lte: q.to } });
   const pipeline = [
     ...eligiblePipeline(),
+    ...(q.replacedDrivers ? withReplacedDrivers() : []), // Driver Payments only: RSA's own payment entry is per vehicle
     ...(q.forFinal ? withoutSettled : []),
     ...(and.length ? [{ $match: { $and: and } }] : []),
-    { $sort: { allottedAt: -1, _id: -1 } },
+    { $sort: { allottedAt: -1, _id: -1, replaced: 1, driver: 1 } },
     { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }], total: [{ $count: "n" }] } },
   ];
   const [r]: any[] = await VehicleAllotment.aggregate(pipeline);
-  return { items: (r?.items ?? []).map(shape), total: r?.total?.[0]?.n ?? 0, page, limit };
+  return { items: (r?.items ?? []).map((x: any) => ({ ...shape(x), ...(x.replaced ? { driverId: String(x.driver), replaced: true } : {}) })), total: r?.total?.[0]?.n ?? 0, page, limit };
+}
+
+/**
+ * One row per driver who worked the project vehicle: the allotted driver, and every driver replaced during the campaign (Change Driver),
+ * who is still owed their own days. Same rule as driverPeriods: a change before the driver's first campaign day leaves them out.
+ */
+function withReplacedDrivers(): any[] {
+  const day = { $dateToString: { date: { $ifNull: ["$details.changedAt", "$createdAt"] }, format: "%Y-%m-%d", timezone: "+05:30" } };
+  return [
+    {
+      $lookup: {
+        from: VehicleAllotment.collection.name, let: { tv: "$trackingVehicle", from: "$campaignFromDate" },
+        pipeline: [
+          { $match: { $expr: { $eq: ["$trackingVehicle", "$$tv"] } } },
+          {
+            $lookup: {
+              from: AllotmentEvent.collection.name, localField: "_id", foreignField: "allotment", as: "e",
+              pipeline: [
+                { $match: { action: "DRIVER_CHANGED", $or: [{ "details.historical": { $ne: true } }, { "details.completedDay": { $type: "bool" } }] } },
+                { $match: { $expr: { $cond: [{ $eq: ["$details.completedDay", false] }, { $gt: [day, "$$from"] }, { $gte: [day, "$$from"] }] } } },
+              ],
+            },
+          },
+          { $unwind: "$e" },
+          { $group: { _id: "$e.details.from.driverId", driverNumber: { $first: "$e.details.from.driverNumber" }, driverName: { $first: "$e.details.from.driverName" } } },
+        ],
+        as: "replacedDrivers",
+      },
+    },
+    {
+      $addFields: {
+        drivers: {
+          $concatArrays: [
+            [{ driver: "$driver", driverNumber: "$driverNumber", driverName: "$driverName", replaced: false }],
+            {
+              $map: {
+                input: { $filter: { input: "$replacedDrivers", as: "r", cond: { $ne: ["$$r._id", { $toString: "$driver" }] } } }, as: "r",
+                in: { driver: { $toObjectId: "$$r._id" }, driverNumber: "$$r.driverNumber", driverName: "$$r.driverName", replaced: true },
+              },
+            },
+          ],
+        },
+      },
+    },
+    { $unwind: "$drivers" },
+    { $addFields: { driver: "$drivers.driver", driverNumber: "$drivers.driverNumber", driverName: "$drivers.driverName", replaced: "$drivers.replaced" } },
+    { $unset: ["drivers", "replacedDrivers"] },
+  ];
 }
 
 /** Why a project vehicle is not eligible (for a precise 409 instead of a bare "not found"). */
@@ -133,17 +184,25 @@ async function ineligibleReason(tvId: string): Promise<string> {
 }
 
 /** Everything the payment screen shows at the top, read from the real records (never typed by RSA). */
-export async function projectContext(tvId: string, now = new Date()) {
+export async function projectContext(tvId: string, now = new Date(), driverId?: string) {
   if (!validId(tvId)) throw new AppError("Invalid project id", 400);
   if (!(await TrackingVehicle.exists({ _id: tvId }))) throw new AppError("Project not found", 404);
   const [row]: any[] = await VehicleAllotment.aggregate(eligiblePipeline([{ $match: { trackingVehicle: oid(tvId) } }]));
   if (!row) throw new AppError(await ineligibleReason(tvId), 409);
+  let replaced = false;
+  if (driverId && driverId !== String(row.driver)) {
+    // another driver is accepted only when Change Driver replaced them on this project vehicle
+    const e: any = (await changesOf(tvId)).find((x) => String(x.details?.from?.driverId) === driverId);
+    if (!e) throw new AppError("This driver did not work on this project vehicle", 409);
+    Object.assign(row, { driver: oid(driverId), driverNumber: e.details.from.driverNumber, driverName: e.details.from.driverName, driverType: e.details.from.driverType, driverMobile: e.details.from.mobileNumber });
+    replaced = true;
+  }
   const [veh, drv]: any[] = await Promise.all([
     Vehicle.findById(row.vehicle).select("vehicleNo make model type").lean(),
     Driver.findById(row.driver).select("driverNumber driverName driverType mobileNumber").lean(),
   ]);
   return {
-    ...shape(row), billNumber: row.billNumber ?? null, paymentFor: row.proj.projectType,
+    ...shape(row), replaced, billNumber: row.billNumber ?? null, paymentFor: row.proj.projectType,
     vehicle: veh ? { _id: String(veh._id), vehicleNo: veh.vehicleNo, make: veh.make ?? null, model: veh.model ?? null, type: veh.type ?? null } : { _id: String(row.vehicle), vehicleNo: row.vehicleNo },
     driver: { _id: String(row.driver), driverNumber: drv?.driverNumber ?? row.driverNumber, driverName: drv?.driverName ?? row.driverName, driverType: drv?.driverType ?? row.driverType ?? null, mobileNumber: drv?.mobileNumber ?? row.driverMobile ?? null },
     entryDateTime: now, // shown, never editable: the saved value is the server time at save
@@ -305,8 +364,8 @@ export async function viewBudget(tvId: string) {
 }
 
 /** The allocated driver, read-only, with the full bank account number. */
-export async function viewDriver(tvId: string) {
-  const ctx = await projectContext(tvId);
+export async function viewDriver(tvId: string, driverId?: string) {
+  const ctx = await projectContext(tvId, undefined, driverId);
   const d: any = await Driver.findById(ctx._raw.driver).lean();
   if (!d) throw new AppError("Driver not found", 404);
   const [advances, allot]: any[] = await Promise.all([
@@ -330,8 +389,8 @@ export async function viewDriver(tvId: string) {
  * Check Advance Eligibility: the same calculation RBP's driver advance uses, on the allocated driver's saved salary.
  * Calculation only - nothing is saved and no advance transaction is created.
  */
-export async function checkAdvanceEligibility(tvId: string, workingDaysRaw: unknown) {
-  const ctx = await projectContext(tvId);
+export async function checkAdvanceEligibility(tvId: string, workingDaysRaw: unknown, driverId?: string) {
+  const ctx = await projectContext(tvId, undefined, driverId);
   const n = typeof workingDaysRaw === "string" && /^\d+$/.test(workingDaysRaw.trim()) ? Number(workingDaysRaw.trim()) : NaN;
   if (!isValidWorkingDays(n)) throw new AppError(`Overall working days must be a whole number between 1 and ${MAX_WORKING_DAYS}`, 400);
   const d: any = await Driver.findById(ctx._raw.driver).select("driverNumber driverName salary").lean();

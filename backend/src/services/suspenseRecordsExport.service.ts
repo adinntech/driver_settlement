@@ -147,8 +147,8 @@ const campaignFrom = (proj: any): string | null => (proj?.projectType === "ROADS
 const projectName = (proj: any, client: string, trackup: string) => (proj?.projectType === "ROADSHOW" ? `${client} Roadshow` : `${client} Signage – ${trackup}`);
 
 /** From the Final Settlement form (not saved yet): the project vehicle's current driver, as the form's popup. */
-async function ofProject(tvId: string) {
-  const ctx: any = await projectContext(tvId);
+async function ofProject(tvId: string, driverId?: string) {
+  const ctx: any = await projectContext(tvId, undefined, driverId);
   const proj: any = await TrackingProject.findById(ctx._raw.project).lean();
   const { rows, total } = await suspenseFor(tvId, ctx._raw.driver, campaignFrom(proj));
   const client = ctx.clientName ?? "";
@@ -180,5 +180,5 @@ async function build(r: { head: SuspenseHead; rows: SuspenseRow[]; total: number
     ? { name: `${r.file}-Suspense-Amount.pdf`, buffer: await renderSuspensePdf(r.head, r.rows, r.total) }
     : { name: `${r.file}-Suspense-Amount.xlsx`, buffer: await renderSuspenseExcel(r.head, r.rows, r.total) };
 }
-export const projectSuspenseExport = async (tvId: string, kind: Kind) => build(await ofProject(tvId), kind);
+export const projectSuspenseExport = async (tvId: string, kind: Kind, driverId?: string) => build(await ofProject(tvId, driverId), kind);
 export const settlementSuspenseExport = async (id: string, kind: Kind) => build(await ofSettlement(id), kind);

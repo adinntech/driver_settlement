@@ -76,6 +76,10 @@ export interface SettlementContext {
   existingFinal: { paymentNumber: string; status: string } | null;
   suspense?: SuspenseRecords;
   historicalSource?: boolean;
+  driverId?: string;
+  replaced?: boolean; // the driver was replaced (Change Driver); entries are saved for them by id
+  /** Set when a driver change splits the campaign: the days this driver worked on the vehicle. */
+  driverPeriod?: { ranges: { from: string; to: string }[]; days: number; weekdays: number; sundays: number } | null;
   dailyReferences?: DailyReference[]; // every daily payment of this project vehicle that counts, with its UTR / reference
   carried?: { total: number; sources: { sourceId: string; reference: string; pifNumber: string; vehicleNo: string | null; amount: number }[] };
   carryForward?: { _id: string; amount: number; markedBy: string; markedAt: string } | null;
@@ -162,7 +166,7 @@ export interface FinalForm {
 const str = (v: unknown) => (v === null || v === undefined || v === 0 ? "" : String(v));
 export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<string, unknown> | null): FinalForm {
   const due = Number(ctx?.prefill.driverChangeAmount) || 0;
-  const carry = { carriedAvailable: str(ctx?.carried?.total), historicalSource: !!ctx?.historicalSource };
+  const carry = { carriedAvailable: str(ctx?.carried?.total), historicalSource: !!ctx?.historicalSource || !!ctx?.driverPeriod };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const s = saved as any;
   const n = Object.fromEntries(FINAL_NUMBER_FIELDS.map((k) => [k, ""])) as Record<FinalNumberKey, string>;
@@ -187,7 +191,7 @@ export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<stri
   }
   const p: Record<string, unknown> = ctx?.prefill ?? {};
   for (const k of FINAL_NUMBER_FIELDS) n[k] = str(p[k]);
-  const days = ctx ? campaignDays(ctx) : null;
+  const days = ctx ? ctx.driverPeriod ? { onRoadDays: ctx.driverPeriod.weekdays, onRoadSundays: ctx.driverPeriod.sundays } : campaignDays(ctx) : null;
   if (days) Object.assign(n, { onRoadDays: str(days.onRoadDays), onRoadSundays: str(days.onRoadSundays) });
   return {
     jsNumber: String(p.jsNumber ?? ""), location: String(p.location ?? ""), reportingDate: String(p.reportingDate ?? ctx?.campaign.fromDate ?? ""), travelDetails: "", n, expenses: [],

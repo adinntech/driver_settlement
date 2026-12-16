@@ -23,8 +23,9 @@ function paymentsText(r: any): string {
   if (p.count && p.pending) parts.push(`${p.pending} pending RSOM`);
   if (p.count && p.rejected) parts.push(`${p.rejected} rejected`);
   if (p.count && p.lastPaidUpTo) parts.push(`up to ${day(p.lastPaidUpTo)}`);
-  const final = r.finalSettlement;
-  return parts.join(" · ") + (final ? ` · Final ${final.paymentNumber} · ${STATUS[final.status] ?? final.status}` : "");
+  const finals: any[] = r.finalSettlements ?? [];
+  const text = (f: any) => ` · Final ${f.paymentNumber}${finals.length > 1 && f.driverName ? ` (${f.driverName})` : ""} · ${STATUS[f.status] ?? f.status}`;
+  return parts.join(" · ") + finals.map(text).join("");
 }
 
 /** Column order = the On Road Vehicles table (without its selection and action columns). */

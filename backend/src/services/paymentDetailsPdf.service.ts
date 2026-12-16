@@ -144,8 +144,8 @@ const campaignFrom = (proj: any): string | null => (proj?.projectType === "ROADS
 const fileName = (vehicleNo: unknown) => `payment-details-${String(vehicleNo ?? "vehicle").replace(/[^A-Za-z0-9]/g, "")}.pdf`;
 
 /** From the Final Settlement form, with the driver's full account number. */
-export async function paymentDetailsPdf(tvId: string): Promise<{ name: string; buffer: Buffer }> {
-  const ctx = await projectContext(tvId);
+export async function paymentDetailsPdf(tvId: string, driverId?: string): Promise<{ name: string; buffer: Buffer }> {
+  const ctx = await projectContext(tvId, undefined, driverId);
   const [proj, driver]: any[] = await Promise.all([TrackingProject.findById(ctx._raw.project).lean(), Driver.findById(ctx._raw.driver).lean()]);
   const { groups } = await suspenseFor(tvId, ctx._raw.driver, campaignFrom(proj));
   const buffer = await renderPaymentDetails({

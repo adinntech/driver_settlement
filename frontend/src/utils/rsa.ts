@@ -7,6 +7,7 @@ export interface RsaOptions { expenseOptions: ExpenseOption[]; dieselPaymentMode
 export interface RsaProjectRow {
   trackingVehicle: string; allotment: string; projectCode?: string | null; trackupNumber: string; pifNumber: string; projectType: "ROADSHOW" | "SIGNAGE"; clientName: string;
   projectName: string | null; vehicleNo: string | null; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null; campaignFromDate: string | null; campaignToDate: string | null;
+  driverId?: string; replaced?: boolean;
   approvedBudgetAmount: number | null; budgetVersion: number | null; requestedVehicleType?: string | null; vehicleAllottedAt: string | null; driverAssignedAt: string | null; allotmentStatus: string;
   paymentCount: number; paymentStatus: "PENDING" | "ENTERED"; lastPaymentAt: string | null;
 }

@@ -13,6 +13,9 @@ import { ENTRY_PAYMENT_MODES, PAYMENT_MODE_LABEL, SettlementPayment, SettlementP
 import { TrackingProject } from "../models/TrackingProject.js";
 import { AppError } from "../utils/AppError.js";
 import { pendingDriverChange } from "./driverChangeDeduction.js";
+import { clipRanges, driverPeriod, summarise, type DriverPeriod } from "./driverPeriods.js";
+import { kmAllowance } from "../utils/kmAllowance.js";
+import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { suspenseFor } from "./paymentDetailsPdf.service.js";
 import { countedHistorical, describeHistorical } from "../models/HistoricalSuspense.js";
 import { SuspenseCarryForward } from "../models/SuspenseCarryForward.js";
@@ -105,9 +108,18 @@ const campaignOf = (proj: any) => {
   };
 };
 
+/** The campaign as one driver sees it: their own dates, days and KM allowance. */
+const campaignFor = (camp: ReturnType<typeof campaignOf>, period: DriverPeriod | null) => (!period || !period.from ? camp : {
+  ...camp, fromDate: period.from, toDate: period.to, totalDays: period.days,
+  km: camp.km ? kmAllowance(camp.km.kmPerDay, period.days, camp.km.extraKmAllowed, camp.km.extraKmAllotted) : camp.km,
+});
+function assertWorked(period: DriverPeriod | null, name: unknown) {
+  if (period && !period.days) throw new AppError(`${name} has no working days in this campaign: they were changed before their first day`, 409);
+}
+
 /** Read-only context of an eligible project vehicle (approved current budget + allotted driver), with prefill values. */
-export async function settlementContext(tvId: string) {
-  const ctx = await projectContext(tvId);
+export async function settlementContext(tvId: string, driverId?: string) {
+  const ctx = await projectContext(tvId, undefined, driverId);
   const [proj, budget, driver]: any[] = await Promise.all([
     TrackingProject.findById(ctx._raw.project).lean(),
     Budget.findOne({ vehicle: tvId }).lean().then(approvedBudget),
@@ -116,7 +128,13 @@ export async function settlementContext(tvId: string) {
   const camp = campaignOf(proj);
   const bd = budget?.data ?? {};
   const perDay = (amt: unknown, unit: unknown, days: number) => (unit === "PER_CAMPAIGN" && days ? Math.round((Number(amt) / days) * 100) / 100 : Number(amt) || 0);
+  const period = await driverPeriod(tvId, ctx._raw.driver, camp);
+  assertWorked(period, ctx.driver.driverName);
   const days = Number(bd.numberOfDays) || camp.totalDays || 0;
+  // a driver's own days for the KM estimate, and the previous driver's Closing KM as this one's Opening KM
+  const kmDays = period ? period.days : days;
+  const totalKm = period ? (Number(bd.estimatedKmPerDay) || (days ? Number(bd.totalKm) / days : 0) || 0) * kmDays : Number(bd.totalKm) || (Number(bd.estimatedKmPerDay) || 0) * days;
+  const handover: any = period ? await SettlementPayment.findOne({ category: "FINAL", trackingVehicle: tvId, driver: { $ne: ctx._raw.driver }, status: { $ne: "REJECTED" }, toDate: { $lt: period.from } }).sort({ toDate: -1, submittedAt: -1 }).select("data.fuel.closingKm").lean() : null;
   const driverChange = await pendingDriverChange(ctx._raw.driver);
   const [advances, dailyAdvances, existingFinal, rsaEntries, suspense, carry, history, references]: any[] = await Promise.all([
     DriverAdvance.find({ driver: ctx._raw.driver, ...businessRange("advanceOn", "submittedAt", { $gte: new Date(`${camp.fromDate ?? "1970-01-01"}T00:00:00+05:30`) }) }).select("finalAdvanceAmount workingDays advanceOn submittedAt submittedBy").sort({ submittedAt: 1 }).lean(),
@@ -130,16 +148,18 @@ export async function settlementContext(tvId: string) {
       .select("paymentNumber category status fromDate amount driver driverName completion data.cashInHand").sort({ fromDate: 1 }).lean(),
     dailyReferences(tvId),
   ]);
+  const own = period ? references.filter((r: any) => r.driverNumber === ctx.driver.driverNumber) : references;
   const shown = history.filter((p: any) => p.category === "FINAL" || carry.historicalSource);
   return {
     trackingVehicle: ctx.trackingVehicle, trackupNumber: ctx.trackupNumber, pifNumber: ctx.pifNumber, clientName: ctx.clientName, projectType: ctx.projectType,
     vehicleNo: ctx.vehicle.vehicleNo, driverNumber: ctx.driver.driverNumber, driverName: ctx.driver.driverName, approvedBudgetAmount: ctx.approvedBudgetAmount, budgetVersion: ctx.budgetVersion,
-    campaign: { ...camp, jsNumber: ctx.trackupNumber }, // the system-issued Job Sheet No
+    driverId: ctx._raw.driver, replaced: ctx.replaced, driverPeriod: period,
+    campaign: { ...campaignFor(camp, period), jsNumber: ctx.trackupNumber }, // the system-issued Job Sheet No
     bank: { accountName: driver?.accountName ?? null, bankName: driver?.bankName ?? null, ifscCode: driver?.ifscCode ?? null, accountNumber: driver?.accountNumber ?? null },
     existingFinal: existingFinal ? { paymentNumber: existingFinal.paymentNumber, status: existingFinal.status } : null,
     suspense: { rows: suspense.rows, total: suspense.total }, // every line behind prefill.suspenseAmount
     ...carry,
-    dailyReferences: references,
+    dailyReferences: own,
     // the driver advances and the on-road report (existing payment records of this driver on this vehicle)
     advances: advances.map((a: any) => ({ source: "Driver Advance", date: a.advanceOn ?? a.submittedAt, amount: a.finalAdvanceAmount ?? 0, note: `${a.workingDays} working days · ${a.submittedBy}` })),
     // previous payments of this project vehicle: daily settlements (any status but rejected) and the RSA payment entries
@@ -166,8 +186,9 @@ export async function settlementContext(tvId: string) {
     prefill: {
       jsNumber: ctx.trackupNumber, location: camp.location, reportingDate: camp.reportingDate,
       estimatedKmPerDay: Number(bd.estimatedKmPerDay) || 0, fixedMileage: Number(bd.mileage) || 0,
-      estimatedBudget: budget?.total ?? 0, estimatedKm: Number(bd.totalKm) || (Number(bd.estimatedKmPerDay) || 0) * days,
-      estimatedFuel: Number(bd.mileage) ? Math.round((((Number(bd.totalKm) || (Number(bd.estimatedKmPerDay) || 0) * days) / Number(bd.mileage)) * 100)) / 100 : 0,
+      estimatedBudget: budget?.total ?? 0, estimatedKm: Math.round(totalKm * 100) / 100,
+      estimatedFuel: Number(bd.mileage) ? Math.round((totalKm / Number(bd.mileage)) * 100) / 100 : 0,
+      ...(handover?.data?.fuel?.closingKm ? { openingKm: handover.data.fuel.closingKm } : {}),
       perDaySalary: perDay(bd.salaryAmount, bd.salaryUnit, days) || Number(driver?.salary) || 0, perDayFood: perDay(bd.foodAmount, bd.foodUnit, days),
       driverChangeAmount: driverChange.amount, suspenseAmount: suspense.total,
     },
@@ -209,12 +230,20 @@ export async function dailyReferences(tvId: string) {
 }
 
 /** No Final Settlement while a daily payment of the project vehicle has neither a UTR nor a Payment Reference. */
-async function assertReferencesComplete(tvId: string) {
-  const missing = (await dailyReferences(tvId)).filter((p) => !p.reference);
+async function assertReferencesComplete(tvId: string, driver: string) {
+  // after a driver change each driver settles on their own daily payments
+  const scoped = await driverPeriod(tvId, driver, campaignOf(await projectOfVehicle(tvId)));
+  const mine = scoped ? new Set((await SettlementPayment.find({ trackingVehicle: tvId, driver, category: "DAILY" }).distinct("_id")).map(String)) : null;
+  const missing = (await dailyReferences(tvId)).filter((p) => !p.reference && (!mine || mine.has(p._id)));
   if (!missing.length) return;
   const shown = missing.slice(0, 5).map((p) => `${p.paymentNumber} (${p.date}, ₹${p.amount})`).join(", ");
   throw new AppError(`${missing.length} daily payment(s) of this project vehicle have no UTR / Payment Reference: ${shown}${missing.length > 5 ? ", …" : ""}. Add the references before the final settlement`, 409);
 }
+
+const projectOfVehicle = async (tvId: string) => {
+  const tv: any = await TrackingVehicle.findById(tvId).select("project").lean();
+  return TrackingProject.findById(tv?.project).lean();
+};
 
 /** One writer at a time per project vehicle, taken innermost: a daily payment cannot slip in while a final settlement is checked. */
 export const referenceGate = <T>(tvId: string, fn: () => Promise<T>) => withLock(`REFGATE:${tvId}`, fn);
@@ -330,8 +359,8 @@ export async function listSettlements(q: ListQuery, role: RoleKey) {
 
 // ------------------------------------------------------------------------------------------------ submit / resubmit
 
-async function snapshotRefs(tvId: string) {
-  const ctx = await projectContext(tvId);
+async function snapshotRefs(tvId: string, driverId?: string) {
+  const ctx = await projectContext(tvId, undefined, driverId);
   const [proj, budget, driver]: any[] = await Promise.all([
     TrackingProject.findById(ctx._raw.project).lean(), Budget.findOne({ vehicle: tvId }).select("_id").lean(), Driver.findById(ctx._raw.driver).lean(),
   ]);
@@ -390,17 +419,25 @@ function buildDaily(input: unknown, projectType: string, camp: { fromDate: strin
   return { data, key: v.data.idempotencyKey, fromDate: v.data.fromDate, toDate: v.data.toDate, amount: data.totalPayable };
 }
 
-function buildFinal(input: unknown, camp: ReturnType<typeof campaignOf>, jsNumber: string) {
-  if (!camp.fromDate || !camp.toDate) throw new AppError("The campaign period of this project is not set", 409);
-  const p = finalPeriod(input, { fromDate: camp.fromDate, toDate: camp.toDate, totalDays: camp.totalDays });
+function buildFinal(input: unknown, project: ReturnType<typeof campaignOf>, jsNumber: string, period: DriverPeriod | null) {
+  if (!project.fromDate || !project.toDate) throw new AppError("The campaign period of this project is not set", 409);
+  const camp = campaignFor(project, period);
+  const p = finalPeriod(input, { fromDate: camp.fromDate!, toDate: camp.toDate!, totalDays: camp.totalDays });
   if (p.errors.length) throw new AppError(p.errors.join("; "), 400);
-  const { fromDate, toDate, totalDays, days } = p.period;
+  const { fromDate, toDate } = p.period;
+  let { totalDays, days } = p.period;
+  if (period) {
+    if (fromDate < period.from! || toDate > period.to!) throw new AppError(`This driver worked on this vehicle from ${period.from} to ${period.to}; the settlement period must be within those dates`, 400);
+    days = totalDays = summarise(clipRanges(period.ranges, fromDate, toDate), project.sundayHalt).days;
+    if (!days) throw new AppError("This driver has no working days in the chosen period", 400);
+  }
   // on-road days and Sundays fit inside the campaign calendar. Reporting Date is read-only: the project's, never the browser's.
   const v = validateFinalInput({ ...(input && typeof input === "object" ? input : {}), reportingDate: undefined }, { totalDays: days, allowSuspenseExcess: true });
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
-  v.data.reportingDate = camp.reportingDate ?? camp.fromDate;
+  v.data.reportingDate = project.reportingDate ?? project.fromDate;
   v.data.jsNumber = jsNumber; // read-only like the Reporting Date
-  const data = finalData(v.data, { fromDate, toDate, totalDays, km: camp.km }); // the KM allowance stays the project's
+  const data: any = finalData(v.data, { fromDate, toDate, totalDays, km: camp.km }); // the KM allowance stays the project's
+  if (period) data.driverPeriod = period.ranges;
   return { data, key: v.data.idempotencyKey, fromDate, toDate, amount: data.netAmount };
 }
 
@@ -479,13 +516,14 @@ async function applyDriverChange(data: any, input: unknown, driverId: string, ex
 async function applySuspense(built: { data: any; amount: number }, input: unknown, trackingVehicle: string, driver: string, campaignFrom: string | null, exceptId?: string) {
   const { data } = built;
   const { total, advances } = await suspenseFor(trackingVehicle, driver, campaignFrom);
+  const split = !!data.driverPeriod; // after a driver change, suspense above the salary is carried to the driver's next settlement
   if (Math.round(data.suspenseAmount * 100) !== Math.round(total * 100))
     throw new AppError(`The Suspense Amount for this driver and vehicle is now ${total}; reload the form`, 409);
   const [sources, historical] = await Promise.all([openSources(driver, exceptId), isHistoricalSource(trackingVehicle, driver)]);
   const waiting = sources.reduce((s, x) => s + Math.round(x.amount * 100), 0);
   if (Math.round(Number((input as any)?.carriedAvailable ?? 0) * 100) !== waiting)
     throw new AppError(`The carried forward suspense for this driver is now ${waiting / 100}; reload the form`, 409);
-  settleSuspense(data, { historical, sources, advanceIds: advances.map((a) => a.advance) });
+  settleSuspense(data, { split, historical, sources, advanceIds: advances.map((a) => a.advance) });
   built.amount = data.netAmount;
   // what later settlements already recovered from this one must stay covered
   const recovered = exceptId ? (await claimsOf(driver)).get(exceptId)?.paise ?? 0 : 0;
@@ -501,8 +539,11 @@ export async function submitSettlement(category: PaymentCategory, tvId: string, 
   if (category !== "DAILY" && category !== "FINAL") throw new AppError("Unknown payment category", 400);
   if (!ENTRY_ROLES.includes(role)) throw new AppError("Only RBP or RSA can enter driver payments", 403);
   const entryRole = role;
-  const { ctx, camp, refs } = await snapshotRefs(tvId);
-  const built = category === "DAILY" ? buildDaily(input, ctx.projectType, camp) : buildFinal(input, camp, ctx.trackupNumber);
+  const asked = (input as { driverId?: unknown } | null)?.driverId;
+  const { ctx, camp, refs } = await snapshotRefs(tvId, typeof asked === "string" && asked ? asked : undefined);
+  const period = await driverPeriod(tvId, refs.driver, camp);
+  assertWorked(period, refs.driverName);
+  const built = category === "DAILY" ? buildDaily(input, ctx.projectType, campaignFor(camp, period)) : buildFinal(input, camp, ctx.trackupNumber, period);
   const same: any = await SettlementPayment.findOne({ idempotencyKey: built.key }).lean();
   if (same) {
     if (String(same.trackingVehicle) !== tvId || same.category !== category) throw new AppError("This submission key was already used", 409);
@@ -523,7 +564,7 @@ export async function submitSettlement(category: PaymentCategory, tvId: string, 
       const dup: any = await SettlementPayment.findOne({ category: "FINAL", trackingVehicle: tvId, driver: refs.driver }).select("paymentNumber status").lean();
       if (dup) throw new AppError(`A final settlement (${dup.paymentNumber}, ${dup.status.toLowerCase()}) already exists for this driver on this vehicle${dup.status === "REJECTED" ? "; correct and resubmit it" : ""}`, 409);
       await applyDriverChange(built.data, input, refs.driver);
-      await assertReferencesComplete(tvId);
+      await assertReferencesComplete(tvId, refs.driver);
       await applySuspense(built, input, tvId, refs.driver, camp.fromDate);
     }
     return inTxn(async (session) => {
@@ -561,18 +602,20 @@ export async function resubmitSettlement(id: string, input: unknown, username: s
   if (p.status !== "REJECTED") throw new AppError("Only a rejected payment can be corrected and resubmitted", 409);
   const note = typeof comment === "string" ? comment.trim() : "";
   if (note.length > 500 || (note && !SAFE_TEXT.test(note))) throw new AppError("Resubmission comment is invalid (max 500 characters)", 400);
-  const { ctx, camp } = await snapshotRefs(String(p.trackingVehicle));
+  const { ctx, camp } = await snapshotRefs(String(p.trackingVehicle), String(p.driver));
+  const period = await driverPeriod(String(p.trackingVehicle), String(p.driver), camp);
+  assertWorked(period, p.driverName);
   if (String(ctx._raw.driver) !== String(p.driver) || String(ctx._raw.allotment) !== String(p.allotment))
     throw new AppError("The driver or allotment of this project vehicle has changed since this entry; create a new entry instead", 409);
   const body = { ...(input && typeof input === "object" ? input : {}), idempotencyKey: `resubmit-${id}-${p.version + 1}` };
-  const built = p.category === "DAILY" ? buildDaily(body, p.projectType, camp, { fromDate: p.fromDate, toDate: p.toDate }) : buildFinal(body, camp, p.trackupNumber);
+  const built = p.category === "DAILY" ? buildDaily(body, p.projectType, campaignFor(camp, period), { fromDate: p.fromDate, toDate: p.toDate }) : buildFinal(body, camp, p.trackupNumber, period);
   let upd: any;
   try {
     upd = await withLock(payLock(p.category, String(p.trackingVehicle), String(p.driver)), () => referenceGate(String(p.trackingVehicle), async () => {
     await assertNotCarried(String(p.trackingVehicle), String(p.driver));
     if (p.category === "DAILY") await assertNotInPreviousData(String(p.trackingVehicle), String(p.driver), samePayment(built));
     else {
-      await assertReferencesComplete(String(p.trackingVehicle));
+      await assertReferencesComplete(String(p.trackingVehicle), String(p.driver));
       await applyDriverChange(built.data, input, String(p.driver), id);
       await applySuspense(built, input, String(p.trackingVehicle), String(p.driver), camp.fromDate, id);
     }
@@ -670,6 +713,7 @@ export async function finalEditContext(id: string, user: { role: RoleKey }) {
   const tvId = String(p.trackingVehicle);
   const driver = String(p.driver);
   const camp = campaignOf(await TrackingProject.findById(p.project).lean());
+  const period = await driverPeriod(tvId, driver, camp);
   const [suspense, driverChange, daily, carry]: any[] = await Promise.all([
     suspenseFor(tvId, driver, camp.fromDate),
     pendingDriverChange(driver, id),
@@ -681,7 +725,8 @@ export async function finalEditContext(id: string, user: { role: RoleKey }) {
     context: {
       trackingVehicle: tvId, trackupNumber: p.trackupNumber, pifNumber: p.pifNumber ?? null, clientName: p.clientName ?? null, projectType: p.projectType,
       vehicleNo: p.vehicleNo ?? null, driverNumber: p.driverNumber ?? null, driverName: p.driverName ?? null,
-      campaign: { ...camp, jsNumber: p.trackupNumber },
+      driverId: driver, driverPeriod: period,
+      campaign: { ...campaignFor(camp, period), jsNumber: p.trackupNumber },
       bank: shape(p).bank ?? { accountName: null, bankName: null, ifscCode: null, accountNumber: null },
       existingFinal: null,
       suspense: { rows: suspense.rows, total: suspense.total },
@@ -706,7 +751,7 @@ export async function editFinalSettlement(id: string, input: unknown, user: { us
   const stale = "This settlement was changed; refresh before editing";
   if (Number(b.version) !== p.version) throw new AppError(stale, 409);
   const camp = campaignOf(await TrackingProject.findById(p.project).lean());
-  const built = buildFinal({ ...b, idempotencyKey: `edit-${id}-${p.version + 1}` }, camp, p.trackupNumber);
+  const built = buildFinal({ ...b, idempotencyKey: `edit-${id}-${p.version + 1}` }, camp, p.trackupNumber, await driverPeriod(String(p.trackingVehicle), String(p.driver), camp));
   await withLock(payLock("FINAL", String(p.trackingVehicle), String(p.driver)), async () => {
     await applyDriverChange(built.data, input, String(p.driver), id);
     await applySuspense(built, input, String(p.trackingVehicle), String(p.driver), camp.fromDate, id);
