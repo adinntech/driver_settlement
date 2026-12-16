@@ -67,7 +67,7 @@ export async function listOnRoadVehicles(q: OnRoadQuery, all = false) {
     {
       $lookup: {
         from: SettlementPayment.collection.name, let: { tv: "$trackingVehicle" },
-        pipeline: [{ $match: { $expr: { $and: [{ $eq: ["$trackingVehicle", "$$tv"] }, { $eq: ["$category", "FINAL"] }] } } }, { $sort: { submittedAt: -1 } }, { $limit: 1 }, { $project: { paymentNumber: 1, status: 1 } }],
+        pipeline: [{ $match: { $expr: { $and: [{ $eq: ["$trackingVehicle", "$$tv"] }, { $eq: ["$category", "FINAL"] }] } } }, { $sort: { submittedAt: -1 } }, { $limit: 10 }, { $project: { paymentNumber: 1, status: 1, driverName: 1 } }],
         as: "final",
       },
     },
@@ -88,7 +88,7 @@ export async function listOnRoadVehicles(q: OnRoadQuery, all = false) {
   const items = docs.map((x: any) => {
     const pay = x.pay?.[0];
     return {
-      clearanceId: String(x._id), historical: !!x.historical, finalSettlement: finalOf(x), trackingVehicle: String(x.trackingVehicle), allotment: String(x.allotment),
+      clearanceId: String(x._id), historical: !!x.historical, finalSettlement: finalOf(x), finalSettlements: (x.final ?? []).map((p: any) => ({ paymentNumber: p.paymentNumber, status: p.status, driverName: p.driverName ?? null })), trackingVehicle: String(x.trackingVehicle), allotment: String(x.allotment),
       trackupNumber: x.trackupNumber, pifNumber: x.pifNumber, projectType: x.proj?.projectType ?? x.projectType ?? null,
       clientName: x.clientName ?? x.proj?.clientName ?? null, projectName: x.projectName ?? null, vehicleNo: x.vehicleNo ?? null, requestedVehicleType: x.a?.requestedVehicleType ?? x.requestedVehicleType ?? null,
       driverNumber: x.driverNumber ?? null, driverName: x.driverName ?? null,

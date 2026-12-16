@@ -18,6 +18,7 @@ export interface OnRoadRow {
   deliveredOn?: string | null;
   historical?: boolean; // a Historical allotment: never delivered
   finalSettlement?: { paymentNumber: string; status: string } | null;
+  finalSettlements?: { paymentNumber: string; status: string; driverName: string | null }[];
   clearanceId: string; trackingVehicle: string; allotment: string; projectCode?: string | null; trackupNumber: string; pifNumber: string;
   projectType: string | null; clientName: string | null; projectName: string | null; vehicleNo: string | null; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null;
   campaignFromDate: string | null; campaignToDate: string | null; deliveredAt: string | null; deliveredBy: string | null;
@@ -126,7 +127,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
                     <td>{r.driverName ?? "—"}{r.driverNumber ? <small className="muted"> · {r.driverNumber}{r.oldDriverCode ? ` (Old: ${r.oldDriverCode})` : ""}</small> : null}</td>
                     <td>{r.campaignFromDate ? `${formatDate(r.campaignFromDate)} → ${formatDate(r.campaignToDate)}` : "—"}</td>
                     <td><div className="av-cell"><span>{formatDateTime(r.deliveredOn ?? r.deliveredAt)}</span>{r.deliveredBy && <small>by {r.deliveredBy}</small>}</div></td>
-                    <td>{dailyPaymentText(r.dailyPayments)}{r.finalSettlement && <><br /><small className="muted">Final {r.finalSettlement.paymentNumber} · {STATUS_LABEL[r.finalSettlement.status as SettlementStatus]}</small></>}</td>
+                    <td>{dailyPaymentText(r.dailyPayments)}{(r.finalSettlements ?? []).map((x, _, all) => <span key={x.paymentNumber}><br /><small className="muted">Final {x.paymentNumber}{all.length > 1 && x.driverName ? ` (${x.driverName})` : ""} · {STATUS_LABEL[x.status as SettlementStatus]}</small></span>)}</td>
                     <td>
                       <div className="inline row-actions">
                         <Link href={dailyPaymentHref(role, r.trackingVehicle)} className="btn btn-primary btn-sm">+ Daily Vehicle Payment</Link>

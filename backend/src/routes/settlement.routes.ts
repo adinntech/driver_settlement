@@ -49,7 +49,7 @@ router.get("/options", ALL, wrap(async (_req, res) => void ok(res, "Options fetc
 // ---- RBP: project picker + read-only side panels + submit
 const ENTRY = requireRole("RBP", "RSA"); // the shared Driver Payments module
 router.get("/projects", ENTRY, wrap(async (req, res) => {
-  ok(res, "Eligible projects fetched", await listEligibleProjects({ q: q(req.query.q), projectType: q(req.query.projectType), page: n(req.query.page), limit: n(req.query.limit), forFinal: req.query.kind === "final", historical: req.query.historical === "true" }));
+  ok(res, "Eligible projects fetched", await listEligibleProjects({ q: q(req.query.q), projectType: q(req.query.projectType), page: n(req.query.page), limit: n(req.query.limit), replacedDrivers: true, forFinal: req.query.kind === "final", historical: req.query.historical === "true" }));
 }));
 // On Road Vehicles tab (RBP + RSA): delivered vehicles still on road; daily payments open the existing entry form below.
 router.get("/on-road", ENTRY, wrap(async (req, res) => {
@@ -58,7 +58,7 @@ router.get("/on-road", ENTRY, wrap(async (req, res) => {
 router.get("/on-road/export", ENTRY, wrap(async (req, res) => {
   sendFile(res, await onRoadWorkbook({ q: q(req.query.q), projectType: q(req.query.projectType) }));
 }));
-router.get("/projects/:tvId", ENTRY, wrap(async (req, res) => void ok(res, "Project fetched", await settlementContext(String(req.params.tvId)))));
+router.get("/projects/:tvId", ENTRY, wrap(async (req, res) => void ok(res, "Project fetched", await settlementContext(String(req.params.tvId), q(req.query.driver)))));
 // Previous Data (historical suspense): RBP and RSA read; only RSA writes.
 const RSA_ONLY = requireRole("RSA");
 const tv = (req: Request) => String(req.params.tvId);
@@ -77,9 +77,9 @@ router.get("/projects/:tvId/carry-forward", ENTRY, wrap(async (req, res) => void
 router.post("/projects/:tvId/carry-forward", RSA_ONLY, wrap(async (req, res) => void ok(res, "Suspense marked for carry forward", await markCarryForward(tv(req), req.user!.username, req.user!.role), 201)));
 router.post("/carry-forward/:id/cancel", RSA_ONLY, wrap(async (req, res) => void ok(res, "Carry forward cancelled", await cancelCarryForward(String(req.params.id), req.body?.reason, req.user!.username, req.user!.role))));
 router.get("/projects/:tvId/budget", ENTRY, wrap(async (req, res) => void ok(res, "Budget fetched", await viewBudget(String(req.params.tvId)))));
-router.get("/projects/:tvId/driver", ENTRY, wrap(async (req, res) => void ok(res, "Driver fetched", await viewDriver(String(req.params.tvId)))));
+router.get("/projects/:tvId/driver", ENTRY, wrap(async (req, res) => void ok(res, "Driver fetched", await viewDriver(String(req.params.tvId), q(req.query.driver)))));
 router.get("/projects/:tvId/payments-pdf", ENTRY, wrap(async (req, res) => {
-  const r = await paymentDetailsPdf(String(req.params.tvId));
+  const r = await paymentDetailsPdf(String(req.params.tvId), q(req.query.driver));
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="${r.name}"`);
   res.setHeader("Cache-Control", "no-store");
@@ -88,10 +88,10 @@ router.get("/projects/:tvId/payments-pdf", ENTRY, wrap(async (req, res) => {
 router.get("/projects/:tvId/suspense-records-:kind", ENTRY, wrap(async (req, res) => {
   const kind = String(req.params.kind);
   if (kind !== "pdf" && kind !== "excel") throw new AppError("Not found", 404);
-  sendFile(res, await projectSuspenseExport(String(req.params.tvId), kind));
+  sendFile(res, await projectSuspenseExport(String(req.params.tvId), kind, q(req.query.driver)));
 }));
 router.get("/projects/:tvId/advance-eligibility", ENTRY, wrap(async (req, res) => {
-  ok(res, "Advance eligibility calculated", await checkAdvanceEligibility(String(req.params.tvId), req.query.workingDays));
+  ok(res, "Advance eligibility calculated", await checkAdvanceEligibility(String(req.params.tvId), req.query.workingDays, q(req.query.driver)));
 }));
 for (const [path, category] of [["daily", "DAILY"], ["final", "FINAL"]] as const)
   router.post(`/projects/:tvId/${path}`, ENTRY, wrap(async (req, res) => {

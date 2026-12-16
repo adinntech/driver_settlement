@@ -113,7 +113,7 @@ export const driverLabel = (d: { driverNumber?: string | null; driverName?: stri
 export function validateAssignDriverForm(driverId: string): string[] {
   return driverId ? [] : ["Select an available driver"];
 }
-export interface ChangeDriverForm { driverId: string; reason: string; remarks: string; attachments: Attachment[]; travelAmountDeduction: string }
+export interface ChangeDriverForm { driverId: string; reason: string; remarks: string; attachments: Attachment[]; travelAmountDeduction: string; completedDay?: "" | "YES" | "NO" }
 export const emptyChangeDriverForm = (): ChangeDriverForm => ({ driverId: "", reason: "", remarks: "", attachments: [], travelAmountDeduction: "" });
 export function validateChangeDriverForm(f: ChangeDriverForm, currentDriverId?: string): string[] {
   const e: string[] = [];
@@ -128,7 +128,7 @@ export function validateChangeDriverForm(f: ChangeDriverForm, currentDriverId?: 
 }
 /** The url is computed by the server and never sent back. */
 export const toChangeDriverPayload = (f: ChangeDriverForm) => ({
-  driverId: f.driverId, reason: f.reason.trim(), remarks: f.remarks, travelAmountDeduction: deductionValue(f.travelAmountDeduction ?? ""),
+  driverId: f.driverId, reason: f.reason.trim(), remarks: f.remarks, travelAmountDeduction: deductionValue(f.travelAmountDeduction ?? ""), ...(f.completedDay ? { completedDay: f.completedDay === "YES" } : {}),
   attachments: f.attachments.map((a) => ({ storage: a.storage, key: a.key, name: a.name, size: a.size, mimeType: a.mimeType })),
 });
 

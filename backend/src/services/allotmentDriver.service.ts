@@ -222,7 +222,7 @@ export function validateAssignDriver(input: unknown): { errors: string[]; data: 
   return errors.length ? { errors, data: null } : { errors, data: { driverId: b.driverId as string, remarks } };
 }
 
-export function validateChangeDriver(input: unknown): { errors: string[]; data: { driverId: string; reason: string; remarks: string | null; attachments: Attachment[]; travelAmountDeduction: number } | null } {
+export function validateChangeDriver(input: unknown): { errors: string[]; data: { driverId: string; reason: string; remarks: string | null; attachments: Attachment[]; travelAmountDeduction: number; completedDay?: boolean } | null } {
   const b = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const errors: string[] = [];
   if (!validId(b.driverId)) errors.push("Replacement driver is required");
@@ -231,7 +231,10 @@ export function validateChangeDriver(input: unknown): { errors: string[]; data: 
   const attachments = parseAttachments(b.attachments, errors);
   const ded = parseTravelDeduction(b.travelAmountDeduction); // specific to Change Driver; records the amount only
   if (ded.error) errors.push(ded.error);
-  return errors.length || !reason ? { errors, data: null } : { errors, data: { driverId: b.driverId as string, reason, remarks, attachments, travelAmountDeduction: ded.value } };
+  // did the previous driver work the whole day of the change? It decides whose salary that day is.
+  if (b.completedDay !== undefined && typeof b.completedDay !== "boolean") errors.push("Say whether the current driver completed the day of the change");
+  const completedDay = typeof b.completedDay === "boolean" ? { completedDay: b.completedDay } : {};
+  return errors.length || !reason ? { errors, data: null } : { errors, data: { driverId: b.driverId as string, reason, remarks, attachments, travelAmountDeduction: ded.value, ...completedDay } };
 }
 
 const withUrls = (a: any) => ({ ...a, changeAttachments: (a.changeAttachments ?? []).map((x: any) => ({ ...x, url: attachmentUrl(x) })) });
@@ -375,7 +378,7 @@ export async function changeDriver(allotmentId: string, input: unknown, username
   await releaseDriverNow(a.activeDriver, a._id, { username, reason, at: when, auto: false }); // the previous driver is Available Now again
   await logAllotment(a._id, "DRIVER_CHANGED", username, {
     from: eventDriver(a), to: eventDriver(d), vehicleNo: a.vehicleNo, reason: v.data.reason, remarks: v.data.remarks, attachments: v.data.attachments, changedAt: when,
-    travelAmountDeduction: v.data.travelAmountDeduction, fromBank: bankSnapshot(oldBank), toBank: bankSnapshot(newBank),
+    travelAmountDeduction: v.data.travelAmountDeduction, completedDay: v.data.completedDay ?? true, fromBank: bankSnapshot(oldBank), toBank: bankSnapshot(newBank),
   });
   const rows = driverRows(d.availability, driverInUseBlock(a, a._id), d._id, username, `Assigned as replacement for ${a.driverNumber} on vehicle ${a.vehicleNo}: ${v.data.reason}`);
   if (rows.length) await DriverHistory.insertMany(rows);
@@ -401,7 +404,7 @@ async function changeHistoricalDriver(a: any, c: NonNullable<ReturnType<typeof v
   if (!upd) throw new AppError("This allotment was just changed by someone else; the current driver is unchanged, refresh and retry", 409);
   await logAllotment(a._id, "DRIVER_CHANGED", username, {
     from: eventDriver(a), to: eventDriver(d), vehicleNo: a.vehicleNo, reason: c.reason, remarks: c.remarks,
-    attachments: c.attachments, changedAt: when, travelAmountDeduction: c.travelAmountDeduction, historical: true,
+    attachments: c.attachments, changedAt: when, travelAmountDeduction: c.travelAmountDeduction, ...(c.completedDay !== undefined ? { completedDay: c.completedDay } : {}), historical: true,
   });
   return withUrls(upd);
 }

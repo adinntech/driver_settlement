@@ -8,6 +8,7 @@ import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 import { AppError } from "../utils/AppError.js";
 import { businessRange } from "../utils/businessDate.js";
+import { driverPeriod } from "./driverPeriods.js";
 
 /**
  * Historical suspense carry-forward and the advances behind it. No balance is stored:
@@ -94,7 +95,12 @@ export async function advancesFor(trackingVehicle: string, driver: string, campa
   if (!historical) {
     const range = businessRange("advanceOn", "submittedAt", { $gte: startOf(campaignFrom ?? "1970-01-01") });
     const live: any[] = await DriverAdvance.find({ driver, ...range }).sort({ submittedAt: 1 }).lean();
-    return live.filter((a) => !elsewhere.has(String(a._id)));
+    // a driver replaced before the campaign ended: advances after their last day belong to their later work
+    const tvRow: any = await TrackingVehicle.findById(trackingVehicle).select("project").lean();
+    const dates = await campaignDates(tvRow?.project);
+    const period = await driverPeriod(trackingVehicle, driver, { fromDate: dates.from, toDate: dates.to });
+    const until = period?.to && dates.to && period.to < dates.to ? period.to : null;
+    return live.filter((a) => !elsewhere.has(String(a._id)) && (!until || ymd(new Date(a.advanceOn ?? a.submittedAt)) <= until));
   }
 
   const mine = new Set(owners.filter(here).flatMap((o) => o.ids));
@@ -125,11 +131,11 @@ export async function advancesFor(trackingVehicle: string, driver: string, campa
  * Applies the recovery order to a validated final settlement: Gross, normal deductions, its own suspense, then carried amounts
  * (oldest first). Only a historical source may keep an excess of its own. `data` is updated in place.
  */
-export function settleSuspense(data: any, o: { historical: boolean; sources: CarrySource[]; advanceIds: string[] }) {
+export function settleSuspense(data: any, o: { split?: boolean; historical: boolean; sources: CarrySource[]; advanceIds: string[] }) {
   const own = paise(data.suspenseAmount);
   const manual = paise(data.totalDeduction) - own;
   const room = paise(data.gross) - manual;
-  if (room < 0 || (own > room && !o.historical)) throw new AppError("Total deduction and suspense amount are more than the gross amount", 400);
+  if (room < 0 || (own > room && !o.historical && !o.split)) throw new AppError("Total deduction and suspense amount are more than the gross amount", 400);
   const taken = Math.min(own, room);
   let left = room - taken;
   const carried: Record<string, unknown>[] = [];
@@ -141,7 +147,7 @@ export function settleSuspense(data: any, o: { historical: boolean; sources: Car
   }
   const carriedP = room - taken - left;
   data.suspenseAmount = taken / 100;
-  if (o.historical) {
+  if (o.historical || o.split) {
     data.suspenseSource = true;
     if (own > taken) Object.assign(data, { suspenseTotal: own / 100, suspenseExcess: (own - taken) / 100 });
   }
