@@ -20,7 +20,7 @@ import { renderPaymentDetailsExcel } from "./suspenseExcel.js";
  * Driver advances of the campaign are included as before. The Suspense Amount, the popup and the PDF all come from here.
  * Read-only.
  */
-export interface DetailLine { source: string; date: string; description: string; reason: string; paise: number; mode: string; paymentDate: string; refDate: string; refNo: string; bank: string }
+export interface DetailLine { source: string; date: string; description: string; paise: number; mode: string; paymentDate: string; refDate: string; refNo: string; bank: string }
 export interface DetailGroup { date: string; lines: DetailLine[]; paise: number }
 export interface DetailHead { vertical?: string; client: string; vehicle: string; driver: string; accountName: string; accountNo: string; bank: string }
 
@@ -37,7 +37,7 @@ export function paymentGroups(advances: any[], payments: any[]): DetailGroup[] {
   };
   for (const a of advances) {
     const date = ist(a.advanceOn ?? a.submittedAt);
-    add(date, [{ source: "Driver Advance", date, description: `Driver Advance (${a.workingDays} working days)`, reason: "Driver Advance", paise: paiseOf(a.finalAdvanceAmount), mode: "", paymentDate: "", refDate: "", refNo: "", bank: "" }]);
+    add(date, [{ source: "Driver Advance", date, description: `Driver Advance (${a.workingDays} working days)`, paise: paiseOf(a.finalAdvanceAmount), mode: "", paymentDate: "", refDate: "", refNo: "", bank: "" }]);
   }
   for (const p of payments) {
     const c = p.completion;
@@ -48,28 +48,20 @@ export function paymentGroups(advances: any[], payments: any[]): DetailGroup[] {
       paymentDate: c?.paymentDate ?? "", refDate: c?.referenceDate ?? "", refNo: c?.referenceNumber ?? "", bank: c?.bankName ?? "",
     };
     const lines: DetailLine[] = [];
-    const line = (description: string, reason: string, amount: unknown, mode?: string) => {
-      if (paiseOf(amount)) lines.push({ ...paid, mode: paid.mode || mode || "", description, reason, paise: paiseOf(amount) });
+    const line = (description: string, amount: unknown, mode?: string) => {
+      if (paiseOf(amount)) lines.push({ ...paid, mode: paid.mode || mode || "", description, paise: paiseOf(amount) });
     };
-    line("Salary Advance", "Salary Advance", d.salaryAdvance);
-    for (const x of d.dieselEntries ?? []) {
-      const fuel = p.previousDataEntry || p.paymentNumber === "Previous Data" ? "Fuel" : "Diesel";
-      // the reason of a fuel line is where it was bought (the bunk typed with it, without its date), e.g. IOCL
-      line(x.reference ? `Diesel - ${x.reference}` : fuel, String(x.reference ?? "").split(" · ")[0].trim() || fuel, x.amount, x.mode);
-    }
-    line("Food", "Food", d.foodAmount);
-    for (const e of d.expenses ?? []) line(`${e.optionLabel}${e.description ? ` - ${e.description}` : ""}${e.deduct ? " (deduction)" : ""}`, e.optionLabel ?? e.optionKey ?? "Other", e.deduct ? -e.amount : e.amount);
+    line("Salary Advance", d.salaryAdvance);
+    for (const x of d.dieselEntries ?? []) line(x.reference ? `Diesel - ${x.reference}` : p.previousDataEntry || p.paymentNumber === "Previous Data" ? "Fuel" : "Diesel", x.amount, x.mode);
+    line("Food", d.foodAmount);
+    for (const e of d.expenses ?? []) line(`${e.optionLabel}${e.description ? ` - ${e.description}` : ""}${e.deduct ? " (deduction)" : ""}`, e.deduct ? -e.amount : e.amount);
     add(date, lines);
   }
   return groups.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-const COLUMNS = ["Description", "Reason", "Amount", "Mode", "Payment Date", "Check/DD Date", "Check/DD No", "Bank Name"];
-const LEFT = 20, WIDTH = 555, BOTTOM = 810;
-// relative widths: Description and the reference columns need the most room
-const WEIGHTS = [1.6, 1.1, 0.85, 0.8, 0.95, 0.95, 1.1, 1.15];
-const CELLS = WEIGHTS.map((w) => (w / WEIGHTS.reduce((a, b) => a + b, 0)) * WIDTH);
-const CELL_X = CELLS.map((_, i) => LEFT + CELLS.slice(0, i).reduce((a, b) => a + b, 0));
+const COLUMNS = ["Reason", "Amount", "Mode", "Payment Date", "Check/DD Date", "Check/DD No", "Bank Name"];
+const LEFT = 20, WIDTH = 555, CELL = WIDTH / COLUMNS.length, BOTTOM = 810;
 
 export function renderPaymentDetails(head: DetailHead, groups: DetailGroup[]): Promise<Buffer> {
   const doc = new PDFDocument({ size: "A4", margin: 0, info: { Title: "Payment Details", Author: config.companyName } });
@@ -93,7 +85,7 @@ export function renderPaymentDetails(head: DetailHead, groups: DetailGroup[]): P
 
   /** One bordered row, as tall as its longest cell; a new page repeats the column header. */
   const row = (cells: string[], opts: { bold?: boolean[]; header?: boolean } = {}) => {
-    const height = Math.max(...cells.map((t, i) => (font(opts.header || opts.bold?.[i]), doc.heightOfString(t || " ", { width: CELLS[i] - 6 })))) + 8;
+    const height = Math.max(...cells.map((t, i) => (font(opts.header || opts.bold?.[i]), doc.heightOfString(t || " ", { width: CELL - 6 })))) + 8;
     if (y + height > BOTTOM) {
       doc.addPage();
       y = 24;
@@ -101,19 +93,19 @@ export function renderPaymentDetails(head: DetailHead, groups: DetailGroup[]): P
     }
     if (opts.header) doc.rect(LEFT, y, WIDTH, height).fill("#d3d3d3");
     cells.forEach((t, i) => {
-      const x = CELL_X[i];
-      if (!opts.header) doc.lineWidth(0.8).strokeColor("#d3d3d3").rect(x, y, CELLS[i], height).stroke();
+      const x = LEFT + i * CELL;
+      if (!opts.header) doc.lineWidth(0.8).strokeColor("#d3d3d3").rect(x, y, CELL, height).stroke();
       const isTotal = i === 0 && t === "Total";
-      font(opts.header || opts.bold?.[i]).text(t, x + 3, y + 4, { width: CELLS[i] - 6, align: !opts.header && (i === 2 || isTotal) ? "right" : "left" });
+      font(opts.header || opts.bold?.[i]).text(t, x + 3, y + 4, { width: CELL - 6, align: !opts.header && (i === 1 || isTotal) ? "right" : "left" });
     });
     y += height;
   };
 
   row(COLUMNS, { header: true });
   for (const g of groups) {
-    row([dmy(g.date), "", "", "", "", "", "", ""], { bold: [true] });
-    for (const l of g.lines) row([l.source === "Driver Advance" ? l.description : `${l.description} (${l.source})`, l.reason, money(l.paise), l.mode, dmy(l.paymentDate), dmy(l.refDate), l.refNo, l.bank]);
-    row(["Total", "", money(g.paise), "", "", "", "", ""], { bold: [false, false, true] });
+    row([dmy(g.date), "", "", "", "", "", ""], { bold: [true] });
+    for (const l of g.lines) row([l.source === "Driver Advance" ? l.description : `${l.description} (${l.source})`, money(l.paise), l.mode, dmy(l.paymentDate), dmy(l.refDate), l.refNo, l.bank]);
+    row(["Total", money(g.paise), "", "", "", "", ""], { bold: [false, true] });
   }
   if (y + 24 > BOTTOM) {
     doc.addPage();

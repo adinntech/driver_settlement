@@ -313,7 +313,7 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
                   <p className="muted">Suspense Amount saved on this settlement: {formatInr(suspense.data.saved)}</p>
                   <button type="button" className="btn btn-outline btn-sm" onClick={suspensePdf}>Download PDF</button>{" "}
                   <button type="button" className="btn btn-outline btn-sm" onClick={suspenseExcel}>Download Excel</button>{" "}
-                  <button type="button" className="btn btn-outline btn-sm" title="These records as shown: Source, Date, Description, Amount"
+                  <button type="button" className="btn btn-outline btn-sm" title="These records as an Excel sheet, laid out like the PDF"
                     onClick={() => downloadFile(`/settlements/${id}/suspense-records-excel`, "Suspense-Amount.xlsx").catch((e: Error) => toast(e.message, "error"))}>
                     Download Suspense Excel
                   </button>

@@ -879,18 +879,23 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       )}
       {panel === "suspense" && (
         <Modal title="Suspense Amount (daily payments with Reference No. / UTR)" onClose={() => setPanel(null)} wide>
+          <div className="ds-sus-summary" aria-label="Suspense summary">
+            <span><small>Records</small><b>{suspense.rows.length}</b></span>
+            <span><small>Suspense total</small><b>{formatInr(suspense.total)}</b></span>
+            <span><small>Entered in the form</small><b>{money(pv(f.n.suspenseAmount))}</b></span>
+          </div>
+          <h4 className="ds-h4">Daily payments and advances</h4>
           <SuspenseTable records={suspense} />
           {!editReason && !ctx.replaced && <PreviousDataPanel who={{ trackingVehicle: ctx.trackingVehicle, driverNumber: ctx.driverNumber, oldDriverCode: ctx.oldDriverCode, driverName: ctx.driverName, trackupNumber: ctx.trackupNumber, pifNumber: ctx.pifNumber, vehicleNo: ctx.vehicleNo }}
             total={suspense.total} onSuspense={onSuspense} />}
           <div className="actions-row">
             <button type="button" className="btn btn-outline btn-sm" title="Payment Details of these records"
               onClick={() => downloadFile(editReason ? `/settlements/${existing!._id}/suspense-pdf` : `/settlements/projects/${ctx.trackingVehicle}/payments-pdf${driverQuery(ctx.replaced ? ctx.driverId : null)}`, "payment-details.pdf").catch((e: Error) => toast(e.message, "error"))}>Download PDF</button>
-            <button type="button" className="btn btn-outline btn-sm" title="These records as shown: Source, Date, Description, Amount"
+            <button type="button" className="btn btn-outline btn-sm" title="These records as an Excel sheet, laid out like the PDF"
               onClick={() => downloadFile(editReason ? `/settlements/${existing!._id}/suspense-records-excel` : `/settlements/projects/${ctx.trackingVehicle}/suspense-records-excel${driverQuery(ctx.replaced ? ctx.driverId : null)}`, "Suspense-Amount.xlsx").catch((e: Error) => toast(e.message, "error"))}>
               Download Suspense Excel
             </button>
           </div>
-          <p className="muted ds-note">Prefilled suspense: {formatInr(suspense.total)}. Entered: {money(pv(f.n.suspenseAmount))}.</p>
         </Modal>
       )}
       {panel === "closing" && (

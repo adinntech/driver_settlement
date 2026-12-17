@@ -33,7 +33,7 @@ export function PreviousDataTable({ entries, onAction }: { entries: PreviousEntr
   const locked = (r: PreviousRecord) => hasSubmitted(entries, r.vehicleNo); // a leftover draft can then only be deleted
   const line = (r: PreviousRecord) => (
     <>
-      <td>{formatDate(r.fromDate)} – {formatDate(r.toDate)}</td>
+      <td className="ds-nowrap">{formatDate(r.fromDate)} – {formatDate(r.toDate)}</td>
       <td>{formatDate(r.paymentDate)}<br /><small className="muted">{r.paymentMode}</small></td>
       <td>{r.referenceNumber}</td>
       <td>{r.sourceDetails}{r.remarks && <><br /><small className="muted">{r.remarks}</small></>}{r.correctionReason && <><br /><small className="muted">Correction: {r.correctionReason}</small></>}</td>
@@ -105,6 +105,7 @@ export function PreviousDataPanel({ who, total, onSuspense }: { who: Identity; t
   return (
     <>
       <ErrorToasts errors={list.error} />
+      {entries.length > 0 && <h4 className="ds-h4">Previous Data (historical)</h4>}
       <PreviousDataTable entries={entries} onAction={isRsa ? (a, entry) => (a === "EDIT" || a === "CORRECT" ? setEditing({ mode: a, entry }) : setConfirm({ action: a, entry })) : undefined} />
       {isRsa && hasSubmitted(entries, who.vehicleNo) && <p className="muted">Previous Data has already been submitted for this driver, vehicle and PIF. Use Correct to change it.</p>}
       {isRsa && !list.loading && !hasSubmitted(entries, who.vehicleNo) && (
@@ -214,7 +215,7 @@ export function PreviousDataForm({ who, mode, entry, onSaved, onCancel }: { who:
             <option value="">Select</option>
             {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
           </Select>
-          <input aria-label={`Expense ${i + 1} description`} placeholder="Description" maxLength={200} value={x.description} onChange={(e) => row(i, { description: e.target.value })} />
+          <input aria-label={`Expense ${i + 1} description`} placeholder="Reason" maxLength={200} value={x.description} onChange={(e) => row(i, { description: e.target.value })} />
           <input className="num-input" inputMode="decimal" aria-label={`Expense ${i + 1} amount`} placeholder="Amount" value={x.amount} onChange={(e) => row(i, { amount: sanitizeAmount(e.target.value) })} />
           <button type="button" className="icon-btn" aria-label={`Remove expense ${i + 1}`} onClick={() => setExpenses((l) => l.filter((_, n) => n !== i))}>✕</button>
         </div>

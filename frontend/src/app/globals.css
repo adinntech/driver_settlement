@@ -693,6 +693,12 @@ textarea:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px 
 .ds-inline-form { border-top: 1px solid var(--border); padding-top: 14px; display: grid; gap: 10px; }
 .ds-inline-form textarea, .ds-form-sec textarea { width: 100%; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font: inherit; }
 .ds-note { font-size: 0.875rem; margin: -4px 0 10px; }
+.ds-sus-summary { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 10px 14px; margin-bottom: 12px; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; }
+.ds-sus-summary span { display: flex; flex-direction: column; gap: 2px; }
+.ds-sus-summary small { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.ds-sus-summary b { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.ds-sus { width: 100%; margin-top: 0; }
+.ds-sus tfoot td { background: #f8fafc; border-top: 2px solid var(--border); }
 
 .ds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 16px; }
 .ds-grid .field { display: grid; gap: 4px; font-size: 0.875rem; color: var(--muted); }

@@ -138,6 +138,6 @@ test("suspense records workbook: same heading and columns as the Payment Details
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load((await settlementSuspenseExport(String(p._id), "excel")).buffer as any);
   const ws = wb.worksheets[0];
-  assert.deepEqual([ws.getCell("B2").value, ws.getCell("C4").value, ws.getCell("C8").value, ws.getCell("M4").value, ws.getCell("M8").value], ["Payment Details", "Client Name", "Driver Name", "Account Name", "Bank Name"]);
+  assert.deepEqual([ws.getCell("B2").value, ws.getCell("C4").value, ws.getCell("C8").value, ws.getCell("L4").value, ws.getCell("L8").value], ["Payment Details", "Client Name", "Driver Name", "Account Name", "Bank Name"]);
   assert.equal(ws.getCell("E4").value, p.clientName);
 });
