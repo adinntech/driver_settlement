@@ -1,24 +1,40 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { finalFormFrom, finalPayload, finalTotals, travelPayPaise, validateFinalForm } from "../src/utils/settlement";
+import { travelKmError, finalFormFrom, finalPayload, finalTotals, travelPayPaise, validateFinalForm } from "../src/utils/settlement";
 
 const blank = () => finalFormFrom(null);
 
-test("live Travel Pay: KM x rate, otherwise the saved amount; it flows into the net amount", () => {
-  assert.equal(travelPayPaise({ travelPay: "99", travelKm: "120.5", travelRate: "12.40" }), 149420);
-  assert.equal(travelPayPaise({ travelPay: "1500", travelKm: "", travelRate: "" }), 150000);
-  assert.equal(travelPayPaise({ travelPay: "", travelKm: "10", travelRate: "" }), 0);
+test("live Travel Pay: KM x Rs 1 + Rs 100; empty KM adds nothing; it flows into the net amount", () => {
+  assert.equal(travelPayPaise({ travelPay: "", travelKm: "200" }), 30000);
+  assert.equal(travelPayPaise({ travelPay: "", travelKm: "250" }), 35000);
+  assert.equal(travelPayPaise({ travelPay: "", travelKm: "" }), 0);
+  assert.equal(travelPayPaise({ travelPay: "1500", travelKm: "" }), 150000);
   const f = blank();
-  Object.assign(f.n, { travelKm: "10", travelRate: "15" });
-  assert.equal(finalTotals(f).net, 15000);
+  f.n.travelKm = "200";
+  assert.equal(finalTotals(f).net, 30000);
 });
 
-test("half-filled travel and a reversed period are refused; the period is sent", () => {
-  const f = { ...blank(), campaignFrom: "2026-11-10", campaignTo: "2026-11-01" };
+test("travel KM and details are sent; a reversed period is refused", () => {
+  const f = { ...blank(), campaignFrom: "2026-11-10", campaignTo: "2026-11-01", travelDetails: " Pune " };
   f.n.travelKm = "10";
-  const errors = validateFinalForm(f, null).join("|");
-  assert.match(errors, /before the Start Date/);
-  assert.match(errors, /both the Travel KM and the rate/);
+  assert.match(validateFinalForm(f, null).join("|"), /before the Start Date/);
   const body = finalPayload(f, "key") as Record<string, unknown>;
-  assert.deepEqual([body.campaignFrom, body.campaignTo, body.travelKm], ["2026-11-10", "2026-11-01", "10"]);
+  assert.deepEqual([body.travelKm, body.travelDetails], ["10", "Pune"]);
+});
+
+test("minimum 200 KM: empty ok, 199 rejected, 200 / 250 accepted, junk rejected", () => {
+  const msg = "Minimum travel distance is 200 KM.";
+  assert.equal(travelKmError(""), null);
+  assert.equal(travelKmError("199"), msg);
+  assert.equal(travelKmError("0"), msg);
+  assert.equal(travelKmError("200"), null);
+  assert.equal(travelKmError("250"), null);
+  for (const [km, ok] of [["", true], ["199", false], ["200", true], ["250", true], ["abc", false], ["-5", false]] as const) {
+    const f = blank();
+    f.n.travelKm = km;
+    assert.equal(validateFinalForm(f, null).some((m) => /Minimum travel|digits only/.test(m)), !ok, km);
+  }
+  const f = blank();
+  f.n.travelKm = "199";
+  assert.equal(f.n.travelKm, "199"); // never auto-changed
 });

@@ -24,7 +24,7 @@ import { earlierOf, keepInRange, laterOf } from "@/utils/dates";
 import { amountPaise, money, newSubmissionKey, rowId, sanitizeAmount, type RsaProjectRow } from "@/utils/rsa";
 import { allowanceText, kmText, kmUsage } from "@/utils/kmAllowance";
 import {
-  DEDUCTION_KEYS, STATUS_LABEL, campaignDays, missingReferences, type DailyReference, isHighlightedExpense, travelPayPaise, onRoadBase, paymentsBase, finalFormFrom, finalPayload, finalTotals, validateFinalForm, type FinalForm, type FinalNumberKey, type SettlementContext, type SettlementDetail, type SettlementOptions, type SuspenseRecords,
+  DEDUCTION_KEYS, STATUS_LABEL, campaignDays, missingReferences, type DailyReference, isHighlightedExpense, travelPayPaise, travelKmError, onRoadBase, paymentsBase, finalFormFrom, finalPayload, finalTotals, validateFinalForm, type FinalForm, type FinalNumberKey, type SettlementContext, type SettlementDetail, type SettlementOptions, type SuspenseRecords,
 } from "@/utils/settlement";
 import { autoDate, campaignBound, dataEntry } from "@/utils/dataEntry";
 import { useActionDate } from "@/components/ui/ActionDate";
@@ -553,7 +553,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
   const [comment, setComment] = useState("");
   const [, setErrors] = useErrorState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [panel, setPanel] = useState<null | "suspense" | "closing" | "onroad" | "travel">(null);
+  const [panel, setPanel] = useState<null | "suspense" | "onroad">(null);
   const [draft, setDraft] = useState({ category: "", description: "", quantity: "1", cost: "" });
   const [, setDraftErr] = useErrorState<string>("");
   const when = useActionDate(editReason ? "Edit" : "Settlement");
@@ -577,9 +577,8 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       n: next ? { ...f.n, onRoadDays: String(next.onRoadDays || ""), onRoadSundays: String(next.onRoadSundays || "") } : f.n,
     });
   };
-  const travelUsed = !!(amountPaise(f.n.travelKm) || amountPaise(f.n.travelRate));
-  // once KM / rate are touched the amount is theirs alone: a previously typed amount is dropped
-  const setTravel = (k: "travelKm" | "travelRate", v: string) => setF({ ...f, n: { ...f.n, travelPay: "", [k]: v } });
+  // KM drives the amount (KM x Rs 1 + Rs 100); a previously saved amount / rate is dropped once KM is edited
+  const setTravelKm = (v: string) => setF({ ...f, n: { ...f.n, travelPay: "", travelRate: "", travelKm: v } });
   const pv = (s: string) => amountPaise(s) ?? 0;
   const setN = (k: FinalNumberKey, v: string) => setF({ ...f, n: { ...f.n, [k]: v } });
   const setD = (k: (typeof DEDUCTION_KEYS)[number], v: string) => setF({ ...f, deductions: { ...f.deductions, [k]: v } });
@@ -729,7 +728,6 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
             <div><dt>Bank</dt><dd>{d(ctx.bank.bankName)}</dd></div>
             <div><dt>IFC Code</dt><dd>{d(ctx.bank.ifscCode)}</dd></div>
           </dl>
-          <div className="fsf-field fsf-calc"><span className="fsf-label">ClosingBalance</span>{ro(money(t.net))}</div>
         </section>
       </div>
 
@@ -745,10 +743,8 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
         <section className="fsf-card">
           <h2>Travel</h2>
           <div className="fsf-grid fsf-grid-travel">
-            <div className="fsf-field fsf-calc"><span className="fsf-label">Travel Pay(KMs)</span><input className="dsf-in num-input" readOnly aria-label="Travel Pay, open KM and rate entry" aria-haspopup="dialog" title="Click to enter Travel KM and rate per KM"
-          value={travelPayPaise(f.n) ? (travelPayPaise(f.n) / 100).toFixed(2) : ""} placeholder="KM x rate" style={{ cursor: "pointer" }}
-          onClick={() => setPanel("travel")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPanel("travel"); } }} />
-              <small>{travelUsed ? `${f.n.travelKm || 0} km × ₹${f.n.travelRate || 0} per km` : "Click to enter KM and rate"}</small></div>
+            <div className="fsf-field"><span className="fsf-label">Travel Pay (KMs)</span><input className="dsf-in num-input" inputMode="decimal" aria-label="Travel Pay in KMs" min={200} aria-invalid={!!travelKmError(f.n.travelKm)} value={f.n.travelKm} onChange={(e) => setTravelKm(sanitizeAmount(e.target.value))} placeholder="Min 200 KM" />{travelKmError(f.n.travelKm) && <small className="field-error" role="alert">{travelKmError(f.n.travelKm)}</small>}</div>
+            <div className="fsf-field fsf-calc"><span className="fsf-label">Price (₹)</span><input className="dsf-in num-input" readOnly tabIndex={-1} aria-label="Travel price" value={(travelPayPaise(f.n) / 100).toFixed(2)} /><small>KM × ₹1 + ₹100 food</small></div>
             <div className="fsf-field"><span className="fsf-label">Travel Details</span><input className="dsf-in dsf-grow" aria-label="Travel details" maxLength={300} value={f.travelDetails} onChange={(e) => setF({ ...f, travelDetails: e.target.value })} placeholder="Route / tickets" /></div>
           </div>
         </section>
@@ -856,7 +852,6 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       </div>
 
       <div className="dsf-actions">
-        <button type="button" className="dsf-btn dsf-btn-blue" onClick={() => setPanel("closing")}>Closing Balance View</button>
         <button type="button" className="dsf-btn dsf-btn-blue" onClick={() => setPanel("onroad")}>OnRoad Report</button>
         {isRsa && !existing && !blocked && !marked && ctx.historicalSource && suspense.total > 0 && (
           <button type="button" className="dsf-btn dsf-btn-amber" disabled={busy} title="Use when this project will not get a final settlement"
@@ -867,16 +862,6 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
         <Link className="dsf-btn dsf-btn-plain" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>Close</Link>
       </div>
 
-      {panel === "travel" && (
-        <Modal title="Travel KM Payment" onClose={() => setPanel(null)}>
-          <label className="field"><span>Travel KM</span><input className="num-input" inputMode="decimal" autoFocus value={f.n.travelKm} onChange={(e) => setTravel("travelKm", sanitizeAmount(e.target.value))} /></label>
-          <label className="field"><span>Rate per KM (₹)</span><input className="num-input" inputMode="decimal" value={f.n.travelRate} onChange={(e) => setTravel("travelRate", sanitizeAmount(e.target.value))} /></label>
-          <p><strong>Travel Pay: {money(travelPayPaise(f.n))}</strong></p>
-          {!travelUsed && !!pv(f.n.travelPay) && <p className="muted">Entering KM and rate replaces the saved amount.</p>}
-          {travelUsed && !(pv(f.n.travelKm) && pv(f.n.travelRate)) && <p className="field-error" role="alert">Enter both the Travel KM and the rate per KM</p>}
-          <div className="actions-row"><button type="button" className="btn btn-primary" onClick={() => setPanel(null)}>Done</button></div>
-        </Modal>
-      )}
       {panel === "suspense" && (
         <Modal title="Suspense Amount (daily payments with Reference No. / UTR)" onClose={() => setPanel(null)} wide>
           <div className="ds-sus-summary" aria-label="Suspense summary">
@@ -896,15 +881,6 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
               Download Suspense Excel
             </button>
           </div>
-        </Modal>
-      )}
-      {panel === "closing" && (
-        <Modal title="Closing Balance" onClose={() => setPanel(null)}>
-          <dl className="ds-kv">
-            {t.earnings.filter((e) => e.amount).map((e) => <Row key={e.label} k={e.label} v={money(e.amount)} />)}
-            <Row k="Approved expense claims" v={money(t.approved)} /><Row k="Gross" v={<b>{money(t.gross)}</b>} />
-            <Row k="Suspense Amount" v={money(pv(f.n.suspenseAmount))} /><Row k="Total Deduction (incl. Suspense)" v={money(t.totalDeduction)} /><Row k="Net Amount (closing balance)" v={<b>{money(t.net)}</b>} />
-          </dl>
         </Modal>
       )}
       {panel === "onroad" && (

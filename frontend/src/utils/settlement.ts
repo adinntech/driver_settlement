@@ -213,11 +213,20 @@ export function campaignDays(ctx: Pick<SettlementContext, "campaign">) {
   return { calendar, onRoadDays: calendar - sundays, onRoadSundays: sundayHalt ? 0 : sundays };
 }
 
-/** Travel Pay in paise: KM x rate when either is entered, otherwise the saved amount (mirrors validateFinalInput). */
-export function travelPayPaise(n: Pick<Record<FinalNumberKey, string>, "travelPay" | "travelKm" | "travelRate">): number {
+/** Travel Pay in paise: KM x Rs 1 + Rs 100 food allowance once a KM is entered, otherwise the saved amount (mirrors validateFinalInput). */
+export const TRAVEL_RATE_PAISE = 100;
+export const MIN_TRAVEL_KM_PAISE = 20000; // 200 KM
+export const TRAVEL_FOOD_PAISE = 10000;
+/** Travel KM error: empty is fine; once entered it must be at least 200. */
+export function travelKmError(km: string): string | null {
+  if (!km.trim()) return null;
+  const p = amountPaise(km);
+  return p !== null && p < MIN_TRAVEL_KM_PAISE ? "Minimum travel distance is 200 KM." : null;
+}
+export function travelPayPaise(n: Pick<Record<FinalNumberKey, string>, "travelPay" | "travelKm">): number {
   const v = (s: string) => amountPaise(s) ?? 0;
-  const km = v(n.travelKm), rate = v(n.travelRate);
-  return km || rate ? Math.round((km * rate) / 100) : v(n.travelPay);
+  const km = v(n.travelKm);
+  return km ? Math.round((km * TRAVEL_RATE_PAISE) / 100) + TRAVEL_FOOD_PAISE : v(n.travelPay);
 }
 
 /** Same rules as the server; the server's figures are the ones saved. Values are in paise / hundredths. */
@@ -259,7 +268,8 @@ export function validateFinalForm(f: FinalForm, totalDays: number | null): strin
   const v = (s: string) => amountPaise(s);
   if (!isYmd(f.campaignFrom) || !isYmd(f.campaignTo)) e.push("Campaign Start Date and End Date are required");
   else if (f.campaignTo < f.campaignFrom) e.push("Campaign End Date cannot be before the Start Date");
-  if (!(v(f.n.travelKm) ?? 0) !== !(v(f.n.travelRate) ?? 0)) e.push("Enter both the Travel KM and the rate per KM");
+  const kmErr = travelKmError(f.n.travelKm);
+  if (kmErr) e.push(kmErr);
   for (const k of FINAL_NUMBER_FIELDS) if (v(f.n[k]) === null) e.push(`${k} must contain digits only`);
   if (!(v(f.n.fixedMileage) ?? 0)) e.push("Fixed Mileage must be greater than zero");
   if ((v(f.n.closingKm) ?? 0) < (v(f.n.openingKm) ?? 0)) e.push("Closing KM cannot be less than Opening KM");

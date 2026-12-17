@@ -1898,7 +1898,7 @@ button.stat, button.ds-kpi { font: inherit; text-align: left; color: inherit; wi
 .fsf-card h2 { margin: 0; font-size: 0.8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink); border-left: 3px solid var(--red); padding-left: 8px; }
 .fsf-grid { display: grid; gap: 10px 12px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); align-content: start; }
 .fsf-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.fsf-grid-travel { grid-template-columns: minmax(150px, 200px) minmax(0, 1fr); }
+.fsf-grid-travel { grid-template-columns: minmax(130px, 180px) minmax(130px, 180px) minmax(0, 1fr); }
 .fsf-span2 { grid-column: span 2; }
 .fsf-span-all { grid-column: 1 / -1; }
 .fsf-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

@@ -138,6 +138,9 @@ export interface FinalInput {
   idempotencyKey: string;
 }
 
+export const TRAVEL_RATE_PAISE = 100; // Rs 1 per KM
+export const MIN_TRAVEL_KM_PAISE = 20000; // 200 KM
+export const TRAVEL_FOOD_PAISE = 10000; // fixed Rs 100 food allowance
 const KEY = /^[A-Za-z0-9_-]{8,64}$/;
 
 export function validateFinalInput(input: unknown, ctx: { totalDays: number | null; fromDate?: string; toDate?: string; allowSuspenseExcess?: boolean }): { errors: string[]; data: FinalInput | null } {
@@ -162,10 +165,12 @@ export function validateFinalInput(input: unknown, ctx: { totalDays: number | nu
   const n = {} as Record<NumKey, number>;
   for (const [k, label] of NUMBER_FIELDS) n[k] = num(b[k], label);
   for (const k of ["onRoadDays", "onRoadSundays"] as const) if (n[k] % 100 !== 0) errors.push(`${NUMBER_FIELDS.find((f) => f[0] === k)![1]} must be a whole number`);
-  // Travel Pay = KM x rate when they are given (the typed amount is then ignored); without them the amount stands as before
-  if (n.travelKm || n.travelRate) {
-    if (!n.travelKm || !n.travelRate) errors.push("Enter both the Travel KM and the rate per KM");
-    n.travelPay = Math.round((n.travelKm * n.travelRate) / 100);
+  // Travel Pay = KM x Rs 1 + Rs 100 food allowance once a KM is given (client rate / amount ignored); without KM the saved amount stands
+  n.travelRate = 0;
+  if (!blank(b.travelKm) && n.travelKm < MIN_TRAVEL_KM_PAISE) errors.push("Minimum travel distance is 200 KM.");
+  if (n.travelKm) {
+    n.travelRate = TRAVEL_RATE_PAISE;
+    n.travelPay = Math.round((n.travelKm * TRAVEL_RATE_PAISE) / 100) + TRAVEL_FOOD_PAISE;
     if (n.travelPay > MAX_AMOUNT_PAISE) errors.push("Travel Pay is too large");
   }
   if (!n.fixedMileage) errors.push("Fixed Mileage must be greater than zero");

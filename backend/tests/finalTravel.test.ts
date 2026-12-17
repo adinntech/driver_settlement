@@ -7,20 +7,26 @@ const base = { fixedMileage: "8", onRoadDays: "5", perDaySalary: "800", idempote
 const check = (more: object) => validateFinalInput({ ...base, ...more }, { totalDays: 10 });
 const campaign = { fromDate: "2026-11-01", toDate: "2026-11-10", totalDays: 10 };
 
-test("Travel Pay is KM x rate, counted once in gross and net", () => {
-  const v = check({ travelKm: "120.5", travelRate: "12.40", travelPay: "99999" });
-  assert.deepEqual(v.errors, []);
-  const d = finalData(v.data!, campaign);
-  assert.deepEqual([d.rates.travelKm, d.rates.travelRate, d.rates.travelPay], [120.5, 12.4, 1494.2]);
-  assert.equal(d.netAmount, 4000 + 1494.2);
+test("Travel Pay is KM x Rs 1 + Rs 100 food; client rate and amount are ignored", () => {
+  for (const [km, pay] of [["200", 300], ["250", 350], ["300.5", 400.5]] as const) {
+    const v = check({ travelKm: km, travelRate: "12.40", travelPay: "99999", travelDetails: "Pune" });
+    assert.deepEqual(v.errors, []);
+    const d = finalData(v.data!, campaign);
+    assert.deepEqual([d.rates.travelKm, d.rates.travelRate, d.rates.travelPay], [Number(km), 1, pay]);
+    assert.equal(d.netAmount, 4000 + pay);
+    assert.equal(d.travelDetails, "Pune");
+  }
 });
 
-test("without KM and rate the amount stands; half-filled or invalid values are refused", () => {
+test("without KM no food allowance is added; the saved amount stands; invalid KM is refused", () => {
   assert.equal(finalData(check({ travelPay: "1500" }).data!, campaign).netAmount, 5500);
-  assert.match(check({ travelKm: "10" }).errors.join(), /both the Travel KM and the rate/);
-  assert.match(check({ travelRate: "10" }).errors.join(), /both the Travel KM and the rate/);
-  assert.match(check({ travelKm: "-1", travelRate: "5" }).errors.join(), /Travel KM cannot be negative/);
-  assert.match(check({ travelKm: "1", travelRate: "abc" }).errors.join(), /Travel rate per KM must/);
+  assert.equal(finalData(check({}).data!, campaign).rates.travelPay, 0);
+  for (const km of ["199", "199.99", "0", "10"]) assert.match(check({ travelKm: km }).errors.join(), /Minimum travel distance is 200 KM\./);
+  assert.deepEqual(check({ travelKm: "" }).errors, []);
+  assert.deepEqual(check({ travelKm: "200" }).errors, []);
+  assert.equal(finalData(check({ travelKm: "250" }).data!, campaign).rates.travelPay, 350);
+  assert.match(check({ travelKm: "-1" }).errors.join(), /Travel KM cannot be negative/);
+  assert.match(check({ travelKm: "abc" }).errors.join(), /Travel KM/);
 });
 
 test("campaign period: the project's by default, edited dates give their own day count", () => {
