@@ -138,7 +138,7 @@ test("daily payments of a driver stay inside that driver's period", async () => 
   }
 });
 
-test("Driver A: days beyond the period are refused; leave can reduce them; suspense above the salary is carried", async () => {
+test("Driver A: days beyond the period are refused; leave can reduce them; suspense above the salary makes a negative net (no excess)", async () => {
   const ctx = await context(A);
   const url = `/settlements/projects/${tv}/final`;
   const over = await api("RBP", "POST", url, body(ctx, "period-over-1", { driverId: A, onRoadDays: "20", onRoadSundays: "" }));
@@ -149,7 +149,7 @@ test("Driver A: days beyond the period are refused; leave can reduce them; suspe
   const saved = await api("RBP", "POST", url, body(ctx, "period-good-1", { driverId: A }));
   assert.equal(saved.status, 201, JSON.stringify(saved.body));
   const d = saved.body.data;
-  assert.deepEqual([d.driverName, d.fromDate, d.toDate, d.data.gross, d.data.netAmount, d.data.suspenseExcess], ["Driver A", "2026-12-01", "2026-12-15", 12000, 0, 3000]);
+  assert.deepEqual([d.driverName, d.fromDate, d.toDate, d.data.gross, d.data.netAmount, d.data.suspenseExcess], ["Driver A", "2026-12-01", "2026-12-15", 12000, -3000, undefined]);
 });
 
 test("Driver B: own 15 days and own suspense, unaffected by A's excess", async () => {
@@ -163,8 +163,11 @@ test("Driver B: own 15 days and own suspense, unaffected by A's excess", async (
   assert.deepEqual(left, [], "both are settled");
 });
 
-test("A's excess waits for A's next final settlement", async () => {
+test("A's negative net leaves no suspense excess; it is A's pending closing balance (positive), and never B's", async () => {
   const { openSources } = await import("../src/services/suspenseLedger.js");
-  assert.deepEqual((await openSources(A)).map((s) => s.amount), [3000]);
+  const { openClosingSources } = await import("../src/services/closingBalance.js");
+  assert.deepEqual(await openSources(A), []);
   assert.deepEqual(await openSources(B), []);
+  assert.equal((await openClosingSources(A)).total, 3000); // saved with a net of -3,000: pending as a positive amount
+  assert.equal((await openClosingSources(B)).total, 0);
 });

@@ -475,6 +475,10 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
   y += step;
   txt("SUSPENSE AMOUNT :", 300, y, { bold: true, w: LBL_R - 300 - 8, align: "right" }); txt(num2(d.suspenseAmount), LBL_R, y, { bold: true, w: VAL_R - LBL_R, align: "right" });
   y += step;
+  if (d.previousClosing?.total) {
+    txt("PREVIOUS CLOSING BALANCE :", 300, y, { bold: true, w: LBL_R - 300 - 8, align: "right" }); txt(num2(d.previousClosing.total), LBL_R, y, { bold: true, w: VAL_R - LBL_R, align: "right" });
+    y += step;
+  }
   if (d.carriedTotal) {
     txt("CARRIED SUSPENSE :", 300, y, { bold: true, w: LBL_R - 300 - 8, align: "right" }); txt(num2(d.carriedTotal), LBL_R, y, { bold: true, w: VAL_R - LBL_R, align: "right" });
     y += step;

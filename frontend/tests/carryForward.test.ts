@@ -7,20 +7,29 @@ const form = (suspense: string, carried: string, historicalSource: boolean, dedu
   Object.assign(f.n, { fixedMileage: "10", onRoadDays: "1", perDaySalary: "10000", suspenseAmount: suspense });
   return { ...f, campaignFrom: "2026-01-01", campaignTo: "2026-01-31", historicalSource, carriedAvailable: carried, deductions: { ...f.deductions, vehicleDamage: deduction } };
 };
-const money = (f: FinalForm) => { const t = finalTotals(f); return [t.net / 100, t.suspenseExcess / 100, t.carried / 100, t.totalDeduction / 100]; };
+const money = (f: FinalForm) => { const t = finalTotals(f); return [t.net / 100, t.carried / 100, t.totalDeduction / 100]; };
 
-test("a historical source may exceed the gross: net 0, the rest carried on", () => {
+test("a historical source takes its suspense in full too: no excess row, the negative net is the balance owed", () => {
   const f = form("15000", "", true, "1000");
-  assert.deepEqual(money(f), [0, 6000, 0, 10000]);
+  assert.deepEqual(money(f), [-6000, 0, 16000]);
   assert.deepEqual(validateFinalForm(f, null), []);
 });
 
-test("a live project is still refused when its own suspense is above the gross", () => {
-  assert.match(validateFinalForm(form("15000", "", false), null).join(), /more than the gross/);
+test("a live project may now go negative: its own suspense is taken in full", () => {
+  const f = form("15000", "", false);
+  assert.deepEqual(validateFinalForm(f, null), []);
+  assert.ok(money(f)[0] < 0);
 });
 
 test("carried suspense takes only what is left after deductions and own suspense", () => {
-  assert.deepEqual(money(form("1000", "6000", false, "5000")), [0, 0, 4000, 10000]);
-  assert.deepEqual(money(form("1000", "3000", false)), [6000, 0, 3000, 4000]);
+  assert.deepEqual(money(form("1000", "6000", false, "5000")), [0, 4000, 10000]);
+  assert.deepEqual(money(form("1000", "3000", false)), [6000, 3000, 4000]);
   assert.equal((finalPayload(form("1000", "3000", false), "key12345") as Record<string, unknown>).carriedAvailable, "3000");
+});
+
+test("Net = Gross - Suspense, counted once: 8,214.18 - 8,883.18 = -669.00", () => {
+  const f = finalFormFrom(null);
+  Object.assign(f.n, { fixedMileage: "10", onRoadDays: "1", perDaySalary: "8214.18", suspenseAmount: "8883.18" });
+  const t = finalTotals(f);
+  assert.deepEqual([t.gross, t.totalDeduction, t.net], [821418, 888318, -66900]);
 });

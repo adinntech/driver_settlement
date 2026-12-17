@@ -49,7 +49,7 @@ test("final form validation", () => {
   assert.match(validateFinalForm(form({ fixedMileage: "" }), 30).join(), /Fixed Mileage/);
   assert.match(validateFinalForm(form({}, { expenses: [{ id: "1", category: "OTHERS", description: "", quantity: "1", cost: "10", approved: "" }] }), 30).join(), /description is required/);
   assert.match(validateFinalForm(form({}, { expenses: [{ id: "1", category: "TOLL", description: "", quantity: "1", cost: "10", approved: "20" }] }), 30).join(), /cannot be more than the claimed/);
-  assert.match(validateFinalForm(form({ suspenseAmount: "9999999" }), 30).join(), /more than the gross/);
+  assert.doesNotMatch(validateFinalForm(form({ suspenseAmount: "9999999" }), 30).join(), /more than the gross/);
   const p = finalPayload(form(), "key12345");
   assert.equal(p.idempotencyKey, "key12345");
   assert.equal((p as Record<string, unknown>).onRoadDays, "20");

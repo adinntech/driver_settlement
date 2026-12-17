@@ -728,6 +728,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
             <div><dt>Bank</dt><dd>{d(ctx.bank.bankName)}</dd></div>
             <div><dt>IFC Code</dt><dd>{d(ctx.bank.ifscCode)}</dd></div>
           </dl>
+          <div className="fsf-field fsf-calc"><span className="fsf-label">Closing Balance</span>{ro(money(pv(f.closingAvailable) + pv(f.carriedAvailable)))}</div>
         </section>
       </div>
 
@@ -839,11 +840,17 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
         </section>
         <section className="fsf-card fsf-summary" aria-label="Settlement summary">
           <div className="fsf-total"><span>Suspense Amount</span>{ro(money(pv(f.n.suspenseAmount)))}</div>
-          {t.suspenseExcess > 0 && <div className="fsf-total"><span>Excess Suspense (to the next settlement)</span>{ro(money(t.suspenseExcess))}</div>}
           {!!ctx.carried?.sources.length && (
             <>
               <div className="fsf-total"><span>Carried Suspense recovered here</span>{ro(money(t.carried))}</div>
               <ul className="dsf-hint">{ctx.carried.sources.map((s) => <li key={s.sourceId}>{s.reference} · {[s.pifNumber, s.vehicleNo].filter(Boolean).join(" · ")}: {formatInr(s.amount)} waiting</li>)}</ul>
+            </>
+          )}
+          {pv(f.closingAvailable) > 0 && (
+            <>
+              <div className="fsf-total"><span>Previous Closing Balance (carried forward)</span>{ro(money(t.closingDeduction))}</div>
+              {t.closingDeduction < pv(f.closingAvailable) && <small className="dsf-hint">{money(pv(f.closingAvailable) - t.closingDeduction)} stays pending for the next settlement</small>}
+              <ul className="dsf-hint">{(ctx.closing?.sources ?? []).map((s) => <li key={s.sourceId}>{s.reference} · {[s.pifNumber, s.vehicleNo].filter(Boolean).join(" · ")}: {formatInr(s.amount)} owed</li>)}</ul>
             </>
           )}
           <div className="fsf-total"><span>Total Deduction Amount</span>{ro(money(t.totalDeduction))}</div>

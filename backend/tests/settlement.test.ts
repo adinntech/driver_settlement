@@ -124,7 +124,7 @@ describe("calculations", () => {
     assert.match(errs({ perDaySalary: "-5" }), /cannot be negative/);
     assert.match(errs({ expenses: [{ category: "TOLL", quantity: "1", cost: "100", approved: "150" }] }), /cannot be more than the claimed/);
     assert.match(errs({ expenses: [{ category: "NOPE", quantity: "1", cost: "1" }] }), /listed categories/);
-    assert.match(errs({ perDaySalary: "100", suspenseAmount: "1000" }), /more than the gross/);
+    assert.doesNotMatch(errs({ perDaySalary: "100", suspenseAmount: "1000" }), /more than the gross/); // a negative net is allowed
     assert.match(errs({ deductions: { other: "10" } }), /Other deduction remark is required/);
     assert.match(errs({ fixedMileage: "" }), /Fixed Mileage must be greater than zero/);
   });

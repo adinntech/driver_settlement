@@ -112,7 +112,7 @@ const context = (tv: string) => ok("RSA", "GET", `/settlements/projects/${tv}`);
 const finalBody = async (tv: string, gross: number, deduction = 0, from?: any) => {
   const c = from ?? (await context(tv));
   return {
-    fixedMileage: "10", openingKm: "0", closingKm: "0", onRoadDays: "1", perDaySalary: String(gross), suspenseAmount: String(c.prefill.suspenseAmount), carriedAvailable: String(c.carried.total),
+    fixedMileage: "10", openingKm: "0", closingKm: "0", onRoadDays: "1", perDaySalary: String(gross), suspenseAmount: String(c.prefill.suspenseAmount), carriedAvailable: String(c.carried.total), closingAvailable: String(c.closing?.total ?? 0),
     deductions: { vehicleDamage: String(deduction) }, expenses: [], idempotencyKey: `carry-final-${++n}-${Date.now()}`,
   };
 };
@@ -131,17 +131,16 @@ async function lifecycle() {
   const [h1, h2, d1, d2, d3] = vehicles;
   const tail = d3 ?? d2;
 
-  // a live project is refused as before, and cannot be carried forward
+  // a live project may now go negative, and cannot be carried forward
   await advance("2026-06-01", 1000); // outside every historical campaign window
-  assert.equal((await final(d1, 500)).status, 400, "live suspense above gross");
   assert.equal((await mark(d1)).status, 409);
 
-  // A: excess. 10,000 - 1,000 = 9,000 of 15,000
-  await historical(h1, 15000);
-  assert.equal((await context(h1)).suspense.total, 15000, "the June advance is not the historical project's");
-  const source = await saved(h1, 10000, 1000);
-  assert.deepEqual([source.data.suspenseAmount, source.data.suspenseExcess, source.data.suspenseTotal, source.data.netAmount, source.amount], [9000, 6000, 15000, 0, 0]);
-  const sourceDoc = await doc(source._id);
+  // A: an RSA carry forward of 6,000 (a final settlement no longer leaves an excess: its negative net is the closing balance instead)
+  await historical(h1, 6000);
+  assert.equal((await context(h1)).suspense.total, 6000, "the June advance is not the historical project's");
+  const sourceMark = await mark(h1);
+  assert.equal(sourceMark.status, 201, sourceMark.body.message);
+  const srcId = sourceMark.body.data._id;
 
   // B: RSA carry forward
   await historical(h2, 4000);
@@ -160,7 +159,7 @@ async function lifecycle() {
   assert.equal((await api("RSA", "POST", `/settlements/projects/${d1}/final`, stale)).status, 409);
   let first = await saved(d1, 5000);
   assert.deepEqual([first.data.suspenseAmount, first.data.carriedTotal, first.data.netAmount], [1000, 4000, 0]);
-  assert.deepEqual(first.data.carriedSuspense.map((c: any) => [c.sourceId, c.amount]), [[source._id, 4000]]);
+  assert.deepEqual(first.data.carriedSuspense.map((c: any) => [c.sourceId, c.amount]), [[srcId, 4000]]);
   assert.equal(await carriedTotal(d2), 6000);
 
   // rejection releases it; resubmission takes it again
@@ -177,15 +176,6 @@ async function lifecycle() {
   assert.equal(cancel.status, 409, "already recovered");
   const history = await ok("RBP", "GET", `/settlements/projects/${h2}/carry-forward`);
   assert.deepEqual([history[0].recovered, history[0].outstanding, history[0].recoveredBy[0].paymentNumber], [1000, 3000, second.paymentNumber]);
-  const view = await ok("RSA", "GET", `/settlements/${source._id}`);
-  assert.equal(view.suspenseRecoveredBy.reduce((s: number, x: any) => s + x.amount, 0), 6000);
-  assert.equal(await doc(source._id), sourceDoc, "the source record is not touched");
-
-  // the source cannot be edited below what was recovered from it
-  const ctx = (await ok("RSA", "GET", `/settlements/${source._id}/edit-context`)).context;
-  const lowered = await api("RSA", "POST", `/settlements/${source._id}/edit`, { ...(await finalBody(h1, 20000, 0, ctx)), reason: "More days", version: source.version });
-  assert.equal(lowered.status, 409, lowered.body.message);
-  assert.match(lowered.body.message, /already recovered/);
 
   if (tail !== d2) {
     const last = await saved(tail, 20000);
@@ -226,23 +216,24 @@ test("cancel before any recovery, then a final settlement is allowed again", asy
   await saved(h1, 1000);
 });
 
-test("a rejected source offers nothing until it is resubmitted", async () => {
+test("a cancelled carry forward offers nothing until it is marked again", async () => {
   await reset();
   const [h1, , d1] = vehicles;
-  await historical(h1, 900);
-  const source = await saved(h1, 500);
+  await historical(h1, 400);
+  const m = await mark(h1);
+  assert.equal(m.status, 201, m.body.message);
   assert.equal(await carriedTotal(d1), 400);
-  await ok("RSO", "POST", `/settlements/${source._id}/reject`, { reason: "Recheck" });
+  await ok("RSA", "POST", `/settlements/carry-forward/${m.body.data._id}/cancel`, { reason: "Recheck" });
   assert.equal(await carriedTotal(d1), 0);
-  await ok("RSA", "POST", `/settlements/${source._id}/resubmit`, await finalBody(h1, 500));
+  assert.equal((await mark(h1)).status, 201);
   assert.equal(await carriedTotal(d1), 400);
 });
 
 test("simultaneous destinations never recover the same amount twice", async () => {
   await reset();
   const [h1, , d1, d2] = vehicles;
-  await historical(h1, 1500);
-  await saved(h1, 500); // 1,000 waiting
+  await historical(h1, 1000);
+  assert.equal((await mark(h1)).status, 201); // 1,000 waiting
   const bodies = [await finalBody(d1, 800), await finalBody(d2, 800)];
   const results = await Promise.all([d1, d2].map((tv, i) => api("RSA", "POST", `/settlements/projects/${tv}/final`, bodies[i])));
   assert.deepEqual(results.map((r) => r.status).sort(), [201, 409], JSON.stringify(results.map((r) => r.body.message)));
@@ -283,4 +274,35 @@ test("an advance a final settlement already deducted is not counted by a histori
   assert.equal((await context(h1)).suspense.total, 100, "attributed to the marked source");
   const m: any = await SuspenseCarryForward.findOne({ trackingVehicle: h2 }).lean();
   assert.deepEqual(m.advances.map((a: any) => a.amount), [250]);
+});
+
+test("pending closing balance end to end: save negative, adjust partly, then fully; reload, resubmit and rejection never double-count", async () => {
+  await reset();
+  const [, , d1, d2, d3] = vehicles;
+  assert.ok(d3, "needs three live vehicles");
+  const neg = await saved(d1, 500, 1000); // gross 500 - deductions 1,000 = -500 (no blocking error)
+  assert.deepEqual([neg.data.netAmount, neg.amount, neg.data.suspenseExcess], [-500, -500, undefined]);
+  assert.equal((await context(d2)).closing.total, 500); // positive, from the saved settlement
+
+  // partial adjustment: gross 300 takes 300 of the 500; 200 stays pending
+  const part = await saved(d2, 300);
+  assert.deepEqual([part.data.previousClosing.total, part.data.previousClosing.remaining, part.data.totalDeduction, part.data.netAmount], [300, 200, 300, 0]);
+  assert.equal((await context(d3)).closing.total, 200);
+
+  // repeated save of the same settlement: a retry returns it, a stale form is refused, a reload offers the same amount
+  const body = await finalBody(d3, 1000);
+  const again = await api("RSA", "POST", `/settlements/projects/${d3}/final`, body);
+  assert.equal(again.status, 201, again.body.message);
+  const retry = await api("RSA", "POST", `/settlements/projects/${d3}/final`, body);
+  assert.equal(retry.body.data._id, again.body.data._id, "the same submission key returns the saved settlement");
+  const full = again.body.data;
+  assert.deepEqual([full.data.previousClosing.total, full.data.previousClosing.remaining, full.data.netAmount], [200, 0, 800]); // full adjustment
+  assert.equal((await context(d3)).closing.total, 0);
+
+  // rejecting the middle settlement releases its 300, and resubmitting takes the same 300 again, never twice
+  await ok("RSO", "POST", `/settlements/${part._id}/reject`, { reason: "Wrong days" });
+  assert.equal((await context(d2)).closing.total, 300);
+  const re = await ok("RSA", "POST", `/settlements/${part._id}/resubmit`, await finalBody(d2, 300));
+  assert.deepEqual([re.data.previousClosing.total, re.data.netAmount], [300, 0]);
+  assert.equal(await SettlementPayment.countDocuments({ driver, "data.previousClosing.sources.0": { $exists: true } }), 2);
 });

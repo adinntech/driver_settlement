@@ -38,3 +38,20 @@ test("minimum 200 KM: empty ok, 199 rejected, 200 / 250 accepted, junk rejected"
   f.n.travelKm = "199";
   assert.equal(f.n.travelKm, "199"); // never auto-changed
 });
+
+test("pending closing balance: adjusted automatically up to what is left, the rest stays pending", () => {
+  const f = blank();
+  Object.assign(f.n, { fixedMileage: "8", onRoadDays: "5", perDaySalary: "800", travelKm: "", suspenseAmount: "0" }); // gross 4,000
+  assert.equal(finalTotals(f).net, 400000);
+  f.closingAvailable = "700"; // partial: fully covered by the room
+  let t = finalTotals(f);
+  assert.deepEqual([t.closingDeduction, t.totalDeduction, t.net], [70000, 70000, 330000]);
+  f.closingAvailable = "5000"; // more than the gross: only 4,000 is adjusted, 1,000 stays pending, net 0
+  t = finalTotals(f);
+  assert.deepEqual([t.closingDeduction, t.totalDeduction, t.net], [400000, 400000, 0]);
+  f.n.suspenseAmount = "4500"; // own suspense above the gross: nothing left to adjust, the net is negative (a new pending balance)
+  t = finalTotals(f);
+  assert.deepEqual([t.closingDeduction, t.net], [0, -50000]);
+  assert.ok(!validateFinalForm(f, null).some((m) => /more than the gross/.test(m)));
+  assert.equal((finalPayload(f, "key") as Record<string, unknown>).closingAvailable, "5000");
+});

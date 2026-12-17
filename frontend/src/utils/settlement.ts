@@ -81,6 +81,7 @@ export interface SettlementContext {
   /** Set when a driver change splits the campaign: the days this driver worked on the vehicle. */
   driverPeriod?: { ranges: { from: string; to: string }[]; days: number; weekdays: number; sundays: number } | null;
   dailyReferences?: DailyReference[]; // every daily payment of this project vehicle that counts, with its UTR / reference
+  closing?: { total: number; sources: { sourceId: string; reference: string; pifNumber: string; vehicleNo: string | null; amount: number }[] }; // this driver's earlier closing balance (owed), deducted here
   carried?: { total: number; sources: { sourceId: string; reference: string; pifNumber: string; vehicleNo: string | null; amount: number }[] };
   carryForward?: { _id: string; amount: number; markedBy: string; markedAt: string } | null;
   prefill: Record<string, number | string | null>;
@@ -156,6 +157,7 @@ export interface FinalForm {
   campaignFrom: string; campaignTo: string;
   driverChangeAmount: string; // owed from Change Driver: the minimum of Previous Salary Deduction ("" when nothing)
   carriedAvailable: string; // suspense carried forward from historical projects, waiting for this driver ("" when none)
+  closingAvailable: string; // this driver's previous closing balance owed, taken as a separate deduction ("" when none)
   historicalSource: boolean; // its own suspense may exceed the gross; the rest is carried on
   n: Record<FinalNumberKey, string>;
   expenses: FinalExpenseRow[];
@@ -166,7 +168,7 @@ export interface FinalForm {
 const str = (v: unknown) => (v === null || v === undefined || v === 0 ? "" : String(v));
 export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<string, unknown> | null): FinalForm {
   const due = Number(ctx?.prefill.driverChangeAmount) || 0;
-  const carry = { carriedAvailable: str(ctx?.carried?.total), historicalSource: !!ctx?.historicalSource || !!ctx?.driverPeriod };
+  const carry = { carriedAvailable: str(ctx?.carried?.total), closingAvailable: str(ctx?.closing?.total), historicalSource: !!ctx?.historicalSource || !!ctx?.driverPeriod };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const s = saved as any;
   const n = Object.fromEntries(FINAL_NUMBER_FIELDS.map((k) => [k, ""])) as Record<FinalNumberKey, string>;
@@ -255,12 +257,13 @@ export function finalTotals(f: FinalForm) {
   // recovery order: normal deductions, own suspense (counted here, once), then carried amounts
   const manual = DEDUCTION_KEYS.reduce((s, k) => s + v(f.deductions[k]), 0);
   const room = gross - manual;
-  const suspenseTaken = f.historicalSource ? Math.min(n.suspenseAmount, Math.max(room, 0)) : n.suspenseAmount;
-  const suspenseExcess = n.suspenseAmount - suspenseTaken;
+  const suspenseTaken = n.suspenseAmount; // paid in full: Net = Gross - deductions - Suspense (negative = owed, carried as the closing balance)
   const carried = Math.max(0, Math.min(v(f.carriedAvailable), room - suspenseTaken));
-  const totalDeduction = manual + suspenseTaken + carried;
+  // the driver's pending closing balance is adjusted last, up to what is left (a separate deduction); the rest stays pending
+  const closingDeduction = Math.max(0, Math.min(v(f.closingAvailable), room - suspenseTaken - carried));
+  const totalDeduction = manual + suspenseTaken + carried + closingDeduction;
   const net = gross - totalDeduction;
-  return { resultKm, expectedLitres, variationLitres, mileageShortSuggested, earnings, earningsTotal, rows, claimed, approved, rejected: claimed - approved, gross, totalDeduction, net, suspenseExcess, carried };
+  return { resultKm, expectedLitres, variationLitres, mileageShortSuggested, earnings, earningsTotal, rows, claimed, approved, rejected: claimed - approved, gross, totalDeduction, net, carried, closingDeduction };
 }
 
 export function validateFinalForm(f: FinalForm, totalDays: number | null): string[] {
@@ -291,13 +294,12 @@ export function validateFinalForm(f: FinalForm, totalDays: number | null): strin
   const t = finalTotals(f);
   t.rows.forEach((r, i) => r.approved > r.claimed && e.push(`Expense ${i + 1}: approved amount cannot be more than the claimed amount`));
   if ((v(f.deductions.other) ?? 0) > 0 && !f.otherRemark.trim()) e.push("Enter a remark for the other deduction");
-  if (!e.length && t.net < 0) e.push("Total deduction and suspense amount are more than the gross amount");
   return e;
 }
 
 export function finalPayload(f: FinalForm, idempotencyKey: string) {
   return {
-    driverChangeAmount: f.driverChangeAmount || undefined, carriedAvailable: f.carriedAvailable || undefined, campaignFrom: f.campaignFrom || undefined, campaignTo: f.campaignTo || undefined, jsNumber: f.jsNumber.trim() || undefined, location: f.location.trim() || undefined, travelDetails: f.travelDetails.trim() || undefined, ...Object.fromEntries(FINAL_NUMBER_FIELDS.map((k) => [k, f.n[k].trim()])),
+    driverChangeAmount: f.driverChangeAmount || undefined, carriedAvailable: f.carriedAvailable || undefined, closingAvailable: f.closingAvailable || undefined, campaignFrom: f.campaignFrom || undefined, campaignTo: f.campaignTo || undefined, jsNumber: f.jsNumber.trim() || undefined, location: f.location.trim() || undefined, travelDetails: f.travelDetails.trim() || undefined, ...Object.fromEntries(FINAL_NUMBER_FIELDS.map((k) => [k, f.n[k].trim()])),
     expenses: f.expenses.map((x) => ({ category: x.category, description: x.description.trim() || undefined, quantity: x.quantity.trim(), cost: x.cost.trim(), approved: x.approved.trim() || undefined })),
     deductions: { ...Object.fromEntries(DEDUCTION_KEYS.map((k) => [k, f.deductions[k].trim()])), otherRemark: f.otherRemark.trim() || undefined }, idempotencyKey,
   };

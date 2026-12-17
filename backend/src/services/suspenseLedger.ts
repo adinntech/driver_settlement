@@ -6,7 +6,6 @@ import { SuspenseCarryForward } from "../models/SuspenseCarryForward.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
-import { AppError } from "../utils/AppError.js";
 import { businessRange } from "../utils/businessDate.js";
 import { driverPeriod } from "./driverPeriods.js";
 
@@ -135,8 +134,8 @@ export function settleSuspense(data: any, o: { split?: boolean; historical: bool
   const own = paise(data.suspenseAmount);
   const manual = paise(data.totalDeduction) - own;
   const room = paise(data.gross) - manual;
-  if (room < 0 || (own > room && !o.historical && !o.split)) throw new AppError("Total deduction and suspense amount are more than the gross amount", 400);
-  const taken = Math.min(own, room);
+  // Net = Gross - deductions - the suspense already paid, in full. A negative Net is what the driver owes: it is carried by the closing balance
+  const taken = own;
   let left = room - taken;
   const carried: Record<string, unknown>[] = [];
   for (const s of o.sources) {
@@ -147,10 +146,7 @@ export function settleSuspense(data: any, o: { split?: boolean; historical: bool
   }
   const carriedP = room - taken - left;
   data.suspenseAmount = taken / 100;
-  if (o.historical || o.split) {
-    data.suspenseSource = true;
-    if (own > taken) Object.assign(data, { suspenseTotal: own / 100, suspenseExcess: (own - taken) / 100 });
-  }
+  if (o.historical || o.split) data.suspenseSource = true;
   if (carriedP) Object.assign(data, { carriedSuspense: carried, carriedTotal: carriedP / 100 });
   if (o.advanceIds.length) data.advanceIds = o.advanceIds;
   data.totalDeduction = (manual + taken + carriedP) / 100;

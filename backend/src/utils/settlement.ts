@@ -217,7 +217,6 @@ export function validateFinalInput(input: unknown, ctx: { totalDays: number | nu
     idempotencyKey: b.idempotencyKey as string,
   };
   // a historical source may exceed the gross by its own suspense; whether this one may is decided where it is saved
-  if (!errors.length && calculateFinal(data).netP + (ctx.allowSuspenseExcess ? n.suspenseAmount : 0) < 0) errors.push("Total deduction and suspense amount are more than the gross amount");
   return errors.length ? { errors, data: null } : { errors, data };
 }
 

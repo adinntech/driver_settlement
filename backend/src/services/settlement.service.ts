@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { adjustedFrom, allocateClosing, openClosingSources } from "./closingBalance.js";
 import { asVertical } from "../utils/vertical.js";
 import mongoose from "mongoose";
 import { isDeepStrictEqual } from "node:util";
@@ -197,13 +198,15 @@ export async function settlementContext(tvId: string, driverId?: string) {
 
 /** What the Final Settlement form needs about carry forward: the amounts waiting for this driver, and this vehicle's own state. */
 async function carryContext(tvId: string, driver: string, exceptId?: string) {
-  const [carriedSources, historicalSource, mark]: any[] = await Promise.all([
+  const [carriedSources, historicalSource, mark, closing]: any[] = await Promise.all([
     openSources(driver, exceptId),
     isHistoricalSource(tvId, driver),
     SuspenseCarryForward.findOne({ trackingVehicle: tvId, driver, status: "ACTIVE" }).lean(),
+    openClosingSources(driver, exceptId),
   ]);
   return {
     historicalSource,
+    closing,
     carried: { sources: carriedSources, total: carriedSources.reduce((s: number, x: { amount: number }) => s + Math.round(x.amount * 100), 0) / 100 },
     carryForward: mark ? { _id: String(mark._id), amount: mark.amount, markedBy: mark.markedBy, markedAt: mark.markedAt } : null,
   };
@@ -523,8 +526,23 @@ async function applySuspense(built: { data: any; amount: number }, input: unknow
   const waiting = sources.reduce((s, x) => s + Math.round(x.amount * 100), 0);
   if (Math.round(Number((input as any)?.carriedAvailable ?? 0) * 100) !== waiting)
     throw new AppError(`The carried forward suspense for this driver is now ${waiting / 100}; reload the form`, 409);
+  // the driver's pending closing balance (earlier negative nets, less what was already adjusted): offered here and taken once, up to what is left
+  const closing = await openClosingSources(driver, exceptId);
+  if (Math.round(Number((input as any)?.closingAvailable ?? 0) * 100) !== Math.round(closing.total * 100))
+    throw new AppError(`The pending closing balance for this driver is now ${closing.total}; reload the form`, 409);
   settleSuspense(data, { split, historical, sources, advanceIds: advances.map((a) => a.advance) });
+  const adjustP = Math.min(Math.round(closing.total * 100), Math.max(Math.round(data.netAmount * 100), 0));
+  if (adjustP) {
+    data.previousClosing = { total: adjustP / 100, pending: closing.total, remaining: (Math.round(closing.total * 100) - adjustP) / 100, sources: allocateClosing(closing.sources, adjustP) };
+    data.totalDeduction = (Math.round(data.totalDeduction * 100) + adjustP) / 100;
+    data.netAmount = (Math.round(data.netAmount * 100) - adjustP) / 100;
+  }
+  data.closingBalance = data.netAmount;
   built.amount = data.netAmount;
+  // later settlements may already have adjusted part of this one's balance: it cannot be lowered below that
+  const adjusted = exceptId ? await adjustedFrom(driver, exceptId) : 0;
+  if (Math.max(0, -Math.round(data.netAmount * 100)) < adjusted)
+    throw new AppError(`${adjusted / 100} of this settlement's closing balance is already adjusted on a later settlement; it cannot be less than that`, 409);
   // what later settlements already recovered from this one must stay covered
   const recovered = exceptId ? (await claimsOf(driver)).get(exceptId)?.paise ?? 0 : 0;
   if (Math.round((data.suspenseExcess ?? 0) * 100) < recovered)

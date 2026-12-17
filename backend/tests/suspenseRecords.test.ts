@@ -157,9 +157,6 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
     const r = await api("RBP", "POST", url, finalBody(c, `suspense-${key}-key`, { suspenseAmount: wrong }));
     assert.equal(r.status, 409, key);
   }
-  const negative = await api("RBP", "POST", url, finalBody(c, "suspense-negative", { perDaySalary: "10" }));
-  assert.equal(negative.status, 400);
-  assert.match(negative.body.message, /more than the gross/);
 
   const r = await api("RBP", "POST", url, finalBody(c, "suspense-final-1", { netAmount: 999999, totalDeduction: 0 }));
   assert.equal(r.status, 201, JSON.stringify(r.body));
