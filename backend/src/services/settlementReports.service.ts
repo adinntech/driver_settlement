@@ -316,7 +316,7 @@ export async function reportWorkbook(kind: string, q: ReportQuery): Promise<{ na
     return { name: "driver-salary-report", buffer: await workbook("Driver Salary", [
       { header: "DSE No", key: "paymentNumber", width: 20 }, { header: "Status", key: "status" }, { header: "Driver Code", key: "driverNumber" }, { header: "Driver", key: "driverName", width: 22 }, { header: "Old Driver Code", key: "oldDriverCode", width: 16 },
       { header: "Vehicle No", key: "vehicleNo", width: 14 }, { header: "Project Code", key: "projectCode", width: 14 }, { header: "Trackup No", key: "trackupNumber", width: 16 }, { header: "PIF No", key: "pifNumber", width: 14 }, { header: "JS No", key: "jsNumber" }, { header: "Client", key: "clientName", width: 24 },
-      { header: "Vertical", key: "projectType" }, { header: "From", key: "fromDate" }, { header: "To", key: "toDate" }, { header: "On Road Days", key: "onRoadDays" }, { header: "On Road Sundays", key: "onRoadSundays" }, { header: "Halt Days", key: "haltDays" },
+      { header: "Vertical", key: "projectType" }, { header: "From", key: "fromDate" }, { header: "To", key: "toDate" }, { header: "On Road Days", key: "onRoadDays" }, { header: "On Road Halt", key: "onRoadSundays" }, { header: "Halt Days", key: "haltDays" },
       { header: "Regular KM/Day", key: "regularKmPerDay" }, { header: "Extra KM/Day", key: "extraKmPerDay" }, { header: "Allowed KM/Day", key: "allowedKmPerDay" },
       { header: "Total Allowed KM", key: "totalAllowedKm" }, { header: "Actual KM", key: "actualKm" }, { header: "Excess KM", key: "excessKm" },
       { header: "Earnings", key: "earnings", money: true }, { header: "Approved Expenses", key: "approvedExpenses", money: true }, { header: "Gross", key: "gross", money: true },

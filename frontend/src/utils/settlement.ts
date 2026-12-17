@@ -242,7 +242,7 @@ export function finalTotals(f: FinalForm) {
   const mileageShortSuggested = Math.max(0, Math.round(variationLitres * n.dieselCost));
   const earnings = [
     { label: "On Road Days Salary", amount: mul(n.onRoadDays, n.perDaySalary + n.perDayFood) }, // Total Per Day Salary, food included
-    { label: "On Road Sunday Salary", amount: mul(n.onRoadSundays, n.perDaySalary + n.perDayFood) },
+    { label: "On Road Halt Salary", amount: mul(n.onRoadSundays, n.perDaySalary + n.perDayFood) },
     { label: "Travel Pay", amount: travelPayPaise(f.n) },
   ];
   const earningsTotal = earnings.reduce((s, e) => s + e.amount, 0);
@@ -279,7 +279,7 @@ export function validateFinalForm(f: FinalForm, totalDays: number | null): strin
   const days = ["onRoadDays", "onRoadSundays"] as const;
   if (days.some((k) => (v(f.n[k]) ?? 0) % 100 !== 0)) e.push("Days must be whole numbers");
   const total = days.reduce((s, k) => s + (v(f.n[k]) ?? 0), 0) / 100;
-  if (!total) e.push("Enter the On Road Days or On Road Sundays");
+  if (!total) e.push("Enter the On Road Days or On Road Halt");
   if (totalDays && total > totalDays) e.push(`On road days and Sundays (${total}) cannot exceed the campaign's ${totalDays} days`);
   if ((v(f.deductions.previousSalary) ?? 0) < (v(f.driverChangeAmount) ?? 0)) e.push(`Previous Salary Deduction must be at least ${f.driverChangeAmount} (driver change deduction)`);
   const seen = new Set<string>();
@@ -310,7 +310,7 @@ const FIELD_LABELS: Record<string, string> = {
   "fuel.fixedMileage": "Fixed Mileage", "fuel.openingKm": "Opening KM", "fuel.closingKm": "Closing KM", "fuel.resultKm": "Result KM", "fuel.dieselCost": "Fuel Rate", "fuel.ioclLitres": "IOCL Litres", "fuel.ioclKms": "IOCL KMs", "fuel.variationLitres": "Variation in Litres",
   "estimate.estimatedBudget": "Estimated Budget", "estimate.estimatedKm": "Estimated KM", "estimate.estimatedFuel": "Estimated Fuel",
   "rates.perDaySalary": "Per Day Salary", "rates.perDayFood": "Per Day Food", "rates.travelPay": "Travel Pay", "rates.travelKm": "Travel KM", "rates.travelRate": "Travel Rate per KM",
-  "days.onRoadDays": "On Road Days", "days.onRoadSundays": "On Road Sundays",
+  "days.onRoadDays": "On Road Days", "days.onRoadSundays": "On Road Halt",
   "deductions.mileageShort": "Mileage Short Deduction", "deductions.driverChangeTravel": "Driver Change Travel Deduction", "deductions.vehicleDamage": "Vehicle Damage Deduction", "deductions.previousSalary": "Previous Salary Deduction", "deductions.other": "Other Deduction", otherDeductionRemark: "Reason for Deduction",
   earningsTotal: "Earnings", claimedTotal: "Claimed Expenses", approvedTotal: "Approved Expenses", rejectedTotal: "Rejected Expenses", gross: "Gross", suspenseAmount: "Suspense Amount", suspenseExcess: "Excess Suspense Carried On", carriedTotal: "Carried Suspense", totalDeduction: "Total Deduction", netAmount: "Net Amount",
 };

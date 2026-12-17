@@ -101,7 +101,7 @@ const NUMBER_FIELDS = [
   ["dieselCost", "Fuel Cost (per litre)"], ["ioclLitres", "IOCL card usage (litres)"], ["ioclKms", "IOCL card usage (KMs)"],
   ["estimatedBudget", "Estimated Budget"], ["estimatedKm", "Estimated KM"], ["estimatedFuel", "Estimated Fuel"],
   ["perDaySalary", "Per Day Salary"], ["perDayFood", "Per Day Food"], ["travelPay", "Travel Pay"], ["travelKm", "Travel KM"], ["travelRate", "Travel rate per KM"],
-  ["onRoadDays", "On Road Days"], ["onRoadSundays", "On Road Sunday"], 
+  ["onRoadDays", "On Road Days"], ["onRoadSundays", "On Road Halt"], 
   ["suspenseAmount", "Suspense Amount"],
 ] as const;
 type NumKey = (typeof NUMBER_FIELDS)[number][0];
@@ -175,7 +175,7 @@ export function validateFinalInput(input: unknown, ctx: { totalDays: number | nu
   }
   if (!n.fixedMileage) errors.push("Fixed Mileage must be greater than zero");
   if (n.closingKm < n.openingKm) errors.push("Closing KM cannot be less than Opening KM");
-  if (!n.onRoadDays && !n.onRoadSundays) errors.push("Enter the On Road Days or On Road Sundays");
+  if (!n.onRoadDays && !n.onRoadSundays) errors.push("Enter the On Road Days or On Road Halt");
   const days = (n.onRoadDays + n.onRoadSundays) / 100;
   if (ctx.totalDays && days > ctx.totalDays) errors.push(`On road days and Sundays (${days}) cannot exceed the campaign's ${ctx.totalDays} days`);
 
@@ -243,7 +243,7 @@ export function calculateFinal(d: FinalInput) {
   const perDayTotal = n.perDaySalary + n.perDayFood; // Total Per Day Salary: food is paid in these two lines only
   const earnings = [
     { key: "salary", label: "On Road Days Salary", quantity: n.onRoadDays / 100, rate: perDayTotal / 100, amountP: mul(n.onRoadDays, perDayTotal) },
-    { key: "sundaySalary", label: "On Road Sunday Salary", quantity: n.onRoadSundays / 100, rate: perDayTotal / 100, amountP: mul(n.onRoadSundays, perDayTotal) },
+    { key: "sundaySalary", label: "On Road Halt Salary", quantity: n.onRoadSundays / 100, rate: perDayTotal / 100, amountP: mul(n.onRoadSundays, perDayTotal) },
     { key: "travel", label: "Travel Pay", quantity: 1, rate: n.travelPay / 100, amountP: n.travelPay },
   ];
   const earningsP = earnings.reduce((s, e) => s + e.amountP, 0);

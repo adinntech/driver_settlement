@@ -777,7 +777,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
           )}
           <div className="dsf-days">
             <label>On Road Days</label>{num("onRoadDays", { w: "dsf-w-xs" })}{ro(money(earn("On Road Days Salary")))}
-            <label>On Road Sunday</label>{num("onRoadSundays", { w: "dsf-w-xs" })}{ro(money(earn("On Road Sunday Salary")))}
+            <label>On Road Halt</label>{num("onRoadSundays", { w: "dsf-w-xs" })}{ro(money(earn("On Road Halt Salary")))}
           </div>
           {worked && <p className="dsf-hint" data-note="driver-period">Driver changed on this vehicle. This driver worked {ctx.driverPeriod!.ranges.map((r) => `${formatDate(r.from)} – ${formatDate(r.to)}`).join(", ")}: up to {worked.onRoadDays + worked.onRoadSundays} paid days. Reduce the days for any leave.</p>}
           {!worked && days && <p className="dsf-hint">Campaign: {days.calendar} calendar days · {days.onRoadDays} weekdays · {days.calendar - days.onRoadDays} Sundays ({ctx.campaign.sundayHalt ? "not paid: Sunday halt" : "on road"}). Day amounts include Per Day Food.</p>}
