@@ -44,18 +44,22 @@ const api = async (role: string, method: string, url: string, body?: unknown) =>
   return { status: res.status, body: (await res.json()) as any };
 };
 const context = async () => (await api("RBP", "GET", `/settlements/projects/${tv}`)).body.data;
-/** The Suspense Amount workbook: its record count (Source / Date / Description / Amount) and its total row. */
+/** The popup's workbook, in the Payment Details PDF's layout: its record lines (Description / Amount / Mode / ...) and its grand total. */
 const suspenseBook = async (res: Response) => {
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-disposition")!, /-Suspense-Amount[.]xlsx"/);
   const book = new ExcelJS.Workbook();
   await book.xlsx.load((await res.arrayBuffer()) as any);
   const ws = book.worksheets[0];
-  let header = 0;
-  ws.eachRow((row, n) => { if (row.getCell(1).value === "Source") header = n; });
-  assert.deepEqual([1, 2, 3, 4].map((c) => ws.getRow(header).getCell(c).value), ["Source", "Date", "Description", "Amount"]);
-  assert.equal(ws.getCell(`A${ws.rowCount}`).value, "Total of these records");
-  return { rows: ws.rowCount - header - 1, total: ws.getCell(`D${ws.rowCount}`).value };
+  let header = 0, rows = 0, total: unknown = null;
+  ws.eachRow((row, n) => {
+    if (row.getCell("B").value === "Description") header = n;
+    else if (header && typeof row.getCell("F").value === "number" && row.getCell("B").value !== "Total") rows++;
+    if (row.getCell("H").value === "Total Payment Amount :") total = row.getCell("R").value;
+  });
+  assert.deepEqual(["B", "F", "G", "H", "K", "N", "R"].map((c) => ws.getRow(header).getCell(c).value), ["Description", "Amount", "Mode", "Payment Date", "Check/DD Date", "Check/DD No", "Bank Name"]);
+  assert.equal(ws.getCell("B2").value, "Payment Details");
+  return { rows, total };
 };
 
 before(async () => {
@@ -140,7 +144,7 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
   const c = await context();
   const due = c.prefill.suspenseAmount;
   assert.ok(due > 0);
-  // the Final Settlement form's popup: its own 4-column records as a workbook and a PDF (RBP / RSA)
+  // the Final Settlement form's popup: its records as a workbook in the Payment Details layout and a PDF (RBP / RSA)
   const formBook = await suspenseBook(await call("RBP", "GET", `/settlements/projects/${tv}/suspense-records-excel`));
   assert.deepEqual(formBook, { rows: c.suspense.rows.length, total: due });
   const formPdf = await call("RSA", "GET", `/settlements/projects/${tv}/suspense-records-pdf`);
@@ -187,7 +191,7 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
   assert.equal(sheet.getCell(`R${sheet.rowCount}`).value, due, "the overall total is the saved Suspense Amount");
   for (const role of ["RBP", "RSOM"]) assert.equal((await call(role, "GET", `/settlements/${id}/suspense-excel`)).status, 403);
   for (const role of ["RBP", "RSOM"]) assert.equal((await call(role, "GET", `/settlements/${id}/suspense`)).status, 403);
-  // a saved settlement's popup: the same 4-column records (RSA / RSO only)
+  // a saved settlement's popup: the same records (RSA / RSO only)
   for (const role of ["RSA", "RSO"]) assert.deepEqual(await suspenseBook(await call(role, "GET", `/settlements/${id}/suspense-records-excel`)), { rows: b.rows.length, total: due });
   assert.equal((await call("RSO", "GET", `/settlements/${id}/suspense-records-pdf`)).status, 200);
   assert.equal((await call("RBP", "GET", `/settlements/${id}/suspense-records-pdf`)).status, 403);

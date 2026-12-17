@@ -8,7 +8,7 @@ import { verticalLabel } from "../utils/vertical.js";
 import { SettlementPayment } from "../models/SettlementPayment.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { projectContext } from "./rsa.service.js";
-import { suspenseFor } from "./paymentDetailsPdf.service.js";
+import { paymentDetailsExcel, settlementDetailsExcel, suspenseFor } from "./paymentDetailsPdf.service.js";
 
 /**
  * "Suspense Amount (daily payments with Reference No. / UTR)": the popup's own table (Source, Date, Description, Amount) and
@@ -180,5 +180,6 @@ async function build(r: { head: SuspenseHead; rows: SuspenseRow[]; total: number
     ? { name: `${r.file}-Suspense-Amount.pdf`, buffer: await renderSuspensePdf(r.head, r.rows, r.total) }
     : { name: `${r.file}-Suspense-Amount.xlsx`, buffer: await renderSuspenseExcel(r.head, r.rows, r.total) };
 }
-export const projectSuspenseExport = async (tvId: string, kind: Kind, driverId?: string) => build(await ofProject(tvId, driverId), kind);
-export const settlementSuspenseExport = async (id: string, kind: Kind) => build(await ofSettlement(id), kind);
+// the workbook is the Payment Details PDF's layout (heading, columns, date groups, totals); the PDF here is the Suspense Amount one
+export const projectSuspenseExport = async (tvId: string, kind: Kind, driverId?: string) => (kind === "excel" ? paymentDetailsExcel(tvId, driverId) : build(await ofProject(tvId, driverId), kind));
+export const settlementSuspenseExport = async (id: string, kind: Kind) => (kind === "excel" ? settlementDetailsExcel(id) : build(await ofSettlement(id), kind));

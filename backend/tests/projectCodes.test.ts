@@ -133,14 +133,11 @@ test("every Excel export with a Trackup column has Project Code immediately befo
   for (const kind of ["vehicle-mis", "driver-list"]) assert.equal(await checkWorkbook((await reportWorkbook(kind, {})).buffer, kind), 0);
 });
 
-test("suspense records workbook: the Project Code line sits just above Trackup / JS No", async () => {
+test("suspense records workbook: same heading and columns as the Payment Details PDF", async () => {
   const p: any = await SettlementPayment.findOne({ category: "FINAL" }).lean();
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load((await settlementSuspenseExport(String(p._id), "excel")).buffer as any);
-  const keys: string[] = [];
-  const values: unknown[] = [];
-  wb.worksheets[0].eachRow((r) => { keys.push(String(r.getCell(1).value ?? "")); values.push((r.values as unknown[]).slice(2).find(Boolean)); });
-  const at = keys.indexOf("Trackup / JS No");
-  assert.equal(keys[at - 1], "Project Code");
-  assert.equal(values[at - 1], byPif.get(p.pifNumber));
+  const ws = wb.worksheets[0];
+  assert.deepEqual([ws.getCell("B2").value, ws.getCell("C4").value, ws.getCell("C8").value, ws.getCell("L4").value, ws.getCell("L8").value], ["Payment Details", "Client Name", "Driver Name", "Account Name", "Bank Name"]);
+  assert.equal(ws.getCell("E4").value, p.clientName);
 });

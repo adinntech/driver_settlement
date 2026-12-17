@@ -156,6 +156,19 @@ export async function paymentDetailsPdf(tvId: string, driverId?: string): Promis
   return { name: fileName(ctx.vehicle.vehicleNo), buffer };
 }
 
+/** The popup's "Download Suspense Excel": the Payment Details PDF as a workbook (same heading, columns, date groups and totals). */
+export async function paymentDetailsExcel(tvId: string, driverId?: string): Promise<{ name: string; buffer: Buffer }> {
+  const ctx = await projectContext(tvId, undefined, driverId);
+  const [proj, driver]: any[] = await Promise.all([TrackingProject.findById(ctx._raw.project).lean(), Driver.findById(ctx._raw.driver).lean()]);
+  const { groups } = await suspenseFor(tvId, ctx._raw.driver, campaignFrom(proj));
+  const buffer = await renderPaymentDetailsExcel({
+    vertical: verticalLabel(ctx.projectType),
+    client: ctx.clientName ?? "", vehicle: ctx.vehicle.vehicleNo ?? "", driver: [ctx.driver.driverNumber, ctx.driver.driverName].filter(Boolean).join("/") + (driver?.oldDriverCode ? ` (Old: ${driver.oldDriverCode})` : ""),
+    accountName: driver?.accountName ?? "", accountNo: driver?.accountNumber ?? "", bank: driver?.bankName ?? "",
+  }, groups);
+  return { name: `${String(ctx.vehicle.vehicleNo ?? "vehicle").replace(/[^A-Za-z0-9]/g, "")}-Suspense-Amount.xlsx`, buffer };
+}
+
 /** From a saved Final Settlement (RSA / RSO): the same records, for that settlement's own driver and project vehicle. */
 async function ofSettlement(id: string) {
   if (!/^[a-f0-9]{24}$/i.test(id)) throw new AppError("Invalid payment id", 400);
@@ -181,6 +194,13 @@ export async function settlementSuspensePdf(id: string): Promise<{ name: string;
   const { p, groups } = await ofSettlement(id);
   const buffer = await renderPaymentDetails((await addOldDriverCodes(p), settlementHead(p)), groups);
   return { name: fileName(p.vehicleNo), buffer };
+}
+
+/** The saved settlement's popup workbook: the PDF's records as they are now (the check below belongs to the statement download). */
+export async function settlementDetailsExcel(id: string): Promise<{ name: string; buffer: Buffer }> {
+  const { p, groups } = await ofSettlement(id);
+  const buffer = await renderPaymentDetailsExcel((await addOldDriverCodes(p), settlementHead(p)), groups);
+  return { name: `${String(p.paymentNumber ?? p.vehicleNo ?? "settlement").replace(/[^A-Za-z0-9]+/g, "-")}-Suspense-Amount.xlsx`, buffer };
 }
 
 /** The same records as the PDF, as a workbook. Refused when they no longer add up to the Suspense Amount saved on the settlement. */
