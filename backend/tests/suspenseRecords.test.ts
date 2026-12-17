@@ -54,10 +54,10 @@ const suspenseBook = async (res: Response) => {
   let header = 0, rows = 0, total: unknown = null;
   ws.eachRow((row, n) => {
     if (row.getCell("B").value === "Description") header = n;
-    else if (header && typeof row.getCell("F").value === "number" && row.getCell("B").value !== "Total") rows++;
-    if (row.getCell("H").value === "Total Payment Amount :") total = row.getCell("R").value;
+    else if (header && typeof row.getCell("G").value === "number" && row.getCell("B").value !== "Total") rows++;
+    if (row.getCell("I").value === "Total Payment Amount :") total = row.getCell("S").value;
   });
-  assert.deepEqual(["B", "F", "G", "H", "K", "N", "R"].map((c) => ws.getRow(header).getCell(c).value), ["Description", "Amount", "Mode", "Payment Date", "Check/DD Date", "Check/DD No", "Bank Name"]);
+  assert.deepEqual(["B", "F", "G", "H", "I", "L", "O", "S"].map((c) => ws.getRow(header).getCell(c).value), ["Description", "Reason", "Amount", "Mode", "Payment Date", "Check/DD Date", "Check/DD No", "Bank Name"]);
   assert.equal(ws.getCell("B2").value, "Payment Details");
   return { rows, total };
 };
@@ -186,9 +186,9 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
   assert.equal(sheet.getCell("B2").value, "Payment Details");
   assert.equal(sheet.getCell("E4").value, ((await SettlementPayment.findById(id).lean()) as any).clientName);
   const printed: any[] = [];
-  sheet.eachRow((row) => printed.push(["B", "F", "H", "R"].map((c) => row.getCell(c).value)));
+  sheet.eachRow((row) => printed.push(["B", "G", "I", "S"].map((c) => row.getCell(c).value)));
   assert.equal(printed.filter((r) => r[0] !== "Total" && typeof r[1] === "number").length, b.rows.length, "every record");
-  assert.equal(sheet.getCell(`R${sheet.rowCount}`).value, due, "the overall total is the saved Suspense Amount");
+  assert.equal(sheet.getCell(`S${sheet.rowCount}`).value, due, "the overall total is the saved Suspense Amount");
   for (const role of ["RBP", "RSOM"]) assert.equal((await call(role, "GET", `/settlements/${id}/suspense-excel`)).status, 403);
   for (const role of ["RBP", "RSOM"]) assert.equal((await call(role, "GET", `/settlements/${id}/suspense`)).status, 403);
   // a saved settlement's popup: the same records (RSA / RSO only)
