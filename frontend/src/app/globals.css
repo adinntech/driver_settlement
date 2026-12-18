@@ -2224,3 +2224,62 @@ button.stat, button.ds-kpi { font: inherit; text-align: left; color: inherit; wi
   .mon-vehicles li { grid-template-columns: 1fr auto; }
   .mon-vehicles li span { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* ---- RSA Monitoring > Driver Details: visual polish (layout / typography only) ---- */
+.mon-profile { gap: 16px 28px; padding: 16px 20px; border-top: 3px solid var(--red); }
+.mon-who h1 { font-size: 1.375rem; line-height: 1.2; margin: 0; }
+.mon-who .muted { margin: 2px 0 0; font-size: 0.8125rem; letter-spacing: .02em; }
+.mon-avatar { width: 48px; height: 48px; font-size: 1.125rem; box-shadow: 0 0 0 4px var(--surface-2); }
+.mon-profile-facts { gap: 10px 0; }
+.mon-profile-facts > div { padding: 2px 16px; }
+.mon-profile-facts > div:first-child { border-left: 0; padding-left: 0; }
+.mon-profile dt, .mon-facts dt, .mon-dates dt, .mon-money dt { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: .05em; }
+.mon-profile dd, .mon-facts dd, .mon-dates dd, .mon-money dd { font-size: 0.9375rem; }
+
+.mon-bank { margin: 12px 0 0; padding: 12px 16px; gap: 10px; background: var(--surface); border-radius: var(--radius); }
+.mon-bank .drv-bank-head { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.mon-bank .drv-bank-head .sub { font-size: 0.8125rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.mon-bank .kv { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 20px; margin: 0; }
+.mon-bank .kv dt { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: .05em; }
+.mon-bank .kv dd { margin: 2px 0 0; font-size: 0.9375rem; font-weight: 600; }
+.mon-bank .b-row { grid-template-columns: 130px minmax(0, 1fr); margin-bottom: 8px; }
+.mon-bank [data-mode="edit"] { max-width: 640px; }
+.mon-bank .bank-versions { border-top: 1px solid var(--border); padding-top: 10px; }
+.mon-bank .bank-versions .sub { margin: 0 0 8px; font-size: 0.8125rem; }
+.mon-bank .bank-versions table { font-size: 0.8125rem; }
+.mon-bank .bank-versions th { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.mon-bank .bank-versions td { vertical-align: top; overflow-wrap: anywhere; }
+
+.mon-filters { gap: 12px 14px; padding: 12px 14px 14px; border-radius: var(--radius); }
+.mon-field > span { text-transform: uppercase; letter-spacing: .04em; font-size: 0.6875rem; }
+
+.mon-grid { margin-top: 4px; gap: 20px; }
+.mon-history h2 { font-size: 1.0625rem; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.mon-history h2 span { padding: 2px 10px; border-radius: 999px; background: var(--surface-2); font-size: 0.75rem; }
+.mon-entry { padding-bottom: 16px; }
+.mon-campaign { padding: 14px 16px 14px; gap: 12px; border-radius: var(--radius); }
+.mon-title { font-size: 1rem; line-height: 1.3; }
+.mon-entry-head { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.mon-facts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 18px; }
+.mon-block h5 { padding-bottom: 2px; }
+.mon-vehicles { padding: 8px 12px; border: 1px solid var(--border); }
+.mon-vehicles li { padding: 4px 0; border-bottom: 1px dashed var(--border); }
+.mon-vehicles li:last-child { border-bottom: 0; }
+.mon-pays { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.mon-pay { padding: 10px 12px; border-radius: var(--radius-sm); }
+.mon-pay-ref { font-size: 0.8125rem; }
+
+.mon-out { gap: 12px; border-radius: var(--radius); }
+.mon-hero { padding: 14px 16px; }
+.mon-total { font-size: 1.75rem; letter-spacing: -.01em; }
+.mon-tiles li { padding: 8px 12px; }
+.mon-split { padding: 8px 0 0; border-top: 1px solid var(--border); }
+.mon-record { padding: 10px 12px; }
+
+@media (max-width: 720px) {
+  .mon-profile { padding: 14px; }
+  .mon-profile-facts > div { border-left: 0; padding: 0; }
+  .mon-bank .drv-bank-head .row-actions { width: 100%; }
+  .mon-bank .bank-versions .table-wrap { overflow-x: auto; }
+  .mon-bank .b-row { grid-template-columns: 1fr; }
+}

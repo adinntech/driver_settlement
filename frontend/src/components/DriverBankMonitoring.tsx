@@ -49,7 +49,7 @@ export default function DriverBankMonitoring({ driverId, bank, onSaved }: { driv
   }
 
   return (
-    <section className="card drv-bank" data-section="bank-details" aria-label="Bank details">
+    <section className="card drv-bank mon-bank" data-section="bank-details" aria-label="Bank details">
       <div className="drv-bank-head">
         <h3 className="sub">Bank Details</h3>
         <div className="inline row-actions">
