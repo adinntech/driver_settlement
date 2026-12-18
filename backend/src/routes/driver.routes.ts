@@ -5,21 +5,22 @@ import { importHandlers } from "../controllers/import.controller.js";
 import { receiveFile } from "../controllers/vehicle.controller.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 
-// Driver Management: RBP only. (Licence attachments use the existing POST /api/vehicles/attachments upload.)
+// Driver Management: RBP onboards and views; once saved, only RSA can edit a driver. (Licence attachments use the existing POST /api/vehicles/attachments upload.)
 const router = Router();
-router.use(authenticate, requireRole("RBP"));
-router.get("/", list);
+router.use(authenticate);
+const RBP = requireRole("RBP");
+router.get("/", RBP, list);
 // Excel bulk import: template, row-wise validation preview, import (before "/:id")
 const driverImport = importHandlers("drivers");
-router.get("/import/template", driverImport.template);
-router.post("/import/preview", receiveFile, driverImport.preview);
-router.post("/import", receiveFile, driverImport.run);
-router.post("/", create);
-router.get("/:id/history", history);
-router.get("/:id/advances", listAdvances);
-router.post("/:id/advances", submitAdvance);
-router.get("/:id/advances/:advanceId", oneAdvance);
-router.get("/:id", one);
-router.put("/:id", update);
+router.get("/import/template", RBP, driverImport.template);
+router.post("/import/preview", RBP, receiveFile, driverImport.preview);
+router.post("/import", RBP, receiveFile, driverImport.run);
+router.post("/", RBP, create);
+router.get("/:id/history", RBP, history);
+router.get("/:id/advances", RBP, listAdvances);
+router.post("/:id/advances", RBP, submitAdvance);
+router.get("/:id/advances/:advanceId", RBP, oneAdvance);
+router.get("/:id", RBP, one);
+router.put("/:id", requireRole("RSA"), update);
 
 export default router;

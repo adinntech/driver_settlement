@@ -1,3 +1,4 @@
+import { AppError } from "../utils/AppError.js";
 import type { NextFunction, Request, Response } from "express";
 import {
   allotVehicle, allotmentDetail, changeVehicle, extendAllotment, listAllotmentProjects, listAllotments, releaseAllotment, searchAvailableVehicles,
@@ -50,6 +51,8 @@ export const driverBank = wrap(async (req, res) => {
 });
 
 export const saveDriverBank = wrap(async (req, res) => {
+  // an onboarded driver's details are edited by RSA only (Monitoring > Driver Details), never by RBP
+  if (req.user!.role !== "RSA") throw new AppError("Only RSA can edit the bank details of an onboarded driver", 403);
   const data = await updateDriverBank(String(req.params.id), String(req.params.driverId), req.body ?? {}, req.user!.username);
   res.status(200).json(sendResponse(true, "Driver bank details updated successfully", data));
 });

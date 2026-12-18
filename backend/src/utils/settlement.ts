@@ -129,8 +129,9 @@ export function finalPeriod(input: unknown, campaign: { fromDate: string; toDate
 }
 
 export interface FinalExpenseIn { category: string; label: string; description: string | null; quantity: number; cost: number; approved: number } // hundredths / paise
+export interface TravelIn { km: number; pay: number; details: string | null } // hundredths / paise
 export interface FinalInput {
-  jsNumber: string | null; location: string | null; reportingDate: string | null; travelDetails?: string | null;
+  jsNumber: string | null; location: string | null; reportingDate: string | null; travelDetails?: string | null; travels: TravelIn[];
   n: Record<NumKey, number>; // hundredths (quantities) or paise (money): both are value x 100
   expenses: FinalExpenseIn[];
   deductions: Record<DeductionKey, number>; // paise
@@ -141,6 +142,7 @@ export interface FinalInput {
 export const TRAVEL_RATE_PAISE = 100; // Rs 1 per KM
 export const MIN_TRAVEL_KM_PAISE = 20000; // 200 KM
 export const TRAVEL_FOOD_PAISE = 10000; // fixed Rs 100 food allowance
+export const MAX_TRAVEL_ENTRIES = 20;
 const KEY = /^[A-Za-z0-9_-]{8,64}$/;
 
 export function validateFinalInput(input: unknown, ctx: { totalDays: number | null; fromDate?: string; toDate?: string; allowSuspenseExcess?: boolean }): { errors: string[]; data: FinalInput | null } {
@@ -165,12 +167,24 @@ export function validateFinalInput(input: unknown, ctx: { totalDays: number | nu
   const n = {} as Record<NumKey, number>;
   for (const [k, label] of NUMBER_FIELDS) n[k] = num(b[k], label);
   for (const k of ["onRoadDays", "onRoadSundays"] as const) if (n[k] % 100 !== 0) errors.push(`${NUMBER_FIELDS.find((f) => f[0] === k)![1]} must be a whole number`);
-  // Travel Pay = KM x Rs 1 + Rs 100 food allowance once a KM is given (client rate / amount ignored); without KM the saved amount stands
+  // Travel Pay = KM x Rs 1 + Rs 100 food allowance per entry (client rate / amount ignored); several entries are summed.
+  // A request without `travels` is the legacy single entry (travelKm / travelDetails); without KM the saved amount stands.
   n.travelRate = 0;
-  if (!blank(b.travelKm) && n.travelKm < MIN_TRAVEL_KM_PAISE) errors.push("Minimum travel distance is 200 KM.");
-  if (n.travelKm) {
+  const travels: TravelIn[] = [];
+  const tIn: unknown[] = Array.isArray(b.travels) ? b.travels : blank(b.travelKm) ? [] : [{ km: b.travelKm, details: b.travelDetails }];
+  if (b.travels !== undefined && b.travels !== null && !Array.isArray(b.travels)) errors.push("Travel entries must be a list");
+  if (tIn.length > MAX_TRAVEL_ENTRIES) errors.push(`Too many travel entries (max ${MAX_TRAVEL_ENTRIES})`);
+  tIn.slice(0, MAX_TRAVEL_ENTRIES).forEach((raw, i) => {
+    const t = (raw && typeof raw === "object" ? raw : {}) as Obj;
+    const multi = Array.isArray(b.travels); // the legacy single entry keeps its field labels
+    const km = num(t.km, multi ? `Travel ${i + 1} KM` : "Travel KM");
+    if (km < MIN_TRAVEL_KM_PAISE) errors.push(multi ? `Travel ${i + 1}: minimum travel distance is 200 KM.` : "Minimum travel distance is 200 KM.");
+    travels.push({ km, pay: Math.round((km * TRAVEL_RATE_PAISE) / 100) + TRAVEL_FOOD_PAISE, details: text(t.details, multi ? `Travel ${i + 1} details` : "Travel details", 300) });
+  });
+  if (travels.length) {
+    n.travelKm = travels.reduce((s, t) => s + t.km, 0);
+    n.travelPay = travels.reduce((s, t) => s + t.pay, 0);
     n.travelRate = TRAVEL_RATE_PAISE;
-    n.travelPay = Math.round((n.travelKm * TRAVEL_RATE_PAISE) / 100) + TRAVEL_FOOD_PAISE;
     if (n.travelPay > MAX_AMOUNT_PAISE) errors.push("Travel Pay is too large");
   }
   if (!n.fixedMileage) errors.push("Fixed Mileage must be greater than zero");
@@ -213,7 +227,7 @@ export function validateFinalInput(input: unknown, ctx: { totalDays: number | nu
   if (typeof b.idempotencyKey !== "string" || !KEY.test(b.idempotencyKey)) errors.push("A valid submission key is required");
 
   const data: FinalInput = {
-    jsNumber: text(b.jsNumber, "JS No", 60), location: text(b.location, "Location", 120), reportingDate, travelDetails: text(b.travelDetails, "Travel details", 300), n, expenses, deductions, otherDeductionRemark,
+    jsNumber: text(b.jsNumber, "JS No", 60), location: text(b.location, "Location", 120), reportingDate, travelDetails: travels.length ? travels.map((t) => t.details).filter(Boolean).join(" | ").slice(0, 2000) || null : text(b.travelDetails, "Travel details", 300), travels, n, expenses, deductions, otherDeductionRemark,
     idempotencyKey: b.idempotencyKey as string,
   };
   // a historical source may exceed the gross by its own suspense; whether this one may is decided where it is saved
@@ -268,7 +282,7 @@ export function finalData(d: FinalInput, campaign: { fromDate: string; toDate: s
   const c = calculateFinal(d);
   const h = (k: NumKey) => d.n[k] / 100;
   return {
-    jsNumber: d.jsNumber, location: d.location, reportingDate: d.reportingDate, travelDetails: d.travelDetails ?? null, campaignFrom: campaign.fromDate, campaignTo: campaign.toDate, totalDays: campaign.totalDays,
+    jsNumber: d.jsNumber, location: d.location, reportingDate: d.reportingDate, travelDetails: d.travelDetails ?? null, travels: d.travels.map((t) => ({ km: t.km / 100, price: rupees(t.pay), details: t.details })), campaignFrom: campaign.fromDate, campaignTo: campaign.toDate, totalDays: campaign.totalDays,
     estimatedKmPerDay: h("estimatedKmPerDay"),
     km: campaign.km ? kmUsage(campaign.km, c.resultKm) : null,
     fuel: { fixedMileage: h("fixedMileage"), openingKm: h("openingKm"), closingKm: h("closingKm"), resultKm: c.resultKm, dieselCost: h("dieselCost"), ioclLitres: h("ioclLitres"), ioclKms: h("ioclKms"), expectedLitres: c.expectedLitres, variationLitres: c.variationLitres, mileageShortSuggested: rupees(c.mileageShortSuggestedP) },

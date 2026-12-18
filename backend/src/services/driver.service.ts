@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { recordBankVersion } from "./driverBankVersion.service.js";
 import { asVertical } from "../utils/vertical.js";
 import { Driver, DriverHistory, DRIVER_AVAILABILITY_STATUSES } from "../models/Driver.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
@@ -178,6 +179,8 @@ export async function updateDriver(id: string, input: unknown, username: string)
     ).lean();
     if (!updated) throw new AppError("This driver was changed by someone else (or by the automatic availability update); reload and try again", 409);
     if (detailChanges.length || !same) await DriverHistory.create({ driver: id, action: "UPDATED", username, changes: detailChanges });
+    const bk = (x: any) => ({ accountName: x?.accountName ?? null, bankName: x?.bankName ?? null, accountNumber: x?.accountNumber ?? null, ifscCode: x?.ifscCode ?? null });
+    await recordBankVersion(id, bk(existing), bk(updated), username);
     if (avRows.length) await DriverHistory.insertMany(avRows.map((r) => ({ ...r, driver: id, username })));
     return withUrl(updated);
   } catch (e) {

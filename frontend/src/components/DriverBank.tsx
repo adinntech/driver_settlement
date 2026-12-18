@@ -1,12 +1,7 @@
 "use client";
 
-import { useErrorState } from "@/context/ToastContext";
-import { useState } from "react";
 import { useApi } from "@/hooks/useApi";
-import { request } from "@/services/api";
-import {
-  bankChanged, bankFormFrom, sanitizeBankText, sanitizeDigits, sanitizeIfsc, toBankPayload, validateBankForm, type BankForm, type BankView,
-} from "@/utils/driverBank";
+import { bankFormFrom, sanitizeBankText, sanitizeDigits, sanitizeIfsc, type BankForm, type BankView } from "@/utils/driverBank";
 
 const KV = ({ k, v }: { k: string; v: React.ReactNode }) => (
   <div>
@@ -23,14 +18,14 @@ export function DriverBankPanel({
   bank, editing, form, saving, onEdit, onChange, onSave, onCancel,
 }: {
   bank: BankView; editing: boolean; form: BankForm; saving?: boolean;
-  onEdit: () => void; onChange: (next: BankForm) => void; onSave: () => void; onCancel: () => void;
+  onEdit?: () => void; onChange: (next: BankForm) => void; onSave: () => void; onCancel: () => void;
 }) {
   const set = <K extends keyof BankForm>(k: K, v: BankForm[K]) => onChange({ ...form, [k]: v });
   return (
     <div className="drv-bank" data-section="bank-details" data-driver={bank.driverId}>
       <div className="drv-bank-head">
         <h4 className="sub">Bank Details · {bank.driverNumber}{bank.oldDriverCode ? ` (Old: ${bank.oldDriverCode})` : ""}</h4>
-        {!editing && <button type="button" className="btn btn-outline btn-sm" onClick={onEdit}>{bank.hasBankDetails ? "Edit Bank Details" : "Add Bank Details"}</button>}
+        {!editing && onEdit && <button type="button" className="btn btn-outline btn-sm" onClick={onEdit}>{bank.hasBankDetails ? "Edit Bank Details" : "Add Bank Details"}</button>}
       </div>
       {!editing ? (
         bank.hasBankDetails ? (
@@ -41,7 +36,7 @@ export function DriverBankPanel({
             <KV k="IFSC Code" v={bank.ifscCode} />
           </dl>
         ) : (
-          <p className="muted" data-mode="empty">No bank details are saved for this driver. You can add them now or assign without them.</p>
+          <p className="muted" data-mode="empty">No bank details are saved for this driver. They can be added by RSA (Monitoring → Driver Details); you can assign without them.</p>
         )
       ) : (
         <div data-mode="edit">
@@ -60,48 +55,13 @@ export function DriverBankPanel({
 }
 
 /**
- * Loads the selected driver's saved bank details (by that driver's id) and lets RBP edit them while assigning.
- * Save writes to that driver's record only; Cancel restores the saved values. Mount it with key={driverId} so switching
- * driver always starts from the new driver's own record and never carries values over from the previous one.
+ * Loads the selected driver's saved bank details (by that driver's id), read-only: once onboarded, a driver's details are edited
+ * by RSA only (Monitoring > Driver Details). Mount it with key={driverId} so switching driver never carries values over.
  */
-export default function DriverBankSection({
-  driverId, allotmentId, onEditingChange,
-}: { driverId: string; allotmentId: string; onEditingChange?: (editing: boolean) => void }) {
+export default function DriverBankSection({ driverId }: { driverId: string; allotmentId?: string; onEditingChange?: (editing: boolean) => void }) {
   const res = useApi<BankView>(`/vehicle-allotments/drivers/${driverId}/bank`);
-  const [saved, setSaved] = useState<BankView | null>(null);
-  const [editing, setEditingState] = useState(false);
-  const [form, setForm] = useState<BankForm>(() => bankFormFrom(null));
-  const [, setErrors] = useErrorState<string[]>([]);
-  const [saving, setSaving] = useState(false);
-  const bank = saved ?? res.data;
-  const setEditing = (v: boolean) => { setEditingState(v); onEditingChange?.(v); };
-
   if (res.loading) return <p className="muted">Loading bank details…</p>;
-  if (res.error || !bank) return <p className="muted" role="alert">Bank details could not be loaded{res.error ? `: ${res.error}` : ""}</p>;
-
-  async function save() {
-    const e = validateBankForm(form);
-    setErrors(e);
-    if (e.length || saving) return;
-    if (!bankChanged(form, bankFormFrom(bank))) return void setEditing(false); // nothing to save
-    setSaving(true);
-    try {
-      setSaved(await request<BankView>(`/vehicle-allotments/${allotmentId}/drivers/${driverId}/bank`, "PUT", toBankPayload(form)));
-      setEditing(false);
-    } catch (err) {
-      setErrors([(err as Error).message]);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <DriverBankPanel
-      bank={bank} editing={editing} form={form} saving={saving}
-      onEdit={() => { setForm(bankFormFrom(bank)); setErrors([]); setEditing(true); }}
-      onChange={setForm}
-      onSave={save}
-      onCancel={() => { setForm(bankFormFrom(bank)); setErrors([]); setEditing(false); }}
-    />
-  );
+  if (res.error || !res.data) return <p className="muted" role="alert">Bank details could not be loaded{res.error ? `: ${res.error}` : ""}</p>;
+  const noop = () => undefined;
+  return <DriverBankPanel bank={res.data} editing={false} form={bankFormFrom(res.data)} onChange={noop} onSave={noop} onCancel={noop} />;
 }

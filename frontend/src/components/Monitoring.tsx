@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import DriverBankMonitoring from "@/components/DriverBankMonitoring";
 import { DriverAvBadge } from "@/components/DriverAvailability";
 import { PaymentDetailModal, SettlementBadge } from "@/components/settlement/PaymentQueue";
 import DateInput from "@/components/ui/DateInput";
@@ -338,6 +339,7 @@ export function MonitoringDriverHistory({ id }: { id: string }) {
     <>
       <Link href="/rsa/monitoring" className="btn btn-outline btn-sm mon-back">← Back to Monitoring</Link>
       <DriverHeader d={res.data?.driver} />
+      {res.data?.driver.bank && <DriverBankMonitoring key={id} driverId={id} bank={res.data.driver.bank} />}
       <FilterBar applied={f} onApply={setF} sticky />
       {res.loading ? <Skeleton rows={8} /> : res.error || !res.data ? <ErrorState message={res.error ?? "Not found"} onRetry={res.reload} /> : (
         <div className={`mon-grid${res.refreshing ? " is-refreshing" : ""}`} aria-busy={res.refreshing}>

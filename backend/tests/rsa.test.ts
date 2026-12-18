@@ -183,7 +183,7 @@ test("authorization: RSA reaches only /rsa; every other module refuses RSA; othe
   const id = "a".repeat(24);
   const denied: [string, string][] = [
     ["GET", "/vehicles"], ["POST", "/vehicles"], ["GET", "/vehicle-allotments"], ["POST", "/vehicle-allotments"], ["POST", `/vehicle-allotments/${id}/assign-driver`], ["GET", "/drivers"], ["POST", "/drivers"],
-    ["PUT", `/drivers/${id}`], ["POST", `/drivers/${id}/advances`], ["GET", `/drivers/${id}/advances`], ["POST", "/tracking"], ["GET", "/tracking"], ["POST", "/budgets"], ["PUT", `/budgets/${id}`],
+    ["POST", `/drivers/${id}/advances`], ["GET", `/drivers/${id}/advances`], ["POST", "/tracking"], ["GET", "/tracking"], ["POST", "/budgets"], ["PUT", `/budgets/${id}`],
     ["GET", `/budgets/vehicle/${id}`], ["GET", "/approvals"], ["POST", `/approvals/${id}/approve`], ["POST", `/approvals/${id}/reject`],
   ];
   for (const [m, p] of denied) {

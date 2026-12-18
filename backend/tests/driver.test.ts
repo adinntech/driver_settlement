@@ -5,6 +5,8 @@ process.env.RSOP_USERNAME = "RSOP";
 process.env.RSOP_PASSWORD = "pass2";
 process.env.RBP_USERNAME = "RBP";
 process.env.RBP_PASSWORD = "123123";
+process.env.RSA_USERNAME = "RSA";
+process.env.RSA_PASSWORD = "pass4";
 process.env.RSOM_USERNAME = "RSOM";
 process.env.RSOM_PASSWORD = "pass3";
 process.env.STORAGE_TYPE = "local";
@@ -129,8 +131,8 @@ const call = async (path: string, method = "GET", body?: unknown, token?: string
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
 const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p })).body.data.token as string;
-let tk: { rbp: string; rsop: string; rsom: string } | undefined;
-const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsop: await login("RSOP", "RSOP", "pass2"), rsom: await login("RSOM", "RSOM", "pass3") });
+let tk: { rbp: string; rsa: string; rsop: string; rsom: string } | undefined;
+const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsa: await login("RSA", "RSA", "pass4"), rsop: await login("RSOP", "RSOP", "pass2"), rsom: await login("RSOM", "RSOM", "pass3") });
 let phone = 6000000000;
 /** DATA ENTRY MODE: "Available from" is typed by the user, so every driver that is created states it. */
 const AVAILABLE = { status: "AVAILABLE", availableFromDate: "2026-01-15", availableFromTime: "09:30" };
@@ -141,7 +143,7 @@ test("access: RBP only; unauthenticated 401, RSOP / RSOM 403; standard envelope"
   const t = await T();
   for (const [m, p] of [["GET", "/drivers"], ["POST", "/drivers"], ["GET", "/drivers/" + "a".repeat(24)], ["PUT", "/drivers/" + "a".repeat(24)]] as const) {
     assert.equal((await call(p, m)).status, 401, p);
-    for (const tok of [t.rsop, t.rsom]) {
+    for (const tok of (m === "PUT" ? [t.rsop, t.rsom, t.rbp] : [t.rsop, t.rsom])) {
       const r = await call(p, m, m === "POST" || m === "PUT" ? {} : undefined, tok);
       assert.equal(r.status, 403, p);
       assert.deepEqual(Object.keys(r.body).sort(), ["data", "message", "success"]);
@@ -153,7 +155,7 @@ test("access: RBP only; unauthenticated 401, RSOP / RSOM 403; standard envelope"
   assert.equal(bad.body.data, null);
   assert.equal((await call("/drivers/not-an-id", "GET", undefined, t.rbp)).status, 400);
   assert.equal((await call("/drivers/" + "0".repeat(24), "GET", undefined, t.rbp)).status, 404);
-  assert.equal((await call("/drivers/" + "0".repeat(24), "PUT", mk(), t.rbp)).status, 404);
+  assert.equal((await call("/drivers/" + "0".repeat(24), "PUT", mk(), t.rsa)).status, 404);
 });
 
 test("create: server-generated DR- number, both driver types persisted, a client-supplied number is ignored", async () => {
@@ -254,7 +256,7 @@ test("edit: saved details are locked (only bank details / status change), Driver
   assert.equal(made.status, 201, JSON.stringify(made.body));
   const c = made.body.data;
   const body = { ...good({ mobileNumber: "9111111111", licenceNumber: "TN0720110000111", driverType: "ACTING_DRIVER" }), driverNumber: "DR-9999" };
-  assert.equal((await call(`/drivers/${c._id}`, "PUT", body, t.rbp)).status, 400); // nothing changed
+  assert.equal((await call(`/drivers/${c._id}`, "PUT", body, t.rsa)).status, 400); // nothing changed
   const before = await Driver.countDocuments();
   // every non-bank detail is locked once saved, also through a direct API request
   for (const [over, label] of [
@@ -263,17 +265,17 @@ test("edit: saved details are locked (only bank details / status change), Driver
     [{ licenceType: "HMV" }, "Licence type"], [{ licenceExpiryDate: "2031-01-01" }, "Licence expiry date"], [{ attachment: null }, "Attachment"],
   ] as [Record<string, unknown>, string][]) {
     let r!: Awaited<ReturnType<typeof call>>;
-    await production(async () => { r = await call(`/drivers/${c._id}`, "PUT", { ...body, ...over }, t.rbp); });
+    await production(async () => { r = await call(`/drivers/${c._id}`, "PUT", { ...body, ...over }, t.rsa); });
     if (label === "Attachment" && !c.attachment) continue; // no attachment saved: clearing it is no change
     assert.equal(r.status, 403, `${label}: ${JSON.stringify(r.body)}`);
     assert.match(r.body.message, new RegExp(`locked after saving.*${label}`), label);
   }
   // a bank-only request (other fields left out) keeps the saved details
-  const bankOnly = await call(`/drivers/${c._id}`, "PUT", { bankName: "Indian Bank", accountNumber: "998877665544" }, t.rbp);
+  const bankOnly = await call(`/drivers/${c._id}`, "PUT", { bankName: "Indian Bank", accountNumber: "998877665544" }, t.rsa);
   assert.equal(bankOnly.status, 200, JSON.stringify(bankOnly.body));
   assert.equal(bankOnly.body.data.bankName, "Indian Bank");
   assert.equal(bankOnly.body.data.driverName, c.driverName);
-  const u = await call(`/drivers/${c._id}`, "PUT", { ...body, bankName: "Canara Bank", status: "INACTIVE" }, t.rbp);
+  const u = await call(`/drivers/${c._id}`, "PUT", { ...body, bankName: "Canara Bank", status: "INACTIVE" }, t.rsa);
   assert.equal(u.status, 200, JSON.stringify(u.body));
   assert.equal(u.body.data.driverNumber, c.driverNumber); // never regenerated, never client-set
   assert.equal(u.body.data._id, c._id);
@@ -282,7 +284,7 @@ test("edit: saved details are locked (only bank details / status change), Driver
   assert.equal(u.body.data.salary, c.salary);
   assert.equal(u.body.data.bankName, "Canara Bank");
   assert.equal(u.body.data.status, "INACTIVE");
-  assert.equal(u.body.data.updatedBy, "RBP");
+  assert.equal(u.body.data.updatedBy, "RSA");
   assert.equal(u.body.data.createdBy, "RBP");
   assert.equal(await Driver.countDocuments(), before); // update, not insert
   const g = (await call(`/drivers/${c._id}`, "GET", undefined, t.rbp)).body.data;
@@ -292,10 +294,10 @@ test("edit: saved details are locked (only bank details / status change), Driver
   const second = await call("/drivers", "POST", mk({ mobileNumber: "9222222222", licenceNumber: "TN0720110000222" }), t.rbp);
   assert.equal(second.status, 201, JSON.stringify(second.body));
   await production(async () => {
-    assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, mobileNumber: "9222222222" }, t.rbp)).status, 403);
-    assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, licenceNumber: "TN0720110000222" }, t.rbp)).status, 403);
+    assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, mobileNumber: "9222222222" }, t.rsa)).status, 403);
+    assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, licenceNumber: "TN0720110000222" }, t.rsa)).status, 403);
   });
-  assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, driverType: "NOPE" }, t.rbp)).status, 400); // invalid input is still a 400
+  assert.equal((await call(`/drivers/${c._id}`, "PUT", { ...body, driverType: "NOPE" }, t.rsa)).status, 400); // invalid input is still a 400
 });
 
 test("data entry mode: every detail can be edited and persists; the Driver Number, validations and permissions stay", async () => {
@@ -310,7 +312,7 @@ test("data entry mode: every detail can be edited and persists; the Driver Numbe
     accountNumber: "123456789012", ifscCode: "SBIN0001234", bankName: "SBI", licenceNumber: "KA0120110000009", licenceType: "HMV", licenceExpiryDate: "2031-02-03",
     attachment: { storage: "local", key: `${VEHICLE_FOLDER}/2026/01234567-89ab-cdef-0123-456789abcdef-edited.pdf`, name: "edited.pdf", size: 10, mimeType: "application/pdf" }, salary: 950, status: "INACTIVE",
   };
-  const saved = await call(`/drivers/${c._id}`, "PUT", { ...edit, driverNumber: "DR-1111" }, t.rbp);
+  const saved = await call(`/drivers/${c._id}`, "PUT", { ...edit, driverNumber: "DR-1111" }, t.rsa);
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   const g = (await call(`/drivers/${c._id}`, "GET", undefined, t.rbp)).body.data; // read back from the database
   for (const [k, v] of Object.entries(edit)) if (k !== "attachment") assert.equal(g[k], v, k);
@@ -318,7 +320,7 @@ test("data entry mode: every detail can be edited and persists; the Driver Numbe
   assert.deepEqual([g.driverNumber, g._id], [c.driverNumber, c._id]);
   const changed = (await call(`/drivers/${c._id}/history`, "GET", undefined, t.rbp)).body.data.find((h: any) => h.action === "UPDATED").changes.map((x: any) => x.field);
   for (const k of ["driverName", "mobileNumber", "licenceNumber", "salary", "attachment"]) assert.ok(changed.includes(k), k);
-  const put = (over: object, token = t.rbp) => call(`/drivers/${c._id}`, "PUT", over, token);
+  const put = (over: object, token = t.rsa) => call(`/drivers/${c._id}`, "PUT", over, token);
   assert.equal((await put({ mobileNumber: "9555500002" })).status, 409);
   assert.equal((await put({ licenceNumber: "KA0120110000002" })).status, 409);
   assert.equal((await put({ mobileNumber: "" })).status, 400);

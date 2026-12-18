@@ -55,3 +55,19 @@ test("pending closing balance: adjusted automatically up to what is left, the re
   assert.ok(!validateFinalForm(f, null).some((m) => /more than the gross/.test(m)));
   assert.equal((finalPayload(f, "key") as Record<string, unknown>).closingAvailable, "5000");
 });
+
+test("multiple travel entries: totals, validation, payload and reload", () => {
+  const f = blank();
+  f.travels = [{ id: "a", km: "200", details: "Pune" }, { id: "b", km: "250", details: "" }];
+  assert.equal(finalTotals(f).net, 65000);
+  assert.deepEqual(validateFinalForm(f, null).filter((m) => /Travel/.test(m)), []);
+  f.travels[1].km = "150";
+  assert.match(validateFinalForm(f, null).join("|"), /Travel 2: Minimum travel distance/);
+  f.travels[1].km = "250";
+  const body = finalPayload(f, "key") as Record<string, unknown>;
+  assert.deepEqual(body.travels, [{ km: "200", details: "Pune" }, { km: "250", details: undefined }]);
+  assert.equal("travelKm" in body, false);
+  const saved = { travels: [{ km: 200, price: 300, details: "Pune" }, { km: 250, price: 350, details: null }], rates: { travelKm: 450, travelPay: 650 }, travelDetails: "Pune" };
+  assert.deepEqual(finalFormFrom(null, saved).travels.map((t) => [t.km, t.details]), [["200", "Pune"], ["250", ""]]);
+  assert.deepEqual(finalFormFrom(null, { rates: { travelKm: 200 }, travelDetails: "Pune" }).travels.map((t) => [t.km, t.details]), [["200", "Pune"]]); // saved before multiple entries
+});

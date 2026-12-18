@@ -1,10 +1,11 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { authenticate, requireRole } from "../middleware/auth.js";
+import { bankVersions, rsaUpdateDriverBank } from "../services/driverBankVersion.service.js";
 import { monitoringDriver, monitoringDrivers, monitoringVehicles } from "../services/monitoring.service.js";
 import { outstandingExport } from "../services/monitoringExport.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
 
-// RSA Monitoring: read-only.
+// RSA Monitoring: read-only, except RSA's versioned edit of a driver's bank details.
 const wrap = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
 const q = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 const n = (v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? Number(v) : undefined);
@@ -26,5 +27,7 @@ router.get("/drivers/:id/export", wrap(async (req, res) => xlsx(res, outstanding
 router.get("/vehicles", wrap(async (req, res) => void ok(res, "Vehicles fetched", await monitoringVehicles(q(req.query.q)))));
 router.get("/drivers", wrap(async (req, res) => void ok(res, "Drivers fetched", await monitoringDrivers(query(req)))));
 router.get("/drivers/:id", wrap(async (req, res) => void ok(res, "Driver history fetched", await monitoringDriver(String(req.params.id), query(req)))));
+router.get("/drivers/:id/bank-versions", wrap(async (req, res) => void ok(res, "Bank versions fetched", await bankVersions(String(req.params.id)))));
+router.put("/drivers/:id/bank", wrap(async (req, res) => void ok(res, "Bank details updated", await rsaUpdateDriverBank(String(req.params.id), req.body ?? {}, req.user!.username))));
 
 export default router;

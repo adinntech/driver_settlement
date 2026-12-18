@@ -501,13 +501,16 @@ export async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T>
  * Previous Salary Deduction carries the driver-change deductions this driver still owes. The figure the form was built on must still
  * be current, the deduction may not be below it (more can be added by hand), and the events recovered are recorded with the entry.
  */
-async function applyDriverChange(data: any, input: unknown, driverId: string, exceptPaymentId?: string) {
+async function applyDriverChange(data: any, input: unknown, driverId: string, exceptPaymentId?: string, savedPrevious?: number) {
   const due = await pendingDriverChange(driverId, exceptPaymentId);
   const seen = Number((input as any)?.driverChangeAmount ?? 0);
   if (Math.round(seen * 100) !== Math.round(due.amount * 100))
     throw new AppError(`The driver change deduction for this driver is now ${due.amount}; reload the form and check Previous Salary Deduction`, 409);
-  if (Math.round(data.deductions.previousSalary * 100) < Math.round(due.amount * 100))
-    throw new AppError(`Previous Salary Deduction must be at least ${due.amount} (driver change deduction)`, 400);
+  // read-only: the figure is the server's (what the driver still owes). Only a settlement that already carries a different saved
+  // figure (entered by hand before this was locked) keeps that figure unchanged.
+  const given = Math.round(data.deductions.previousSalary * 100);
+  if (given !== Math.round(due.amount * 100) && (savedPrevious === undefined || given !== Math.round(savedPrevious * 100)))
+    throw new AppError(`Previous Salary Deduction is fetched automatically (${due.amount}) and cannot be changed`, 400);
   data.driverChangeAmount = due.amount;
   data.driverChangeEvents = due.events;
 }
@@ -634,7 +637,7 @@ export async function resubmitSettlement(id: string, input: unknown, username: s
     if (p.category === "DAILY") await assertNotInPreviousData(String(p.trackingVehicle), String(p.driver), samePayment(built));
     else {
       await assertReferencesComplete(String(p.trackingVehicle), String(p.driver));
-      await applyDriverChange(built.data, input, String(p.driver), id);
+      await applyDriverChange(built.data, input, String(p.driver), id, p.data?.deductions?.previousSalary);
       await applySuspense(built, input, String(p.trackingVehicle), String(p.driver), camp.fromDate, id);
     }
     return inTxn(async (session) => {
@@ -771,7 +774,7 @@ export async function editFinalSettlement(id: string, input: unknown, user: { us
   const camp = campaignOf(await TrackingProject.findById(p.project).lean());
   const built = buildFinal({ ...b, idempotencyKey: `edit-${id}-${p.version + 1}` }, camp, p.trackupNumber, await driverPeriod(String(p.trackingVehicle), String(p.driver), camp));
   await withLock(payLock("FINAL", String(p.trackingVehicle), String(p.driver)), async () => {
-    await applyDriverChange(built.data, input, String(p.driver), id);
+    await applyDriverChange(built.data, input, String(p.driver), id, p.data?.deductions?.previousSalary);
     await applySuspense(built, input, String(p.trackingVehicle), String(p.driver), camp.fromDate, id);
     const same = (d: any) => JSON.parse(JSON.stringify({ ...d, advanceIds: undefined }));
     if (isDeepStrictEqual(same(built.data), same(p.data))) throw new AppError("No changes to save", 400);

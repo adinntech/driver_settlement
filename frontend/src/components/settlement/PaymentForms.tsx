@@ -8,6 +8,7 @@ import TableWrap from "@/components/ui/TableWrap";
 import Select from "@/components/ui/Select";
 import DateInput from "@/components/ui/DateInput";
 import Link from "next/link";
+import { applyMockFinalDraft, isMockDraftTarget, MOCK_DRAFT_VEHICLE } from "@/utils/mockFinalDraft";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, Modal, Skeleton } from "@/components/ui/Ui";
@@ -24,7 +25,7 @@ import { earlierOf, keepInRange, laterOf } from "@/utils/dates";
 import { amountPaise, money, newSubmissionKey, rowId, sanitizeAmount, type RsaProjectRow } from "@/utils/rsa";
 import { allowanceText, kmText, kmUsage } from "@/utils/kmAllowance";
 import {
-  DEDUCTION_KEYS, STATUS_LABEL, campaignDays, missingReferences, type DailyReference, isHighlightedExpense, travelPayPaise, travelKmError, onRoadBase, paymentsBase, finalFormFrom, finalPayload, finalTotals, validateFinalForm, type FinalForm, type FinalNumberKey, type SettlementContext, type SettlementDetail, type SettlementOptions, type SuspenseRecords,
+  DEDUCTION_KEYS, STATUS_LABEL, campaignDays, missingReferences, type DailyReference, isHighlightedExpense, travelTotalPaise, travelRowPaise, travelKmError, onRoadBase, paymentsBase, finalFormFrom, finalPayload, finalTotals, validateFinalForm, type FinalForm, type FinalNumberKey, type SettlementContext, type SettlementDetail, type SettlementOptions, type SuspenseRecords,
 } from "@/utils/settlement";
 import { autoDate, campaignBound, dataEntry } from "@/utils/dataEntry";
 import { useActionDate } from "@/components/ui/ActionDate";
@@ -548,7 +549,10 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
   const router = useRouter();
   const base = paymentsBase(useAuth().user?.role);
   const toast = useToast();
-  const [f, setF] = useState<FinalForm>(() => finalFormFrom(ctx, existing?.data ?? null));
+  // test-only client-side draft (?mockDraft=1): never saved until Save is pressed
+  const mockAsked = useSearchParams().get("mockDraft") === "1" && !existing;
+  const mockOn = mockAsked && isMockDraftTarget(ctx);
+  const [f, setF] = useState<FinalForm>(() => (mockOn ? applyMockFinalDraft(finalFormFrom(ctx, null)) : finalFormFrom(ctx, existing?.data ?? null)));
   const [initialForm, setInitialForm] = useState(() => JSON.stringify(finalFormFrom(ctx, existing?.data ?? null)));
   const [comment, setComment] = useState("");
   const [, setErrors] = useErrorState<string[]>([]);
@@ -577,8 +581,12 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       n: next ? { ...f.n, onRoadDays: String(next.onRoadDays || ""), onRoadSundays: String(next.onRoadSundays || "") } : f.n,
     });
   };
-  // KM drives the amount (KM x Rs 1 + Rs 100); a previously saved amount / rate is dropped once KM is edited
-  const setTravelKm = (v: string) => setF({ ...f, n: { ...f.n, travelPay: "", travelRate: "", travelKm: v } });
+  // each entry's KM drives its price (KM x Rs 1 + Rs 100); a legacy single amount becomes one entry on first edit
+  const legacyTravels = () => (f.travels.length || !f.n.travelKm ? f.travels : [{ id: "t0", km: f.n.travelKm, details: f.travelDetails }]);
+  const setTravels = (travels: typeof f.travels) => setF({ ...f, travels, n: { ...f.n, travelPay: "", travelRate: "", travelKm: "" }, travelDetails: "" });
+  const setTravel = (id: string, patch: Partial<(typeof f.travels)[number]>) => setTravels(legacyTravels().map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  const addTravel = () => setTravels([...legacyTravels(), { id: `t${Date.now()}`, km: "", details: "" }]);
+  const removeTravel = (id: string) => setTravels(legacyTravels().filter((t) => t.id !== id));
   const pv = (s: string) => amountPaise(s) ?? 0;
   const setN = (k: FinalNumberKey, v: string) => setF({ ...f, n: { ...f.n, [k]: v } });
   const setD = (k: (typeof DEDUCTION_KEYS)[number], v: string) => setF({ ...f, deductions: { ...f.deductions, [k]: v } });
@@ -669,6 +677,8 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
         </div>
         <Link className="dsf-back" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>← Back to driver payments</Link>
       </header>
+      {mockOn && <div className="alert" role="status"><b>MOCK DRAFT (test data, not saved).</b> These values are filled in this browser only. Nothing is stored until you press Save, and the server then recalculates and checks the suspense and closing balance against the real records.</div>}
+      {mockAsked && !mockOn && <div className="alert" role="status">Mock draft not applied: it is for {MOCK_DRAFT_VEHICLE} only.</div>}
       {blocked && <div className="alert">A final settlement ({ctx.existingFinal!.paymentNumber}, {ctx.existingFinal!.status.toLowerCase()}) already exists for this driver on this vehicle. Only one final settlement is allowed.</div>}
       {existing && <div className="alert"><ReadMore>{editReason ? `Editing ${existing.paymentNumber} (reason: ${editReason})` : `Correcting ${existing.paymentNumber} (rejected: ${existing.rejectionReason})`}. Saving creates version {existing.version + 1}.</ReadMore></div>}
 
@@ -743,10 +753,17 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
         </section>
         <section className="fsf-card">
           <h2>Travel</h2>
-          <div className="fsf-grid fsf-grid-travel">
-            <div className="fsf-field"><span className="fsf-label">Travel Pay (KMs)</span><input className="dsf-in num-input" inputMode="decimal" aria-label="Travel Pay in KMs" min={200} aria-invalid={!!travelKmError(f.n.travelKm)} value={f.n.travelKm} onChange={(e) => setTravelKm(sanitizeAmount(e.target.value))} placeholder="Min 200 KM" />{travelKmError(f.n.travelKm) && <small className="field-error" role="alert">{travelKmError(f.n.travelKm)}</small>}</div>
-            <div className="fsf-field fsf-calc"><span className="fsf-label">Price (₹)</span><input className="dsf-in num-input" readOnly tabIndex={-1} aria-label="Travel price" value={(travelPayPaise(f.n) / 100).toFixed(2)} /><small>KM × ₹1 + ₹100 food</small></div>
-            <div className="fsf-field"><span className="fsf-label">Travel Details</span><input className="dsf-in dsf-grow" aria-label="Travel details" maxLength={300} value={f.travelDetails} onChange={(e) => setF({ ...f, travelDetails: e.target.value })} placeholder="Route / tickets" /></div>
+          {legacyTravels().map((t, i) => (
+            <div className="fsf-grid fsf-grid-travel" key={t.id}>
+              <div className="fsf-field"><span className="fsf-label">Travel KM</span><input className="dsf-in num-input" inputMode="decimal" aria-label={`Travel ${i + 1} KM`} min={200} aria-invalid={!!travelKmError(t.km)} value={t.km} onChange={(e) => setTravel(t.id, { km: sanitizeAmount(e.target.value) })} placeholder="Min 200 KM" />{travelKmError(t.km) && <small className="field-error" role="alert">{travelKmError(t.km)}</small>}</div>
+              <div className="fsf-field fsf-calc"><span className="fsf-label">Price (₹)</span><input className="dsf-in num-input" readOnly tabIndex={-1} aria-label={`Travel ${i + 1} price`} value={(travelRowPaise(t.km) / 100).toFixed(2)} /><small>KM × ₹1 + ₹100 food</small></div>
+              <div className="fsf-field"><span className="fsf-label">Travel Details</span><input className="dsf-in dsf-grow" aria-label={`Travel ${i + 1} details`} maxLength={300} value={t.details} onChange={(e) => setTravel(t.id, { details: e.target.value })} placeholder="Route / tickets" /></div>
+              <button type="button" className="btn btn-secondary fsf-travel-remove" aria-label={`Remove travel ${i + 1}`} onClick={() => removeTravel(t.id)}>Remove</button>
+            </div>
+          ))}
+          <div className="fsf-travel-foot">
+            <button type="button" className="btn btn-secondary" onClick={addTravel} disabled={f.travels.length >= 20}>+ Add Travel</button>
+            <strong>Total Travel: {formatInr(travelTotalPaise({ ...f, travels: legacyTravels() }) / 100)}</strong>
           </div>
         </section>
       </div>
@@ -827,7 +844,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
         <section className="fsf-card">
           <h2>Deductions</h2>
           <div className="fsf-grid">
-            <div className="fsf-field"><span className="fsf-label">Previous Salary Deduction</span><input className="dsf-in num-input" inputMode="decimal" aria-label="Previous salary deduction" value={f.deductions.previousSalary} onChange={(e) => setD("previousSalary", sanitizeAmount(e.target.value))} />{!!f.driverChangeAmount && <small>Minimum {money(pv(f.driverChangeAmount))} (driver change)</small>}</div>
+            <div className="fsf-field"><span className="fsf-label">Previous Salary Deduction</span><input className="dsf-in num-input" inputMode="decimal" aria-label="Previous salary deduction" readOnly tabIndex={-1} value={f.deductions.previousSalary} />{!!f.driverChangeAmount && <small>Fetched automatically ({money(pv(f.driverChangeAmount))} driver change); cannot be edited</small>}</div>
             <div className="fsf-field"><span className="fsf-label">Vehicle Damage Deduction</span><input className="dsf-in num-input" inputMode="decimal" aria-label="Vehicle damage deduction" value={f.deductions.vehicleDamage} onChange={(e) => setD("vehicleDamage", sanitizeAmount(e.target.value))} /></div>
             <div className="fsf-field"><span className="fsf-label">Mileage Short Deduction</span><span className="dsf-stack">
             <input className="dsf-in num-input" inputMode="decimal" aria-label="Mileage short deduction" value={f.deductions.mileageShort} onChange={(e) => setD("mileageShort", sanitizeAmount(e.target.value))} />

@@ -26,6 +26,7 @@ export const filterError = (f: MonitoringFilters) => (f.from && f.to && f.from >
 export interface MonitoringDriver {
   _id: string; driverNumber: string | null; oldDriverCode?: string | null; driverName: string; mobileNumber: string | null; driverType: DriverType | null;
   availabilityStatus: DriverAvStatus | null; vehicle: { vehicleNo: string; current: boolean } | null;
+  bank?: { accountName: string | null; accountNumber: string | null; bankName: string | null; ifscCode: string | null }; // full details: RSA only
 }
 export interface MonitoringDriverPage { items: MonitoringDriver[]; total: number; page: number; limit: number }
 

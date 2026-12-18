@@ -37,3 +37,26 @@ test("campaign period: the project's by default, edited dates give their own day
   assert.match(finalPeriod({ campaignFrom: "2026-13-01" }, campaign).errors.join(), /valid date/);
   assert.match(finalPeriod({ campaignTo: "2028-11-01" }, campaign).errors.join(), /366/);
 });
+
+test("multiple travel entries: each is KM x Rs 1 + Rs 100, summed into the net; legacy fields are the totals", () => {
+  const v = check({ travels: [{ km: "200", details: "Pune" }, { km: "250.5", details: "Goa" }], travelKm: "5", travelPay: "99999" });
+  assert.deepEqual(v.errors, []);
+  const d = finalData(v.data!, campaign);
+  assert.deepEqual(d.travels, [{ km: 200, price: 300, details: "Pune" }, { km: 250.5, price: 350.5, details: "Goa" }]);
+  assert.deepEqual([d.rates.travelKm, d.rates.travelPay, d.netAmount, d.travelDetails], [450.5, 650.5, 4650.5, "Pune | Goa"]);
+});
+
+test("multiple travel entries: below 200 KM, junk, non-list and too many are refused", () => {
+  assert.match(check({ travels: [{ km: "200" }, { km: "199" }] }).errors.join(), /Travel 2: minimum travel distance is 200 KM\./);
+  assert.match(check({ travels: [{ km: "" }] }).errors.join(), /Travel 1: minimum/);
+  assert.match(check({ travels: [{ km: "abc" }] }).errors.join(), /Travel 1 KM/);
+  assert.match(check({ travels: "x" }).errors.join(), /must be a list/);
+  assert.match(check({ travels: Array.from({ length: 21 }, () => ({ km: "200" })) }).errors.join(), /Too many travel entries/);
+  assert.deepEqual(check({ travels: [] }).errors, []);
+});
+
+test("a legacy single entry is reported as one travels row", () => {
+  const d = finalData(check({ travelKm: "200", travelDetails: "Pune" }).data!, campaign);
+  assert.deepEqual(d.travels, [{ km: 200, price: 300, details: "Pune" }]);
+  assert.deepEqual(finalData(check({}).data!, campaign).travels, []);
+});

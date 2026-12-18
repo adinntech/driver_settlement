@@ -6,6 +6,8 @@ process.env.RSOP_USERNAME = "RSOP";
 process.env.RSOP_PASSWORD = "pass2";
 process.env.RBP_USERNAME = "RBP";
 process.env.RBP_PASSWORD = "123123";
+process.env.RSA_USERNAME = "RSA";
+process.env.RSA_PASSWORD = "pass4";
 process.env.RSOM_USERNAME = "RSOM";
 process.env.RSOM_PASSWORD = "pass3";
 process.env.STORAGE_TYPE = "local";
@@ -61,8 +63,8 @@ const call = async (path: string, method = "GET", body?: unknown, token?: string
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
 const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p })).body.data.token as string;
-let tk: { rbp: string; rsop: string } | undefined;
-const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsop: await login("RSOP", "RSOP", "pass2") });
+let tk: { rbp: string; rsa: string; rsop: string } | undefined;
+const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsa: await login("RSA", "RSA", "pass4"), rsop: await login("RSOP", "RSOP", "pass2") });
 
 let phone = 7000000000;
 const mk = (over: Record<string, unknown> = {}) => ({ driverName: "Avail Driver", driverType: "COMPANY_DRIVER", mobileNumber: String(phone++), ...over });
@@ -94,7 +96,7 @@ const history = async (id: string) => (await call(`/drivers/${id}/history`, "GET
 const put = async (id: string, existing: any, availability: unknown, over: Record<string, unknown> = {}) =>
   call(`/drivers/${id}`, "PUT", {
     driverName: existing.driverName, driverType: existing.driverType, mobileNumber: existing.mobileNumber, ...(availability === undefined ? {} : { availability }), ...over,
-  }, (await T()).rbp);
+  }, (await T()).rsa);
 
 // ================================================================== validator (pure)
 const v = (input: unknown, prev?: any) => validateDriverAvailability(input, NOW, prev);
@@ -257,7 +259,7 @@ test("edit: In Use -> Not Available keeps the previous project in history; Not A
   assert.equal(marked.newStatus, "NOT_AVAILABLE");
   assert.equal(marked.project.trackupNumber, trk[2]); // previous allocation preserved
   assert.equal(marked.reason, "Licence suspended");
-  assert.equal(marked.username, "RBP");
+  assert.equal(marked.username, "RSA");
   assert.ok(marked.changes.some((x: any) => x.field === "projectName" && x.from && x.to === null));
   assert.ok(marked.changes.some((x: any) => x.field === "unavailableReason" && x.to === "Licence suspended"));
   const confirmed = h[0];

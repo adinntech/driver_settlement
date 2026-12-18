@@ -25,7 +25,8 @@ export default function DriverEditPage() {
 function Loader() {
   const id = useSearchParams().get("id");
   const res = useApi<Driver>(id ? `/drivers/${id}` : null);
-  if (id && res.loading) return <Skeleton rows={8} />;
+  // an onboarded driver is edited by RSA only (the server refuses RBP as well); RBP can still onboard a new driver here
+  if (id) return <ErrorState message="Only RSA can edit an onboarded driver. RBP can view the driver details." />;
   if (id && (res.error || !res.data)) return <ErrorState message={res.error ?? "Driver not found"} onRetry={res.reload} />;
   return <DriverEditor key={id ?? "new"} driver={res.data} />;
 }

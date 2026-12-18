@@ -152,8 +152,10 @@ export const DEDUCTION_KEYS = ["mileageShort", "vehicleDamage", "previousSalary"
 export type DeductionKey = (typeof DEDUCTION_KEYS)[number];
 
 export interface FinalExpenseRow { id: string; category: string; description: string; quantity: string; cost: string; approved: string }
+export interface TravelRow { id: string; km: string; details: string }
 export interface FinalForm {
   jsNumber: string; location: string; reportingDate: string; travelDetails: string;
+  travels: TravelRow[]; // several Travel entries; a legacy single travelKm / travelDetails loads as one row
   campaignFrom: string; campaignTo: string;
   driverChangeAmount: string; // owed from Change Driver: the minimum of Previous Salary Deduction ("" when nothing)
   carriedAvailable: string; // suspense carried forward from historical projects, waiting for this driver ("" when none)
@@ -165,6 +167,11 @@ export interface FinalForm {
   otherRemark: string;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function travelRowsFrom(s: any): TravelRow[] {
+  if (Array.isArray(s.travels) && s.travels.length) return s.travels.map((t: { km: unknown; details?: string | null }, i: number) => ({ id: `t${i}`, km: str(t.km), details: t.details ?? "" }));
+  return s.rates?.travelKm ? [{ id: "t0", km: str(s.rates.travelKm), details: s.travelDetails ?? "" }] : []; // saved before multiple entries
+}
 const str = (v: unknown) => (v === null || v === undefined || v === 0 ? "" : String(v));
 export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<string, unknown> | null): FinalForm {
   const due = Number(ctx?.prefill.driverChangeAmount) || 0;
@@ -183,7 +190,7 @@ export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<stri
       onRoadDays: str(s.days?.onRoadDays), onRoadSundays: str(s.days?.onRoadSundays), suspenseAmount: str(s.suspenseTotal ?? s.suspenseAmount),
     });
     return {
-      jsNumber: s.jsNumber ?? "", location: s.location ?? "", reportingDate: s.reportingDate ?? "", travelDetails: s.travelDetails ?? "", n,
+      jsNumber: s.jsNumber ?? "", location: s.location ?? "", reportingDate: s.reportingDate ?? "", travelDetails: s.travelDetails ?? "", travels: travelRowsFrom(s), n,
       campaignFrom: s.campaignFrom ?? ctx?.campaign.fromDate ?? "", campaignTo: s.campaignTo ?? ctx?.campaign.toDate ?? "",
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       expenses: (s.expenses ?? []).map((e: any, i: number) => ({ id: `e${i}`, category: e.category, description: e.description ?? "", quantity: str(e.quantity), cost: str(e.cost), approved: String(e.approved ?? "") })),
@@ -196,7 +203,7 @@ export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<stri
   const days = ctx ? ctx.driverPeriod ? { onRoadDays: ctx.driverPeriod.weekdays, onRoadSundays: ctx.driverPeriod.sundays } : campaignDays(ctx) : null;
   if (days) Object.assign(n, { onRoadDays: str(days.onRoadDays), onRoadSundays: str(days.onRoadSundays) });
   return {
-    jsNumber: String(p.jsNumber ?? ""), location: String(p.location ?? ""), reportingDate: String(p.reportingDate ?? ctx?.campaign.fromDate ?? ""), travelDetails: "", n, expenses: [],
+    jsNumber: String(p.jsNumber ?? ""), location: String(p.location ?? ""), reportingDate: String(p.reportingDate ?? ctx?.campaign.fromDate ?? ""), travelDetails: "", travels: [], n, expenses: [],
     campaignFrom: ctx?.campaign.fromDate ?? "", campaignTo: ctx?.campaign.toDate ?? "",
     deductions: { mileageShort: "", vehicleDamage: "", previousSalary: str(due), other: "" }, otherRemark: "", driverChangeAmount: str(due), ...carry,
   };
@@ -225,10 +232,20 @@ export function travelKmError(km: string): string | null {
   const p = amountPaise(km);
   return p !== null && p < MIN_TRAVEL_KM_PAISE ? "Minimum travel distance is 200 KM." : null;
 }
+/** Price of one entry in paise: KM x Rs 1 + Rs 100 food (0 while no KM is entered). */
+export function travelRowPaise(km: string): number {
+  const k = amountPaise(km) ?? 0;
+  return k ? Math.round((k * TRAVEL_RATE_PAISE) / 100) + TRAVEL_FOOD_PAISE : 0;
+}
+/** Legacy single-entry Travel Pay in paise: KM x Rs 1 + Rs 100 once a KM is entered, otherwise the saved amount. */
 export function travelPayPaise(n: Pick<Record<FinalNumberKey, string>, "travelPay" | "travelKm">): number {
-  const v = (s: string) => amountPaise(s) ?? 0;
+  const v = (x: string) => amountPaise(x) ?? 0;
   const km = v(n.travelKm);
   return km ? Math.round((km * TRAVEL_RATE_PAISE) / 100) + TRAVEL_FOOD_PAISE : v(n.travelPay);
+}
+/** Total Travel Pay in paise: the sum of the entries; with none (a legacy form) the saved single amount stands. */
+export function travelTotalPaise(f: Pick<FinalForm, "travels" | "n">): number {
+  return f.travels.length ? f.travels.reduce((s, t) => s + travelRowPaise(t.km), 0) : travelPayPaise(f.n);
 }
 
 /** Same rules as the server; the server's figures are the ones saved. Values are in paise / hundredths. */
@@ -243,7 +260,7 @@ export function finalTotals(f: FinalForm) {
   const earnings = [
     { label: "On Road Days Salary", amount: mul(n.onRoadDays, n.perDaySalary + n.perDayFood) }, // Total Per Day Salary, food included
     { label: "On Road Halt Salary", amount: mul(n.onRoadSundays, n.perDaySalary + n.perDayFood) },
-    { label: "Travel Pay", amount: travelPayPaise(f.n) },
+    { label: "Travel Pay", amount: travelTotalPaise(f) },
   ];
   const earningsTotal = earnings.reduce((s, e) => s + e.amount, 0);
   const rows = f.expenses.map((e) => {
@@ -271,8 +288,14 @@ export function validateFinalForm(f: FinalForm, totalDays: number | null): strin
   const v = (s: string) => amountPaise(s);
   if (!isYmd(f.campaignFrom) || !isYmd(f.campaignTo)) e.push("Campaign Start Date and End Date are required");
   else if (f.campaignTo < f.campaignFrom) e.push("Campaign End Date cannot be before the Start Date");
-  const kmErr = travelKmError(f.n.travelKm);
+  const kmErr = f.travels.length ? null : travelKmError(f.n.travelKm); // legacy single entry
   if (kmErr) e.push(kmErr);
+  if (f.travels.length > 20) e.push("Too many travel entries (max 20)");
+  f.travels.forEach((t, i) => {
+    if (!t.km.trim()) e.push(`Travel ${i + 1}: enter the KM (minimum 200)`);
+    else if (amountPaise(t.km) === null) e.push(`Travel ${i + 1} KM must contain digits only`);
+    else { const m = travelKmError(t.km); if (m) e.push(`Travel ${i + 1}: ${m}`); }
+  });
   for (const k of FINAL_NUMBER_FIELDS) if (v(f.n[k]) === null) e.push(`${k} must contain digits only`);
   if (!(v(f.n.fixedMileage) ?? 0)) e.push("Fixed Mileage must be greater than zero");
   if ((v(f.n.closingKm) ?? 0) < (v(f.n.openingKm) ?? 0)) e.push("Closing KM cannot be less than Opening KM");
@@ -299,7 +322,7 @@ export function validateFinalForm(f: FinalForm, totalDays: number | null): strin
 
 export function finalPayload(f: FinalForm, idempotencyKey: string) {
   return {
-    driverChangeAmount: f.driverChangeAmount || undefined, carriedAvailable: f.carriedAvailable || undefined, closingAvailable: f.closingAvailable || undefined, campaignFrom: f.campaignFrom || undefined, campaignTo: f.campaignTo || undefined, jsNumber: f.jsNumber.trim() || undefined, location: f.location.trim() || undefined, travelDetails: f.travelDetails.trim() || undefined, ...Object.fromEntries(FINAL_NUMBER_FIELDS.map((k) => [k, f.n[k].trim()])),
+    driverChangeAmount: f.driverChangeAmount || undefined, carriedAvailable: f.carriedAvailable || undefined, closingAvailable: f.closingAvailable || undefined, campaignFrom: f.campaignFrom || undefined, campaignTo: f.campaignTo || undefined, jsNumber: f.jsNumber.trim() || undefined, location: f.location.trim() || undefined, ...(f.travels.length ? { travels: f.travels.map((t) => ({ km: t.km.trim(), details: t.details.trim() || undefined })) } : { travelDetails: f.travelDetails.trim() || undefined }), ...Object.fromEntries(FINAL_NUMBER_FIELDS.filter((k) => !f.travels.length || (k !== "travelKm" && k !== "travelPay" && k !== "travelRate")).map((k) => [k, f.n[k].trim()])),
     expenses: f.expenses.map((x) => ({ category: x.category, description: x.description.trim() || undefined, quantity: x.quantity.trim(), cost: x.cost.trim(), approved: x.approved.trim() || undefined })),
     deductions: { ...Object.fromEntries(DEDUCTION_KEYS.map((k) => [k, f.deductions[k].trim()])), otherRemark: f.otherRemark.trim() || undefined }, idempotencyKey,
   };

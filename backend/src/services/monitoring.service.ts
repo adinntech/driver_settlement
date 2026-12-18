@@ -155,6 +155,7 @@ function vehicleNow(driver: any, entries: any[]) {
 const driverView = (d: any, entries: any[]) => ({
   _id: String(d._id), driverNumber: d.driverNumber || null, oldDriverCode: d.oldDriverCode || null, driverName: d.driverName, mobileNumber: d.mobileNumber || null, driverType: d.driverType ?? null,
   availabilityStatus: d.availability?.status ?? null, vehicle: vehicleNow(d, entries),
+  bank: { accountName: d.accountName ?? null, accountNumber: d.accountNumber ?? null, bankName: d.bankName ?? null, ifscCode: d.ifscCode ?? null },
 });
 
 /** Driver master list. With a date range or vehicle selected, only drivers who have a matching campaign. */

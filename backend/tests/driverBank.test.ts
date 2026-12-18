@@ -5,6 +5,8 @@ process.env.RSOP_USERNAME = "RSOP";
 process.env.RSOP_PASSWORD = "pass2";
 process.env.RBP_USERNAME = "RBP";
 process.env.RBP_PASSWORD = "123123";
+process.env.RSA_USERNAME = "RSA";
+process.env.RSA_PASSWORD = "pass4";
 process.env.RSOM_USERNAME = "RSOM";
 process.env.RSOM_PASSWORD = "pass3";
 process.env.STORAGE_TYPE = "local";
@@ -57,8 +59,8 @@ const call = async (path: string, method = "GET", body?: unknown, token?: string
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
 const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p })).body.data.token as string;
-let tk: { rbp: string; rsop: string; rsom: string } | undefined;
-const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsop: await login("RSOP", "RSOP", "pass2"), rsom: await login("RSOM", "RSOM", "pass3") });
+let tk: { rbp: string; rsa: string; rsop: string; rsom: string } | undefined;
+const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsa: await login("RSA", "RSA", "pass4"), rsop: await login("RSOP", "RSOP", "pass2"), rsom: await login("RSOM", "RSOM", "pass3") });
 const rbp = async () => (await T()).rbp;
 
 // ---- fixtures
@@ -108,6 +110,16 @@ const keys = (b: any) => Object.keys(b).sort();
 const BANK = { accountName: "Murugan K", bankName: "State Bank of India", accountNumber: "123456789012", ifscCode: "SBIN0001234" };
 const bankDriver = (over: Record<string, unknown> = {}) => mkDriver({ status: "AVAILABLE" }, { ...BANK, ...over });
 const bankOf = async (id: string) => { const x = await drv(id); return { accountName: x.accountName ?? null, bankName: x.bankName ?? null, accountNumber: x.accountNumber ?? null, ifscCode: x.ifscCode ?? null }; };
+/** The assignment-time bank edit is no longer reachable by RBP over HTTP; its rules are still checked on the service. */
+const bankCall = async (path: string, _method: string, body: unknown) => {
+  const m = path.match(/\/vehicle-allotments\/([^/]+)\/drivers\/([^/]+)\/bank$/)!;
+  const { updateDriverBank } = await import("../src/services/allotmentDriver.service.js");
+  try {
+    return { status: 200, body: { success: true, message: "Driver bank details updated successfully", data: await updateDriverBank(m[1], m[2], body, "RBP") } };
+  } catch (e) {
+    return { status: (e as { statusCode?: number }).statusCode ?? 500, body: { success: false, message: (e as Error).message, data: null } };
+  }
+};
 const bankPath = (a: string, d: string) => `/vehicle-allotments/${a}/drivers/${d}/bank`;
 const newAllotment = async () => (await allot((await mkVehicle())._id)).body.data;
 
@@ -168,6 +180,10 @@ test("fetch: the selected driver's saved bank details load (full for editing, ma
   assert.equal((await call(`/vehicle-allotments/drivers/${d._id}/bank`)).status, 401);
   assert.equal((await call(`/vehicle-allotments/drivers/${d._id}/bank`, "GET", undefined, tk2.rsop)).status, 403);
   assert.equal((await call(bankPath("a".repeat(24), d._id), "PUT", BANK, tk2.rsom)).status, 403);
+  // an onboarded driver is edited by RSA only: RBP is refused on the route itself, and nothing is saved
+  const rbpTry = await call(bankPath("a".repeat(24), d._id), "PUT", BANK, tk2.rbp);
+  assert.equal(rbpTry.status, 403);
+  assert.match(rbpTry.body.message, /Only RSA/);
   const search = await call(`/vehicle-allotments/drivers?q=${d.driverNumber}`, "GET", undefined, t);
   assert.ok(!JSON.stringify(search.body).includes("123456789012")); // suggestions never carry bank details
 });
@@ -179,7 +195,7 @@ test("edit during assignment: updates only the selected driver, records masked h
   const d = await bankDriver();
   const other = await bankDriver({ accountName: "Other Person", accountNumber: "999988887777" });
   const before = await drv(d._id);
-  const r = await call(bankPath(a._id, d._id), "PUT", { ...BANK, accountNumber: "555566667777", ifscCode: "hdfc0004321", bankName: "HDFC Bank" }, t);
+  const r = await bankCall(bankPath(a._id, d._id), "PUT", { ...BANK, accountNumber: "555566667777", ifscCode: "hdfc0004321", bankName: "HDFC Bank" }, t);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(keys(r.body), ["data", "message", "success"]);
   assert.equal(r.body.message, "Driver bank details updated successfully");
@@ -204,7 +220,7 @@ test("edit during assignment: updates only the selected driver, records masked h
   assert.equal(ev.length, 1);
   assert.equal(ev[0].details.driverNumber, d.driverNumber);
   assert.ok(!JSON.stringify(ev).includes("555566667777"));
-  const same = await call(bankPath(a._id, d._id), "PUT", { ...BANK, accountNumber: "555566667777", ifscCode: "HDFC0004321", bankName: "HDFC Bank" }, t);
+  const same = await bankCall(bankPath(a._id, d._id), "PUT", { ...BANK, accountNumber: "555566667777", ifscCode: "HDFC0004321", bankName: "HDFC Bank" }, t);
   assert.equal(same.status, 400);
   assert.equal(same.body.message, "No changes to save");
   assert.equal((await dHist(d._id)).filter((x) => x.action === "BANK_UPDATED").length, 1); // nothing logged for a no-op
@@ -214,17 +230,17 @@ test("edit: missing bank details can be entered; clearing a field is possible; i
   const t = await rbp();
   const a = await newAllotment();
   const d = await mkDriver(); // no bank details
-  const add = await call(bankPath(a._id, d._id), "PUT", BANK, t);
+  const add = await bankCall(bankPath(a._id, d._id), "PUT", BANK, t);
   assert.equal(add.status, 200, JSON.stringify(add.body));
   assert.deepEqual(await bankOf(d._id), BANK);
   const h = (await dHist(d._id)).filter((x) => x.action === "BANK_UPDATED")[0];
   assert.ok(h.changes.every((c: any) => c.from === null)); // previously empty
-  const clear = await call(bankPath(a._id, d._id), "PUT", { ...BANK, accountNumber: "", ifscCode: "" }, t);
+  const clear = await bankCall(bankPath(a._id, d._id), "PUT", { ...BANK, accountNumber: "", ifscCode: "" }, t);
   assert.equal(clear.status, 200);
   assert.deepEqual(await bankOf(d._id), { ...BANK, accountNumber: null, ifscCode: null });
   const snap = await bankOf(d._id);
   for (const bad of [{ accountNumber: "12" }, { accountNumber: "12ab5678" }, { ifscCode: "BAD" }, { accountName: "<x>" }, { bankName: "y".repeat(81) }, { accountNumber: 5 as any, ifscCode: ["x"] as any }]) {
-    const r = await call(bankPath(a._id, d._id), "PUT", { ...BANK, ...bad }, t);
+    const r = await bankCall(bankPath(a._id, d._id), "PUT", { ...BANK, ...bad }, t);
     assert.equal(r.status, 400, JSON.stringify(bad));
     assert.equal(r.body.data, null);
   }
@@ -237,32 +253,32 @@ test("edit: only the allotment's current driver or an assignable driver; closed 
   const busyAllot = await newAllotment();
   const busy = await bankDriver();
   await call(`/vehicle-allotments/${busyAllot._id}/assign-driver`, "POST", { driverId: busy._id }, t);
-  const r = await call(bankPath(a._id, busy._id), "PUT", { ...BANK, bankName: "Other Bank" }, t); // busy on ANOTHER allotment
+  const r = await bankCall(bankPath(a._id, busy._id), "PUT", { ...BANK, bankName: "Other Bank" }, t); // busy on ANOTHER allotment
   assert.equal(r.status, 409);
   assert.match(r.body.message, /already in use/);
   assert.equal((await bankOf(busy._id)).bankName, "State Bank of India");
-  const own = await call(bankPath(busyAllot._id, busy._id), "PUT", { ...BANK, bankName: "Own Bank" }, t); // the current driver of that allotment: editable
+  const own = await bankCall(bankPath(busyAllot._id, busy._id), "PUT", { ...BANK, bankName: "Own Bank" }, t); // the current driver of that allotment: editable
   assert.equal(own.status, 200, JSON.stringify(own.body));
   const na = await mkDriver({ status: "NOT_AVAILABLE", notAvailable: { reason: "Leave", category: "Personal Leave" } });
-  assert.equal((await call(bankPath(a._id, na._id), "PUT", BANK, t)).status, 409);
-  assert.equal((await call(bankPath(a._id, "0".repeat(24)), "PUT", BANK, t)).status, 404);
-  assert.equal((await call(bankPath("0".repeat(24), busy._id), "PUT", BANK, t)).status, 404);
-  assert.equal((await call(bankPath("zzz", busy._id), "PUT", BANK, t)).status, 400);
+  assert.equal((await bankCall(bankPath(a._id, na._id), "PUT", BANK, t)).status, 409);
+  assert.equal((await bankCall(bankPath(a._id, "0".repeat(24)), "PUT", BANK, t)).status, 404);
+  assert.equal((await bankCall(bankPath("0".repeat(24), busy._id), "PUT", BANK, t)).status, 404);
+  assert.equal((await bankCall(bankPath("zzz", busy._id), "PUT", BANK, t)).status, 400);
   await call(`/vehicle-allotments/${a._id}/release`, "POST", {}, t);
   const free = await bankDriver();
-  assert.equal((await call(bankPath(a._id, free._id), "PUT", { ...BANK, bankName: "Late Bank" }, t)).status, 409); // closed allotment
+  assert.equal((await bankCall(bankPath(a._id, free._id), "PUT", { ...BANK, bankName: "Late Bank" }, t)).status, 409); // closed allotment
 });
 
 test("assign driver: with or without bank details; the assignment records a masked bank snapshot that later edits never change", async () => {
   const t = await rbp();
   const a = await newAllotment();
   const d = await bankDriver();
-  await call(bankPath(a._id, d._id), "PUT", { ...BANK, bankName: "Edited Bank" }, t); // edited during the assignment
+  await bankCall(bankPath(a._id, d._id), "PUT", { ...BANK, bankName: "Edited Bank" }, t); // edited during the assignment
   const r = await call(`/vehicle-allotments/${a._id}/assign-driver`, "POST", { driverId: d._id }, t);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const ev = (await events(a._id)).find((e) => e.action === "DRIVER_ASSIGNED");
   assert.deepEqual(ev.details.bank, { accountName: "Murugan K", bankName: "Edited Bank", accountNumberMasked: "XXXXXXXX9012", ifscCode: "SBIN0001234", hasBankDetails: true });
-  await call(bankPath(a._id, d._id), "PUT", { ...BANK, bankName: "Changed Later" }, t); // current driver: a later edit
+  await bankCall(bankPath(a._id, d._id), "PUT", { ...BANK, bankName: "Changed Later" }, t); // current driver: a later edit
   const ev2 = (await events(a._id)).find((e) => e.action === "DRIVER_ASSIGNED");
   assert.equal(ev2.details.bank.bankName, "Edited Bank"); // history snapshot is immutable
   assert.ok(!JSON.stringify(await events(a._id)).includes("123456789012"));
@@ -281,7 +297,7 @@ test("change driver: replacement's own bank details, never the previous driver's
   const d2 = await bankDriver({ accountName: "Second Siva", accountNumber: "444455556666", ifscCode: "ICIC0002222", bankName: "ICICI" });
   const a = (await allot((await mkVehicle())._id, d1._id)).body.data;
   assert.equal((await call(`/vehicle-allotments/drivers/${d2._id}/bank`, "GET", undefined, t)).body.data.bankName, "ICICI"); // replacement's saved bank loads
-  const edit = await call(bankPath(a._id, d2._id), "PUT", { accountName: "Second Siva", bankName: "ICICI Bank", accountNumber: "444455556666", ifscCode: "ICIC0002222" }, t);
+  const edit = await bankCall(bankPath(a._id, d2._id), "PUT", { accountName: "Second Siva", bankName: "ICICI Bank", accountNumber: "444455556666", ifscCode: "ICIC0002222" }, t);
   assert.equal(edit.status, 200, JSON.stringify(edit.body));
   const r = await call(`/vehicle-allotments/${a._id}/change-driver`, "POST", { driverId: d2._id, reason: "Driver fell ill", travelAmountDeduction: "500" }, t);
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -299,7 +315,7 @@ test("change driver: replacement's own bank details, never the previous driver's
   assert.ok(!JSON.stringify(await events(a._id)).match(/111122223333|444455556666/));
   const rel = (await dHist(d1._id)).filter((x) => x.action === "STATUS_CHANGED").pop();
   assert.match(rel.reason, /travel amount deduction 500/);
-  await call(bankPath(a._id, d2._id), "PUT", { accountName: "Second Siva", bankName: "Another", accountNumber: "444455556666", ifscCode: "ICIC0002222" }, t); // later edit
+  await bankCall(bankPath(a._id, d2._id), "PUT", { accountName: "Second Siva", bankName: "Another", accountNumber: "444455556666", ifscCode: "ICIC0002222" }, t); // later edit
   assert.equal((await events(a._id)).find((e) => e.action === "DRIVER_CHANGED").details.toBank.bankName, "ICICI Bank"); // history unchanged
   assert.equal((await dHist(d1._id)).filter((x) => x.action === "BANK_UPDATED").length, 0);
   const detail = (await call(`/vehicle-allotments/${a._id}`, "GET", undefined, t)).body.data;
@@ -396,7 +412,7 @@ test("regression: vehicle-only, vehicle + driver, assign later, change driver (o
   const keep = await bankDriver();
   const cur = (await call(`/drivers/${keep._id}`, "GET", undefined, t)).body.data;
   assert.deepEqual([cur.accountName, cur.accountNumber, cur.ifscCode, cur.bankName], [BANK.accountName, BANK.accountNumber, BANK.ifscCode, BANK.bankName]);
-  const up = await call(`/drivers/${keep._id}`, "PUT", { driverName: cur.driverName, driverType: cur.driverType, mobileNumber: cur.mobileNumber, bankName: "Via Driver Management" }, t);
+  const up = await call(`/drivers/${keep._id}`, "PUT", { driverName: cur.driverName, driverType: cur.driverType, mobileNumber: cur.mobileNumber, bankName: "Via Driver Management" }, (await T()).rsa);
   assert.equal(up.status, 200, JSON.stringify(up.body));
   assert.equal((await drv(keep._id)).bankName, "Via Driver Management");
   for (const p of ["/vehicle-allotments", "/vehicle-allotments/projects", "/vehicle-allotments/drivers", "/drivers", "/vehicles"]) {

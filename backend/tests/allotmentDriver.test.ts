@@ -5,6 +5,8 @@ process.env.RSOP_USERNAME = "RSOP";
 process.env.RSOP_PASSWORD = "pass2";
 process.env.RBP_USERNAME = "RBP";
 process.env.RBP_PASSWORD = "123123";
+process.env.RSA_USERNAME = "RSA";
+process.env.RSA_PASSWORD = "pass4";
 process.env.RSOM_USERNAME = "RSOM";
 process.env.RSOM_PASSWORD = "pass3";
 process.env.STORAGE_TYPE = "local";
@@ -64,8 +66,8 @@ const call = async (path: string, method = "GET", body?: unknown, token?: string
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
 const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p })).body.data.token as string;
-let tk: { rbp: string; rsop: string; rsom: string } | undefined;
-const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsop: await login("RSOP", "RSOP", "pass2"), rsom: await login("RSOM", "RSOM", "pass3") });
+let tk: { rbp: string; rsa: string; rsop: string; rsom: string } | undefined;
+const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsa: await login("RSA", "RSA", "pass4"), rsop: await login("RSOP", "RSOP", "pass2"), rsom: await login("RSOM", "RSOM", "pass3") });
 const rbp = async () => (await T()).rbp;
 
 // ---- fixtures
@@ -122,7 +124,7 @@ test("driver search: by number and by name; only Available Now drivers; in-use /
   const inUse = await mkDriver({ status: "IN_USE", project: { trackupNumber: nextTrk(), startDate: d(0), endDate: d(5) } }, { driverName: "Searchable Busy" });
   const na = await mkDriver({ status: "NOT_AVAILABLE", notAvailable: { reason: "Leave", category: "Personal Leave" } }, { driverName: "Searchable Leave" });
   const inactive = await mkDriver({ status: "AVAILABLE" }, { driverName: "Searchable Inactive" });
-  await call(`/drivers/${inactive._id}`, "PUT", { driverName: inactive.driverName, driverType: inactive.driverType, mobileNumber: inactive.mobileNumber, status: "INACTIVE" }, t);
+  await call(`/drivers/${inactive._id}`, "PUT", { driverName: inactive.driverName, driverType: inactive.driverType, mobileNumber: inactive.mobileNumber, status: "INACTIVE" }, (await T()).rsa);
   const legacy: any = await Driver.collection.insertOne({
     driverNumber: "DR-9100", driverName: "Searchable Legacy", driverType: "ACTING_DRIVER", mobileNumber: "+91 7999911111", mobileDigits: "7999911111", salary: 0, status: "ACTIVE",
     createdBy: "RBP", updatedBy: "RBP", createdAt: new Date(), updatedAt: new Date(),
@@ -299,7 +301,7 @@ test("vehicle + driver: unavailable / unknown / invalid drivers are rejected and
   assert.match(l.body.message, /not confirmed/);
   assert.equal((await veh(v._id)).availability.status, "AVAILABLE");
   const inactive = await mkDriver();
-  await call(`/drivers/${inactive._id}`, "PUT", { driverName: inactive.driverName, driverType: inactive.driverType, mobileNumber: inactive.mobileNumber, status: "INACTIVE" }, await rbp());
+  await call(`/drivers/${inactive._id}`, "PUT", { driverName: inactive.driverName, driverType: inactive.driverType, mobileNumber: inactive.mobileNumber, status: "INACTIVE" }, (await T()).rsa);
   assert.equal((await allot(v._id, inactive._id)).status, 409);
 });
 
@@ -675,7 +677,7 @@ test("a newer assignment is never touched by the previous allocation's scheduled
   assert.equal((await dHist(dr._id)).filter((x) => x.action === "AUTO_AVAILABILITY_UPDATE").length, 0);
   // a driver set Not Available by hand afterwards (after the allotment ended) is never released by the scheduler
   await call(`/vehicle-allotments/${a2._id}/release`, "POST", {}, t);
-  await call(`/drivers/${dr._id}`, "PUT", { driverName: cur.driverName, driverType: cur.driverType, mobileNumber: cur.mobileNumber, availability: { status: "NOT_AVAILABLE", notAvailable: { reason: "Family function", category: "Personal Leave" } } }, t);
+  await call(`/drivers/${dr._id}`, "PUT", { driverName: cur.driverName, driverType: cur.driverType, mobileNumber: cur.mobileNumber, availability: { status: "NOT_AVAILABLE", notAvailable: { reason: "Family function", category: "Personal Leave" } } }, (await T()).rsa);
   await releaseDueDrivers(at(d(60)));
   await releaseDueVehicles(at(d(60)));
   assert.equal((await drv(dr._id)).availability.status, "NOT_AVAILABLE");
@@ -707,7 +709,7 @@ test("Driver Management: a driver held by an allotment cannot have its availabil
   const dr = await mkDriver();
   const a0 = (await allot((await mkVehicle())._id, dr._id)).body.data;
   const cur = (await call(`/drivers/${dr._id}`, "GET", undefined, t)).body.data;
-  const blocked = await call(`/drivers/${dr._id}`, "PUT", { driverName: cur.driverName, driverType: cur.driverType, mobileNumber: cur.mobileNumber, availability: { status: "AVAILABLE" } }, t);
+  const blocked = await call(`/drivers/${dr._id}`, "PUT", { driverName: cur.driverName, driverType: cur.driverType, mobileNumber: cur.mobileNumber, availability: { status: "AVAILABLE" } }, (await T()).rsa);
   assert.equal(blocked.status, 409);
   assert.match(blocked.body.message, /Vehicle Allotment/);
   assert.equal((await drv(dr._id)).availability.status, "IN_USE");
@@ -715,15 +717,15 @@ test("Driver Management: a driver held by an allotment cannot have its availabil
   const { dataEntry } = await import("../src/config/dataEntry.js");
   dataEntry.enabled = false; // PRODUCTION MODE: saved details are locked
   try {
-    const rename = await call(`/drivers/${dr._id}`, "PUT", { driverName: "Renamed Rajan", driverType: cur.driverType, mobileNumber: cur.mobileNumber }, t);
+    const rename = await call(`/drivers/${dr._id}`, "PUT", { driverName: "Renamed Rajan", driverType: cur.driverType, mobileNumber: cur.mobileNumber }, (await T()).rsa);
     assert.equal(rename.status, 403, JSON.stringify(rename.body));
     assert.match(rename.body.message, /locked after saving.*Name/);
   } finally { dataEntry.enabled = true; }
-  const bank = await call(`/drivers/${dr._id}`, "PUT", { driverName: cur.driverName, driverType: cur.driverType, mobileNumber: cur.mobileNumber, bankName: "Indian Bank" }, t);
+  const bank = await call(`/drivers/${dr._id}`, "PUT", { driverName: cur.driverName, driverType: cur.driverType, mobileNumber: cur.mobileNumber, bankName: "Indian Bank" }, (await T()).rsa);
   assert.equal(bank.status, 200, JSON.stringify(bank.body));
   assert.equal((await drv(dr._id)).availability.status, "IN_USE");
   await call(`/vehicle-allotments/${a0._id}/release`, "POST", {}, t);
-  const free = await call(`/drivers/${dr._id}`, "PUT", { driverName: cur.driverName, driverType: cur.driverType, mobileNumber: cur.mobileNumber, availability: { status: "NOT_AVAILABLE", notAvailable: { reason: "Leave", category: "Personal Leave" } } }, t);
+  const free = await call(`/drivers/${dr._id}`, "PUT", { driverName: cur.driverName, driverType: cur.driverType, mobileNumber: cur.mobileNumber, availability: { status: "NOT_AVAILABLE", notAvailable: { reason: "Leave", category: "Personal Leave" } } }, (await T()).rsa);
   assert.equal(free.status, 200, JSON.stringify(free.body)); // after release the normal rules apply again
 });
 

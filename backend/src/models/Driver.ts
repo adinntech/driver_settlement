@@ -109,5 +109,27 @@ for (const op of ["updateOne", "findOneAndUpdate", "updateMany", "deleteOne", "d
     throw new Error("Driver history is immutable");
   });
 
+// Append-only versions of a driver's bank details: every RSA edit adds one record holding the full new and previous values.
+// Version 1 is the record as onboarded (written just before the first edit), so the earliest values are never lost.
+const bankValues = { accountName: String, bankName: String, accountNumber: String, ifscCode: String };
+const bankVersionSchema = new Schema(
+  {
+    driver: { type: Schema.Types.ObjectId, required: true },
+    version: { type: Number, required: true },
+    values: { type: new Schema(bankValues, { _id: false }), required: true },
+    previous: { type: new Schema(bankValues, { _id: false }), default: null }, // null on version 1
+    changes: { type: [Schema.Types.Mixed], default: [] }, // [{ field, from, to }]
+    editedBy: { type: String, required: true },
+    reason: String,
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+bankVersionSchema.index({ driver: 1, version: 1 }, { unique: true });
+for (const op of ["updateOne", "findOneAndUpdate", "updateMany", "deleteOne", "deleteMany", "findOneAndDelete", "replaceOne", "findOneAndReplace"] as const)
+  bankVersionSchema.pre(op, function () {
+    throw new Error("Driver bank versions are immutable");
+  });
+
 export const Driver = mongoose.models.Driver ?? mongoose.model("Driver", driverSchema);
 export const DriverHistory = mongoose.models.DriverHistory ?? mongoose.model("DriverHistory", historySchema);
+export const DriverBankVersion = mongoose.models.DriverBankVersion ?? mongoose.model("DriverBankVersion", bankVersionSchema);
