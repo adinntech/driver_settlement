@@ -4,11 +4,12 @@ import path from "node:path";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { config } from "../config/index.js";
 import { AppError } from "../utils/AppError.js";
+import { currentWorkspace } from "../utils/workspace.js";
 
 /** Everything lives under this folder, both in the local public folder and in the cloud bucket. */
 export const STORAGE_ROOT = "driver_settlement";
 export const VEHICLE_FOLDER = `${STORAGE_ROOT}/vehicles`; // legacy: every upload before media folders (keys stay valid)
-/** Media folders: driver_settlement/<folder>/<YYYY>/<MM>/<uuid>-<name> (IST month). */
+/** Media folders: driver_settlement/<folder>/<YYYY>/<MM>/<uuid>-<name> (IST month); Roadshow uploads: driver_settlement/roadshow/<folder>/... (older files stay where they are). */
 export const MEDIA_FOLDERS = ["vehicle-documents", "driver-licences", "allotment-changes", "clearance-rejections", "delivery-photos"] as const;
 export type MediaFolder = (typeof MEDIA_FOLDERS)[number];
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -59,11 +60,12 @@ export function validateUpload(file: { originalname: string; mimetype: string; s
 }
 
 const UUID_NAME = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[A-Za-z0-9._-]{1,100}";
-export const KEY_PATTERN = new RegExp(`^(?:${VEHICLE_FOLDER}/\\d{4}|${STORAGE_ROOT}/(?:${MEDIA_FOLDERS.join("|")})/\\d{4}/(?:0[1-9]|1[0-2]))/${UUID_NAME}$`);
+export const KEY_PATTERN = new RegExp(`^(?:${VEHICLE_FOLDER}/\\d{4}|${STORAGE_ROOT}/(?:roadshow/)?(?:${MEDIA_FOLDERS.join("|")})/\\d{4}/(?:0[1-9]|1[0-2]))/${UUID_NAME}$`);
 
-export const makeKey = (name: string, folder: MediaFolder, now = new Date()): string => {
+export const makeKey = (name: string, folder: MediaFolder, now = new Date(), workspace = currentWorkspace()): string => {
   const ist = new Date(now.getTime() + 330 * 60_000); // business months are IST
-  return `${STORAGE_ROOT}/${folder}/${ist.getUTCFullYear()}/${String(ist.getUTCMonth() + 1).padStart(2, "0")}/${randomUUID()}-${name}`;
+  const root = workspace === "ROADSHOW" ? `${STORAGE_ROOT}/roadshow` : STORAGE_ROOT; // Signage keeps the existing folders
+  return `${root}/${folder}/${ist.getUTCFullYear()}/${String(ist.getUTCMonth() + 1).padStart(2, "0")}/${randomUUID()}-${name}`;
 };
 
 // ---------------------------------------------------------------- drivers

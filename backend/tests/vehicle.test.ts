@@ -406,6 +406,10 @@ test("storage: file names, validation, keys, local driver and cloud (space) driv
   assert.ok(key.startsWith("driver_settlement/vehicle-documents/2026/02/"));
   assert.notEqual(key, st.makeKey("a.pdf", "vehicle-documents")); // never overwrites an earlier upload
   assert.match("driver_settlement/vehicles/2026/123e4567-e89b-12d3-a456-426614174000-a.pdf", st.KEY_PATTERN); // older uploads stay valid
+  const rs = st.makeKey("a.pdf", "delivery-photos", new Date(), "ROADSHOW"); // Roadshow uploads go to their own folder
+  assert.match(rs, /^driver_settlement\/roadshow\/delivery-photos\//);
+  assert.match(rs, st.KEY_PATTERN);
+  assert.doesNotMatch(st.makeKey("a.pdf", "delivery-photos", new Date(), "SIGNAGE"), /roadshow/);
   assert.doesNotMatch("driver_settlement/other/2026/02/123e4567-e89b-12d3-a456-426614174000-a.pdf", st.KEY_PATTERN);
 
   // local driver: writes under the root only
