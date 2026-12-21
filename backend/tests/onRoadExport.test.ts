@@ -53,7 +53,7 @@ async function row(n: number, o: { vehicle?: any; status?: string; availability?
   await db.collection("trackingvehicles").insertOne({ _id: tv, project, pifNumber: pif, trackupNumber: `JS-${n}` });
   if (!o.vehicle) await db.collection("vehicles").insertOne({ _id: vehicle, vehicleNo: common.vehicleNo, availability: { status: o.availability ?? "IN_USE", project: { pifNumber: pif } } });
   await db.collection("vehicleallotments").insertOne({ _id: allotment, ...common, status: o.status ?? "ACTIVE", activeDriver: historical ? undefined : driver });
-  if (historical) await db.collection("budgets").insertOne({ vehicle: tv, approvedVersion: 1 });
+  if (historical) await db.collection("budgets").insertOne({ budgetNumber: `BUD-ONROAD-${n}`, vehicle: tv, approvedVersion: 1 });
   else await db.collection("clearances").insertOne({ ...common, allotment, projectType: type, status: "APPROVED", deliveryStatus: "DELIVERED", deliveredAt: new Date(Date.UTC(2026, 0, 1, 0, n)), deliveredBy: "RBP" });
   return vehicle;
 }
