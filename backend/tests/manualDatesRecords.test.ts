@@ -61,7 +61,7 @@ test.before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
   for (const [role, password] of [["RSOP", "pass2"], ["RBP", "123123"], ["RSOM", "pass3"]]) {
-    const r = await call(role, "/auth/login", "POST", { role, username: role, password });
+    const r = await call(role, "/auth/login", "POST", { role, username: role, password, workspace: "SIGNAGE" });
     ok(r);
     tk[role] = r.body.data.token;
   }

@@ -49,7 +49,7 @@ export async function searchAvailableDrivers(q: string, limit = 10, now = new Da
   const lim = Math.min(Math.max(limit, 1), 25);
   const p = istParts(now);
   // DATA ENTRY MODE: every active driver with a code is offered, also one live elsewhere (entered as a HISTORICAL allotment)
-  const busy = dataEntry.enabled ? [] : await VehicleAllotment.find({ activeDriver: { $type: "objectId" } }).distinct("activeDriver");
+  const busy = dataEntry.enabled ? [] : await VehicleAllotment.find({ activeDriver: { $type: "objectId" } }).setOptions({ allWorkspaces: true }).distinct("activeDriver");
   const and: any[] = dataEntry.enabled
     ? [{ status: "ACTIVE", driverNumber: { $type: "string", $ne: "" } }]
     : [
@@ -77,7 +77,7 @@ export async function lookupAvailableDriver(by: { number?: string; name?: string
   const filter: any = number ? { driverNumber: number } : { driverName: new RegExp(`^${esc(name)}$`, "i") };
   const found: any[] = await Driver.find(filter).limit(25).lean();
   if (!found.length) throw new AppError(number ? `Driver number ${number} was not found` : `No driver named ${name} was found`, 404);
-  const busy = new Set((await VehicleAllotment.find({ activeDriver: { $in: found.map((d) => d._id) } }).select("activeDriver").lean()).map((a: any) => String(a.activeDriver)));
+  const busy = new Set((await VehicleAllotment.find({ activeDriver: { $in: found.map((d) => d._id) } }).select("activeDriver").setOptions({ allWorkspaces: true }).lean()).map((a: any) => String(a.activeDriver)));
   const ok = found.filter((d) => (dataEntry.enabled ? d.status === "ACTIVE" && !!d.driverNumber : !driverUnavailableReason(d, now) && !busy.has(String(d._id))));
   if (!ok.length) {
     const d = found[0];
@@ -307,7 +307,7 @@ export async function assignDriver(allotmentId: string, input: unknown, username
   const d: any = await Driver.findById(v.data.driverId).lean();
   const why = driverUnavailableReason(d, now);
   if (why) throw new AppError(why, d ? 409 : 404);
-  if (await VehicleAllotment.exists({ activeDriver: d._id })) throw new AppError(`Driver ${d.driverNumber} is already assigned to another vehicle`, 409);
+  if (await VehicleAllotment.exists({ activeDriver: d._id }).setOptions({ allWorkspaces: true })) throw new AppError(`Driver ${d.driverNumber} is already assigned to another vehicle`, 409);
 
   const reserved = await reserveDriver(d, driverInUseBlock(a, a._id), username, now);
   if (!reserved) throw new AppError(`Driver ${d.driverNumber} is no longer available`, 409);
@@ -351,7 +351,7 @@ export async function changeDriver(allotmentId: string, input: unknown, username
   const d: any = await Driver.findById(v.data.driverId).lean();
   const why = driverUnavailableReason(d, now);
   if (why) throw new AppError(why, d ? 409 : 404);
-  if (await VehicleAllotment.exists({ activeDriver: d._id })) throw new AppError(`Driver ${d.driverNumber} is already assigned to another vehicle`, 409);
+  if (await VehicleAllotment.exists({ activeDriver: d._id }).setOptions({ allWorkspaces: true })) throw new AppError(`Driver ${d.driverNumber} is already assigned to another vehicle`, 409);
 
   const reserved = await reserveDriver(d, driverInUseBlock(a, a._id), username, now);
   if (!reserved) throw new AppError(`Driver ${d.driverNumber} is no longer available; the current driver is unchanged`, 409);

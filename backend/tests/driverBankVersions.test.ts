@@ -45,7 +45,7 @@ before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
   for (const [role, u, p] of [["RBP", "RBP", "123123"], ["RSA", "RSA", "pass4"], ["RSOP", "RSOP", "pass2"]])
-    tokens[role] = (await call("/auth/login", "POST", { role, username: u, password: p })).body.data.token;
+    tokens[role] = (await call("/auth/login", "POST", { role, username: u, password: p, workspace: "SIGNAGE" })).body.data.token;
   id = String((await Driver.create({ driverName: "Murugan", driverNumber: "DR-0001", driverType: "COMPANY_DRIVER", mobileNumber: "+91 9876543210", mobileDigits: "9876543210", ...BANK, createdBy: "RBP", updatedBy: "RBP" }))._id);
 });
 after(async () => {

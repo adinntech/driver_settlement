@@ -20,7 +20,7 @@ import { renderPaymentDetailsExcel } from "./suspenseExcel.js";
  * Driver advances of the campaign are included as before. The Suspense Amount, the popup and the PDF all come from here.
  * Read-only.
  */
-export interface DetailLine { source: string; date: string; description: string; paise: number; mode: string; paymentDate: string; refDate: string; refNo: string; bank: string }
+export interface DetailLine { source: string; date: string; description: string; paise: number; mode: string; paymentDate: string; refDate: string; refNo: string; bank: string; workspace?: string }
 export interface DetailGroup { date: string; lines: DetailLine[]; paise: number }
 export interface DetailHead { vertical?: string; client: string; vehicle: string; driver: string; accountName: string; accountNo: string; bank: string }
 
@@ -37,7 +37,7 @@ export function paymentGroups(advances: any[], payments: any[]): DetailGroup[] {
   };
   for (const a of advances) {
     const date = ist(a.advanceOn ?? a.submittedAt);
-    add(date, [{ source: "Driver Advance", date, description: `Driver Advance (${a.workingDays} working days)`, paise: paiseOf(a.finalAdvanceAmount), mode: "", paymentDate: "", refDate: "", refNo: "", bank: "" }]);
+    add(date, [{ source: "Driver Advance", date, description: `Driver Advance (${a.workingDays} working days)`, paise: paiseOf(a.finalAdvanceAmount), mode: "", paymentDate: "", refDate: "", refNo: "", bank: "", workspace: a.workspace }]);
   }
   for (const p of payments) {
     const c = p.completion;
@@ -45,7 +45,7 @@ export function paymentGroups(advances: any[], payments: any[]): DetailGroup[] {
     const date = c?.paymentDate ?? p.fromDate;
     const paid = {
       source: p.previousDataEntry ? `Previous Data · ${p.paymentNumber}` : p.paymentNumber, date, mode: c ? PAYMENT_MODE_LABEL[c.paymentMode] ?? c.paymentMode : d.cashInHand ? "Cash" : "",
-      paymentDate: c?.paymentDate ?? "", refDate: c?.referenceDate ?? "", refNo: c?.referenceNumber ?? "", bank: c?.bankName ?? "",
+      paymentDate: c?.paymentDate ?? "", refDate: c?.referenceDate ?? "", refNo: c?.referenceNumber ?? "", bank: c?.bankName ?? "", workspace: p.projectType,
     };
     const lines: DetailLine[] = [];
     const line = (description: string, amount: unknown, mode?: string) => {
@@ -135,7 +135,7 @@ export async function suspenseFor(trackingVehicle: string, driver: string, campa
   return {
     groups,
     advances: (advances as any[]).map((a) => ({ advance: String(a._id), amount: a.finalAdvanceAmount as number })),
-    rows: lines.map((l) => ({ source: l.source, date: l.date, description: l.description, amount: l.paise / 100 })),
+    rows: lines.map((l) => ({ source: l.source, date: l.date, description: l.description, amount: l.paise / 100, workspace: l.workspace })),
     total: lines.reduce((s, l) => s + l.paise, 0) / 100,
   };
 }

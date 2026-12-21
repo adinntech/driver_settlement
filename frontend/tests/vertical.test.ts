@@ -1,4 +1,3 @@
-process.env.NEXT_PUBLIC_ROADSHOW = "on";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -19,14 +18,10 @@ test("the filter travels with the list, its pages and the filtered export", () =
   assert.match(ioclQuery({ from: "", to: "", vehicleNo: "", product: "", projectType: "ROADSHOW" }), /projectType=ROADSHOW/);
 });
 
-test("every list screen offers the shared Vertical filter and column", () => {
+test("only the lists both workspaces share (vehicles, drivers, payments) offer the Vertical filter", () => {
   const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
-  const screens = [
-    "app/rsop/page.tsx", "app/rbp/page.tsx", "app/rbp/vehicles/page.tsx", "app/rbp/vehicles/allotment/page.tsx", "app/rbp/vehicles/allotment-history/page.tsx", "app/rbp/drivers/page.tsx",
-    "app/rsom/page.tsx", "app/rso/reports/page.tsx", "components/Clearance.tsx", "components/OnRoadVehicles.tsx", "components/settlement/PaymentQueue.tsx", "components/settlement/PaymentForms.tsx",
-    "components/RsaDashboard.tsx", "components/RsaHistory.tsx", "components/IoclData.tsx",
-  ];
-  for (const p of screens) assert.ok(src(p).includes("<VerticalSelect"), `${p}: filter`);
-  assert.ok(readdirSync(new URL("../src/components", import.meta.url)).length > 0);
+  const users = (readdirSync(new URL("../src", import.meta.url), { recursive: true }) as string[])
+    .map((p) => p.replaceAll("\\", "/")).filter((p) => p.endsWith(".tsx") && src(p).includes("<VerticalSelect")).sort();
+  assert.deepEqual(users, ["app/rbp/drivers/page.tsx", "app/rbp/vehicles/page.tsx", "app/rso/reports/page.tsx", "components/RsaHistory.tsx", "components/settlement/PaymentQueue.tsx"]);
   for (const p of ["components/BulkPaymentModal.tsx", "components/settlement/BulkApproveModal.tsx", "components/settlement/BulkEntryModal.tsx", "components/DriverList.tsx"]) assert.match(src(p), /Vertical/, `${p}: column`);
 });

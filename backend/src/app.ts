@@ -7,6 +7,7 @@ import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { fillCurrentTimes } from "./utils/businessDate.js";
 import { oldDriverCodes } from "./middleware/oldDriverCodes.js";
 import { projectCodes } from "./middleware/projectCodes.js";
+import { hideForeignProjects } from "./middleware/workspace.js";
 
 const app = express();
 
@@ -30,7 +31,7 @@ app.use(
   express.static(config.storage.localDir, { index: false, dotfiles: "deny" }),
 );
 
-app.use("/api", oldDriverCodes, projectCodes, routes);
+app.use("/api", oldDriverCodes, projectCodes, hideForeignProjects, routes);
 
 app.use(notFound);
 app.use(errorHandler);

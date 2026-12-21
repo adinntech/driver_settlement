@@ -1,8 +1,9 @@
 "use client";
 
 import ReadMore from "@/components/ui/ReadMore";
-import VerticalSelect from "@/components/ui/VerticalSelect";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import { verticalLabel } from "@/utils/vertical";
+import VerticalSelect from "@/components/ui/VerticalSelect";
 import TableWrap from "@/components/ui/TableWrap";
 import Select from "@/components/ui/Select";
 import DateInput from "@/components/ui/DateInput";
@@ -200,7 +201,7 @@ export function PaymentQueue({ mode, defaultCategory = "", toolbar, reloadKey = 
                     <tr key={p._id}>
                       {bulk && <td>{canBulkApprove(user?.role, p) && <input type="checkbox" aria-label={`Select ${p.paymentNumber}`} checked={picked.has(p._id)} onChange={() => toggle(p._id)} />}</td>}
                       <td><strong className="num">{p.paymentNumber}</strong>{p.version > 1 && <small className="muted"> v{p.version}</small>}{p.previousData && <div><span className="badge badge-created">Previous Data</span></div>}{mode === "completed" && <div className="ds-cat-under"><CategoryTag c={p.category} /></div>}</td>
-                      <td>{verticalLabel(p.projectType)}</td>
+                      <td><WorkspaceBadge type={p.projectType} /></td>
                       {mode !== "completed" && <td><CategoryTag c={p.category} /></td>}
                       <td><div>{d(p.clientName)}</div><small className="muted">{[p.projectCode, p.trackupNumber, p.pifNumber].filter(Boolean).join(" · ")}</small></td>
                       {mode === "completed" ? (
@@ -298,6 +299,7 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
         <div className="ds-detail">
           <div className="ds-detail-head">
             <SettlementBadge status={p.status} />
+            <WorkspaceBadge type={p.projectType} />
             <CategoryTag c={p.category} />
             <span className="muted">Version {p.version} · approval by {p.approver}</span>
             <span className="ds-detail-amt">{formatInr(p.amount)}</span>
@@ -326,7 +328,7 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
           <section className="ds-sec">
             <h4>Project, vehicle &amp; driver</h4>
             <KV items={[
-              ["Trackup No", p.trackupNumber], ["PIF No", p.pifNumber], ["JS No", p.jsNumber], ["Client", p.clientName], ["Project Type", p.projectType === "ROADSHOW" ? "RoadShow" : "Signage"],
+              ["Trackup No", p.trackupNumber], ["PIF No", p.pifNumber], ["JS No", p.jsNumber], ["Client", p.clientName], ["Project Type", verticalLabel(p.projectType)],
               ["Vehicle No", p.vehicleNo], ["Driver", `${d(p.driverName)} (${d(p.driverNumber)})${p.oldDriverCode ? ` (Old: ${p.oldDriverCode})` : ""}`], ["Period", `${formatDate(p.fromDate)} to ${formatDate(p.toDate)}`],
               ["Bank", p.bank ? `${d(p.bank.bankName)} · ${d(p.bank.accountNumber)} · ${d(p.bank.ifscCode)}` : "-"],
             ]} />
@@ -456,7 +458,9 @@ function FinalBreakdown({ data }: { data: Record<string, any> }) {
         ]} />
         <div className="ds-totals"><span>Gross <b>{formatInr(data.gross)}</b></span><span>Suspense <b>{formatInr(data.suspenseAmount)}</b></span>{data.previousClosing?.total > 0 && <span>Previous Closing Balance <b>{formatInr(data.previousClosing.total)}</b></span>}{data.carriedTotal > 0 && <span>Carried Suspense <b>{formatInr(data.carriedTotal)}</b></span>}{data.suspenseExcess > 0 && <span>Excess Carried On <b>{formatInr(data.suspenseExcess)}</b></span>}<span>{data.totalDeductionIncludesSuspense ? "Total Deduction (incl. Suspense)" : "Total Deduction"} <b>{formatInr(data.totalDeduction)}</b></span><span className="ds-grand">Net Amount <b>{formatInr(data.netAmount)}</b></span></div>
         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-        {(data.carriedSuspense ?? []).map((c: any) => <p key={c.sourceId} className="muted">Carried from {c.reference} ({c.pifNumber}): {formatInr(c.amount)}</p>)}
+        {(data.carriedSuspense ?? []).map((c: any) => <p key={c.sourceId} className="muted"><WorkspaceBadge type={c.workspace} /> Carried from {c.reference} ({c.pifNumber}): {formatInr(c.amount)}</p>)}
+        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+        {(data.previousClosing?.sources ?? []).map((c: any) => <p key={c.sourceId} className="muted"><WorkspaceBadge type={c.workspace} /> Previous closing balance of {c.reference} ({c.pifNumber}): {formatInr(c.amount)}</p>)}
       </section>
     </>
   );

@@ -1,6 +1,6 @@
 import type { DriverAvailability, DriverAvStatus, DriverHistoryRow } from "@/types/domain";
 import { formatDate } from "./format";
-import { emptyProject, formatAt, type ProjectForm } from "./vehicleAvailability";
+import { emptyProject, formatAt, heldElsewhere, type ProjectForm } from "./vehicleAvailability";
 import { autoDate, dataEntry, withCurrentTimes } from "./dataEntry";
 
 export const DRIVER_AV_STATUSES: DriverAvStatus[] = ["AVAILABLE", "IN_USE", "NOT_AVAILABLE"];
@@ -68,6 +68,7 @@ export function validateDriverAvailability(input: DriverAvForm, now = new Date()
   const a = withCurrentTimes(input, now);
   const e: string[] = [];
   if (!a.status) return ["Driver status is required"];
+  if (heldElsewhere(a)) return e;
   const today = nowParts(now).date;
   if (a.status === "AVAILABLE") {
     if (a.availableFromDate && !realDate(a.availableFromDate)) e.push("Available from date is not a valid date");

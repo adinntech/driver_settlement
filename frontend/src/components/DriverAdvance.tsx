@@ -1,6 +1,7 @@
 "use client";
 
 import TableWrap from "@/components/ui/TableWrap";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import { useRef, useState } from "react";
 import { Modal, EmptyState, ErrorState, Skeleton } from "@/components/ui/Ui";
 import { useErrorState, useToast } from "@/context/ToastContext";
@@ -92,12 +93,13 @@ export function AdvanceHistoryTable({
           <TableWrap>
             <table className="table">
               <thead>
-                <tr><th>Date &amp; Time</th><th>Working Days</th><th>Per Day Salary</th><th>Eligible Amount</th><th>Advance Amount</th><th>Submitted By</th><th>Actions</th></tr>
+                <tr><th>Date &amp; Time</th><th>Workspace</th><th>Working Days</th><th>Per Day Salary</th><th>Eligible Amount</th><th>Advance Amount</th><th>Submitted By</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {items.map((a) => (
                   <tr key={a._id}>
                     <td>{formatDateTime(a.advanceOn ?? a.submittedAt)}</td>
+                    <td><WorkspaceBadge type={a.workspace} /></td>
                     <td>{a.workingDays}</td>
                     <td>{money(a.perDaySalary)}</td>
                     <td>{money(a.eligibleAdvanceAmount)}</td>

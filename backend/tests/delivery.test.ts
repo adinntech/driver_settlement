@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_delivery";
 process.env.JWT_SECRET = "test-secret";
 process.env.RSOP_USERNAME = "RSOP";
@@ -13,6 +12,7 @@ process.env.RSA_PASSWORD = "pass4";
 process.env.STORAGE_TYPE = "local";
 
 import { perVehicleTrackups } from "./legacyNumbers.js";
+import { authFor } from "./workspaceToken.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
@@ -55,12 +55,12 @@ let base = "";
 const call = async (path: string, method = "GET", body?: unknown, token?: string) => {
   const res = await fetch(base + path, {
     method,
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { "Content-Type": "application/json", ...(token ? await authFor(token, path, body) : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
-const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p })).body.data.token as string;
+const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p, workspace: "SIGNAGE" })).body.data.token as string;
 let tk: Record<"rbp" | "rsop" | "rsom" | "rsa", string> | undefined;
 const { Clearance, ClearanceEvent } = await import("../src/models/Clearance.js");
 const { Notification } = await import("../src/models/Approval.js");
@@ -126,7 +126,7 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 const upload = async (cid: string, kind: string, buf: Buffer, name = "photo.jpg", mime = "image/jpeg", token?: string) => {
   const fd = new FormData();
   fd.append("file", new Blob([new Uint8Array(buf)], { type: mime }), name);
-  const res = await fetch(`${base}/on-road-vehicles/${cid}/photos/${kind}`, { method: "POST", headers: { Authorization: `Bearer ${token ?? (await T()).rbp}` }, body: fd });
+  const res = await fetch(`${base}/on-road-vehicles/${cid}/photos/${kind}`, { method: "POST", headers: await authFor(token ?? (await T()).rbp, cid), body: fd });
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
 const photos = async (cid: string) => {

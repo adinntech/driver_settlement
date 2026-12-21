@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Integration tests run against a separate test database; never the real one.
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test";
 process.env.JWT_SECRET = "test-secret";
 process.env.RSOP_USERNAME = "RSOP";
@@ -9,6 +8,7 @@ process.env.RBP_USERNAME = "RBP";
 process.env.RBP_PASSWORD = "123123";
 
 import test, { after, before } from "node:test";
+import { authFor } from "./workspaceToken.js";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
@@ -48,14 +48,14 @@ const call = async (path: string, method = "GET", body?: unknown, token?: string
     method,
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token ? await authFor(token, path, body) : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
 const login = async (role: string, username: string, password: string) =>
-  (await call("/auth/login", "POST", { role, username, password })).body.data?.token as string;
+  (await call("/auth/login", "POST", { role, username, password, workspace: "SIGNAGE" })).body.data?.token as string;
 
 const signage = {
   projectCode: "30000001", date: day(-3), client: "DALMIA", location: "RAMNAD",
@@ -85,9 +85,9 @@ test("roles endpoint is public and lists RSOP and RBP", async () => {
 test("login: success, wrong password, wrong role, passwords are hashed", async () => {
   assert.ok(await login("RSOP", "RSOP", "pass2"));
   assert.ok(await login("RBP", "RBP", "123123"));
-  assert.equal((await call("/auth/login", "POST", { role: "RSOP", username: "RSOP", password: "x" })).status, 401);
-  assert.equal((await call("/auth/login", "POST", { role: "RBP", username: "RSOP", password: "pass2" })).status, 401);
-  assert.equal((await call("/auth/login", "POST", { role: "HACK", username: "a", password: "b" })).status, 400);
+  assert.equal((await call("/auth/login", "POST", { role: "RSOP", username: "RSOP", password: "x", workspace: "SIGNAGE" })).status, 401);
+  assert.equal((await call("/auth/login", "POST", { role: "RBP", username: "RSOP", password: "pass2", workspace: "SIGNAGE" })).status, 401);
+  assert.equal((await call("/auth/login", "POST", { role: "HACK", username: "a", password: "b", workspace: "SIGNAGE" })).status, 400);
   const u = await User.findOne({ username: "RSOP" }).select("+passwordHash");
   assert.notEqual(u.passwordHash, "pass2");
 });

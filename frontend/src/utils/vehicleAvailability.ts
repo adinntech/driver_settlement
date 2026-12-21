@@ -55,6 +55,10 @@ export const emptyAvailability = (now = new Date()): AvForm => ({
   project: emptyProject(), expectedReleaseDate: "", expectedReleaseTime: "", nextAvailableDate: "", nextAvailableTime: "", issue: emptyIssue(now),
 });
 
+/** In use on a project of the other workspace: the server sends only its project type, and keeps the allocation as saved. */
+export const heldElsewhere = (a: { status: string; project: ProjectForm }): boolean =>
+  a.status === "IN_USE" && !!a.project.projectType && !a.project.trackingProject && !a.project.trackupNumber && !a.project.pifNumber;
+
 type Saved = Record<string, unknown>;
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
@@ -112,6 +116,7 @@ export function validateAvailability(input: AvForm, draft: boolean, now = new Da
     if (d && !realDate(d)) e.push(`${label} date is not a valid date`);
     if (t && !realTime(t)) e.push(`${label} time is not a valid time`);
   };
+  if (heldElsewhere(a)) return e;
   if (!a.status) {
     if (!draft) e.push("Vehicle status is required");
     return e;

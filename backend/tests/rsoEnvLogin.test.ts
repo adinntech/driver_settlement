@@ -21,7 +21,7 @@ const { User } = await import("../src/models/User.js");
 let server: Server;
 let base = "";
 const login = async (role: string, username: string, password: string) => {
-  const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username, password }) });
+  const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username, password, workspace: "SIGNAGE" }) });
   return { status: r.status, body: (await r.json()) as any, raw: "" };
 };
 /** what a restart does: .env is read again (simulated by changing the loaded config) and startup syncs the users */

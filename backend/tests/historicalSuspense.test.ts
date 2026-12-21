@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Previous Data: drafts, submission, corrections, duplicates, the Final Settlement restriction, permissions and totals.
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_previous_data";
 process.env.JWT_SECRET = "test-secret";
 for (const [r, p] of [["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4"], ["RSO", "p5"], ["RSOP", "p1"]]) {
@@ -10,6 +9,7 @@ for (const [r, p] of [["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4"], ["RSO", "p5"
 process.env.STORAGE_TYPE = "local";
 
 import test, { after, before } from "node:test";
+import { authFor } from "./workspaceToken.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -44,11 +44,11 @@ let tv = "";
 let spare: string[] = []; // further project vehicles with no settlement payment: each can take one submission
 
 const api = async (role: string, method: string, url: string, body?: unknown) => {
-  const res = await fetch(`${base}${url}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok[role]}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${base}${url}`, { method, headers: { "Content-Type": "application/json", ...(await authFor(tok[role], url, body)) }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: res.status, body: (await res.json()) as any };
 };
 const login = async (role: string, password: string) => {
-  const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password }) });
+  const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password, workspace: "SIGNAGE" }) });
   tok[role] = ((await r.json()) as any).data.token;
 };
 const context = async (role = "RBP") => (await api(role, "GET", `/settlements/projects/${tv}`)).body.data;

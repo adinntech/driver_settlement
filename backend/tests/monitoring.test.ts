@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // RSA Monitoring: driver list, campaign history, filters, outstanding payments and access.
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_monitoring";
 process.env.JWT_SECRET = "test-secret";
 for (const [r, p] of [["RBP", "p2"], ["RSA", "p4"], ["RSO", "p5"]]) {
@@ -25,6 +24,10 @@ const { Vehicle } = await import("../src/models/Vehicle.js");
 const { TrackingProject } = await import("../src/models/TrackingProject.js");
 const { VehicleAllotment, AllotmentEvent } = await import("../src/models/VehicleAllotment.js");
 const { SettlementPayment } = await import("../src/models/SettlementPayment.js");
+const { RsaPayment } = await import("../src/models/RsaPayment.js");
+const { DriverAdvance } = await import("../src/models/DriverAdvance.js");
+const { HistoricalSuspense } = await import("../src/models/HistoricalSuspense.js");
+const { SuspenseCarryForward } = await import("../src/models/SuspenseCarryForward.js");
 
 const oid = () => new mongoose.Types.ObjectId();
 let server: Server;
@@ -39,13 +42,13 @@ async function get(url: string, role: string | null = "RSA") {
 }
 const history = async (driver: any, query = "") => (await get(`/monitoring/drivers/${driver._id}${query}`)).body.data;
 
-async function campaign(name: string, from: string, to: string) {
-  return TrackingProject.create({ projectType: "SIGNAGE", clientName: `${name} Client`, vehicleCount: 1, details: { fromDate: from, toDate: to }, createdBy: oid(), createdByName: "RSOP" });
+async function campaign(name: string, from: string, to: string, projectType = "SIGNAGE") {
+  return TrackingProject.create({ projectType, clientName: `${name} Client`, vehicleCount: 1, details: { fromDate: from, toDate: to, startDate: from, endDate: to }, createdBy: oid(), createdByName: "RSOP" });
 }
 async function allot(project: any, name: string, tv: any, vehicle: any, driver: any, extra: Record<string, unknown> = {}) {
   return VehicleAllotment.create({
     vehicle: vehicle._id, vehicleNo: vehicle.vehicleNo, project: project._id, trackingVehicle: tv, trackupNumber: `TR-${name}`, pifNumber: `PIF-${name}`, projectName: name,
-    clientName: `${name} Client`, projectType: "SIGNAGE", allottedAt: new Date(`${project.details.fromDate}T09:00:00+05:30`), status: "RELEASED",
+    clientName: `${name} Client`, projectType: project.projectType, allottedAt: new Date(`${project.details.fromDate}T09:00:00+05:30`), status: "RELEASED",
     driver: driver._id, driverNumber: driver.driverNumber, driverName: driver.driverName, createdBy: "RBP", updatedBy: "RBP", ...extra,
   });
 }
@@ -54,7 +57,7 @@ async function pay(a: any, driver: any, status: string, amount: number, from: st
   seq += 1;
   const doc: any = await SettlementPayment.create({
     paymentNumber: `T-${seq}`, category, status, project: a.project, trackingVehicle: a.trackingVehicle, allotment: a._id, budget: oid(), vehicle: a.vehicle, driver: driver._id,
-    trackupNumber: a.trackupNumber, pifNumber: a.pifNumber, jsNumber: a.trackupNumber, clientName: a.clientName, projectType: "SIGNAGE", vehicleNo: a.vehicleNo,
+    trackupNumber: a.trackupNumber, pifNumber: a.pifNumber, jsNumber: a.trackupNumber, clientName: a.clientName, projectType: a.projectType, vehicleNo: a.vehicleNo,
     driverName: driver.driverName, fromDate: from, toDate: to, amount, data: {}, submittedBy: "RBP", submittedAt: new Date(`${to}T10:00:00+05:30`), idempotencyKey: `k${seq}`,
     ...(status === "COMPLETED" ? { completion: { paymentDate: to, paymentMode: "CASH", completedBy: "RSA", completedAt: new Date() } } : {}),
   });
@@ -92,7 +95,7 @@ before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
   for (const [role, password] of [["RBP", "p2"], ["RSA", "p4"], ["RSO", "p5"]]) {
-    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password }) });
+    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password, workspace: "SIGNAGE" }) });
     tok[role] = ((await r.json()) as any).data.token;
   }
 });
@@ -217,5 +220,80 @@ test("export: filters combine, one driver stays one driver, an empty result is a
   for (const url of ["/monitoring/export", `/monitoring/drivers/${ravi._id}/export`]) {
     assert.equal((await get(url, null)).status, 401);
     assert.equal((await get(url, "RBP")).status, 403);
+  }
+});
+
+test("payment timeline: every entry of both workspaces once, oldest first, with its saved figures; exports carry the workspace colours", async () => {
+  const driver: any = await Driver.create({ driverNumber: "DR-9100", driverName: "Tara", driverType: "ACTING_DRIVER", mobileNumber: "+91 9000000100", mobileDigits: "9000000100", createdBy: "RBP", updatedBy: "RBP" });
+  const sign: any = await allot(await campaign("Gamma", "2026-04-01", "2026-04-30"), "Gamma", oid(), v1, driver);
+  const road: any = await allot(await campaign("Delta", "2026-05-01", "2026-05-31", "ROADSHOW"), "Delta", oid(), v2, driver);
+  const at = (d: string) => new Date(`${d}T10:00:00+05:30`);
+
+  // the latest first, so the order can only come from the dates
+  const last = await pay(road, driver, "APPROVED", -300, "2026-05-01", "2026-05-31", "FINAL");
+  await SettlementPayment.collection.updateOne({ _id: new mongoose.Types.ObjectId(last) }, { $set: { data: {
+    gross: 1000, deductions: { mileageShort: 100, vehicleDamage: 400, previousSalary: 0, other: 0 }, suspenseAmount: 300, previousClosing: { total: 500, sources: [{ sourceId: "x", reference: "T-OLD", amount: 500 }] }, totalDeduction: 1300, closingBalance: -300 } } });
+  await pay(road, driver, "REJECTED", 700, "2026-05-09", "2026-05-10");
+  const daily = await pay(sign, driver, "COMPLETED", 900, "2026-04-02", "2026-04-02");
+  await SettlementPayment.collection.updateOne({ _id: new mongoose.Types.ObjectId(daily) }, { $set: { data: { total: 1000, deductTotal: 100, expenses: [{ optionLabel: "Fine", description: "=SUM(1)", amount: 100, deduct: true }] } } });
+  await DriverAdvance.create({ driver: driver._id, driverNumber: "DR-9100", driverName: "Tara", workingDays: 2, perDaySalary: 500, eligibleAdvanceAmount: 1000, calculatedHalfAmount: 500, finalAdvanceAmount: 500, roundingUnit: 500, roundingMethod: "DOWN", submittedBy: "RBP", submittedAt: at("2026-04-03"), workspace: "SIGNAGE", idempotencyKey: "tl-advance-1" });
+  await RsaPayment.create({ paymentNumber: "PAY-TL", project: road.project, trackingVehicle: road.trackingVehicle, allotment: road._id, trackupNumber: road.trackupNumber, pifNumber: road.pifNumber, projectType: "ROADSHOW", paymentFor: "ROADSHOW", vehicleNo: road.vehicleNo, driver: driver._id, driverNumber: "DR-9100", driverName: "Tara", entryDateTime: at("2026-05-05"), totalPayable: 250, idempotencyKey: "tl-rsa-entry", createdBy: "RSA" });
+  // previous data: one entry recorded as a daily payment (listed as that payment only), one older entry without it
+  const link = { project: sign.project, trackingVehicle: sign.trackingVehicle, allotment: sign._id, driver: driver._id, trackupNumber: sign.trackupNumber, pifNumber: sign.pifNumber, vehicleNo: sign.vehicleNo, driverName: "Tara", status: "SUBMITTED", paymentMode: "CASH", data: {}, createdBy: "RSA", createdByRole: "RSA" };
+  const mirrored = oid();
+  await HistoricalSuspense.create({ ...link, vehicle: v1._id, entryId: mirrored, fromDate: "2026-04-01", toDate: "2026-04-01", paymentDate: "2026-04-01", amount: 60, idempotencyKey: "tl-prev-1" });
+  await HistoricalSuspense.create({ ...link, vehicle: v3._id, entryId: oid(), fromDate: "2026-03-30", toDate: "2026-03-30", paymentDate: "2026-03-30", amount: 40, idempotencyKey: "tl-prev-2" });
+  const copy = await pay(sign, driver, "COMPLETED", 60, "2026-04-01", "2026-04-01");
+  await SettlementPayment.collection.updateOne({ _id: new mongoose.Types.ObjectId(copy) }, { $set: { previousDataEntry: mirrored } });
+  await SuspenseCarryForward.create({ ...link, vehicle: v1._id, status: "ACTIVE", amount: 60, markedBy: "RSA", markedAt: at("2026-04-20") });
+
+  const url = `/monitoring/drivers/${driver._id}/payments`;
+  const h = (await get(url)).body.data;
+  assert.deepEqual(h.items.map((r: any) => [r.date, r.type, r.workspace, r.status, r.amount]), [
+    ["2026-03-30", "PREVIOUS_DATA", "SIGNAGE", "SUBMITTED", 40], ["2026-04-01", "DAILY", "SIGNAGE", "COMPLETED", 60], ["2026-04-02", "DAILY", "SIGNAGE", "COMPLETED", 900], ["2026-04-03", "ADVANCE", "SIGNAGE", "RECORDED", 500],
+    ["2026-04-20", "CARRY_FORWARD", "SIGNAGE", "ACTIVE", 60], ["2026-05-05", "RSA_ENTRY", "ROADSHOW", "ENTERED", 250], ["2026-05-10", "DAILY", "ROADSHOW", "REJECTED", 700], ["2026-05-31", "FINAL", "ROADSHOW", "APPROVED", -300],
+  ]);
+  const settled = h.items.at(-1);
+  assert.deepEqual([settled.projectName, settled.vehicleNo, settled.gross, settled.deductionTotal, settled.closingBalance], ["Delta", "TN02BB0002", 1000, 1300, -300]);
+  assert.deepEqual(settled.deductions.map((x: any) => x.amount), [100, 400, 300, 500]);
+  assert.equal(settled.deductions.at(-1).label, "Previous closing balance (T-OLD)");
+  assert.deepEqual(h.summary, { entries: 8, paid: 1000, closingBalance: 300, carriedForward: 60 });
+  assert.deepEqual((await get(`/monitoring/drivers/${driver._id}/payments`)).body.data, h, "reading changes nothing");
+
+  const book = async (path: string) => {
+    const res = await fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${tok.RSA}` } });
+    assert.equal(res.status, 200, path);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await res.arrayBuffer()) as any);
+    const ws = wb.worksheets[0];
+    const headers = (ws.getRow(3).values as any[]).slice(1) as string[];
+    const rows: Record<string, ExcelJS.Cell>[] = [];
+    for (let n = 4; ws.getRow(n).getCell(1).value !== null; n++) rows.push(Object.fromEntries(headers.map((x, i) => [x, ws.getRow(n).getCell(i + 1)])));
+    return { name: res.headers.get("content-disposition")!, wb, rows };
+  };
+  const one = await book(`${url}/export`);
+  assert.match(one.name, /Payment_History_DR-9100_\d{4}-\d{2}-\d{2}\.xlsx/);
+  assert.deepEqual(one.wb.worksheets.map((w) => w.name), ["Payment History", "Driver Summary"]);
+  assert.deepEqual(one.rows.map((r) => r["Net / Payment Amount"].value), h.items.map((r: any) => r.amount));
+  for (const r of one.rows) {
+    const cell = r.Workspace;
+    assert.deepEqual([(cell.fill as any).fgColor.argb, cell.font.color?.argb], [cell.value === "Signage" ? "FFD71920" : "FF000000", "FFFFFFFF"]);
+  }
+  assert.deepEqual([one.rows[2]["Deduction Details"].value, one.rows[2]["Deduction Details"].type], ["Fine: =SUM(1): 100.00", ExcelJS.ValueType.String]);
+  assert.deepEqual([one.rows[7]["Closing Balance"].value, one.rows[7]["Total Deductions"].value], [-300, 1300]);
+  assert.deepEqual((one.wb.worksheets[1].getRow(4).values as any[]).slice(4, 7), [8, 5, 3]);
+
+  const all = await book("/monitoring/payments/export");
+  assert.match(all.name, /Payment_History_All_Drivers_/);
+  const total = (await SettlementPayment.countDocuments()) + 4; // every payment, and Tara's advance, RSA entry, carry forward and older previous data
+  assert.equal(all.rows.length, total);
+  assert.deepEqual([...new Set(all.rows.map((r) => r["Driver Name"].value))], ["Mani", "Ravi", "Tara"]);
+
+  assert.equal((await get(`/monitoring/drivers/${idle._id}/payments`)).body.data.items.length, 0);
+  assert.equal((await get(`/monitoring/drivers/${idle._id}/payments/export`)).status, 404);
+  assert.equal((await get(`/monitoring/drivers/${oid()}/payments`)).status, 404);
+  for (const path of [url, `${url}/export`, "/monitoring/payments/export"]) {
+    assert.equal((await get(path, null)).status, 401);
+    for (const role of ["RBP", "RSO"]) assert.equal((await get(path, role)).status, 403, `${role} ${path}`);
   }
 });

@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { authenticate, requireRole } from "../middleware/auth.js";
+import { inPaymentWorkspace, inVehicleWorkspace, sharedPayments } from "../middleware/workspace.js";
 import {
   addPaymentReference,
   approvedForExport, checkAdvanceEligibility, completeBulk, completeSettlement, editFinalSettlement, finalEditContext, getSettlement, listEligibleProjects, listSettlements, paymentsForExport, resubmitSettlement, reviewSettlement, settlementContext,
@@ -42,6 +43,11 @@ const reportQ = (req: Request) => ({ projectType: q(req.query.projectType), from
 
 const router = Router();
 router.use(authenticate);
+// Payments are common to both workspaces. A request for one payment runs in the workspace of its project, so everything behind it
+// (project, budget, allotment) is found; lists, exports and payment reports read across both. Choosing a project to pay stays within
+// the signed-in workspace; a project vehicle of the other one opens read-only, and only when it already has payments.
+router.param("id", inPaymentWorkspace);
+router.param("tvId", inVehicleWorkspace);
 const ALL = requireRole("RBP", "RSOM", "RSO", "RSA");
 
 router.get("/options", ALL, wrap(async (_req, res) => void ok(res, "Options fetched", settlementOptions())));
@@ -100,7 +106,7 @@ for (const [path, category] of [["daily", "DAILY"], ["final", "FINAL"]] as const
   }));
 
 // ---- common approval queue (each role sees it; actions are checked per category)
-router.get("/", ALL, wrap(async (req, res) => {
+router.get("/", ALL, sharedPayments, wrap(async (req, res) => {
   ok(res, "Payments fetched", await listSettlements({
     scope: q(req.query.scope), category: q(req.query.category), status: q(req.query.status), q: q(req.query.q), from: q(req.query.from), to: q(req.query.to), projectType: q(req.query.projectType),
     page: n(req.query.page), limit: n(req.query.limit), sort: q(req.query.sort), dir: q(req.query.dir), approvedOn: q(req.query.approvedOn),
@@ -108,17 +114,17 @@ router.get("/", ALL, wrap(async (req, res) => {
 }));
 
 // ---- RSA: Bulk Entry (the single completion below, once per payment)
-router.post("/complete-bulk", requireRole("RSA"), wrap(async (req, res) => {
+router.post("/complete-bulk", requireRole("RSA"), sharedPayments, wrap(async (req, res) => {
   ok(res, "Bulk entry processed", await completeBulk(req.body, req.user!.username));
 }));
 
 // ---- RSA: accounts export (all approved) and the export of whatever the table is filtered to
-router.get("/export/approved", requireRole("RSA"), wrap(async (req, res) => {
+router.get("/export/approved", requireRole("RSA"), sharedPayments, wrap(async (req, res) => {
   const rows = await approvedForExport(req.user!.username);
   if (!rows.length) throw new AppError("There are no approved payments to export", 404);
   xlsx(res, "approved-payments", await accountsExport(rows));
 }));
-router.get("/export/filtered", requireRole("RSA"), wrap(async (req, res) => {
+router.get("/export/filtered", requireRole("RSA"), sharedPayments, wrap(async (req, res) => {
   const rows = await paymentsForExport({ projectType: q(req.query.projectType), category: q(req.query.category), status: q(req.query.status), q: q(req.query.q), from: q(req.query.from), to: q(req.query.to) }, req.user!.username);
   if (!rows.length) throw new AppError("There are no payments matching the current filters", 404);
   xlsx(res, "filtered-payments", await accountsExport(rows, "Payments"));
@@ -128,12 +134,15 @@ router.get("/export/filtered", requireRole("RSA"), wrap(async (req, res) => {
 const REPORTS: Record<string, (rq: ReturnType<typeof reportQ>) => Promise<unknown[]>> = {
   "approved-payments": (rq) => approvedPaymentRows(rq), "vehicle-mis": vehicleMisRows, "driver-list": driverListRows, "driver-salary": driverSalaryRows,
 };
-router.get("/reports/:kind", requireRole("RSO"), wrap(async (req, res) => {
+/** The payment reports cover both workspaces; the vehicle and driver lists show projects of the signed-in one only. */
+const PAYMENT_REPORTS = ["approved-payments", "driver-salary"];
+const reportScope = (req: Request, res: Response, next: NextFunction) => (PAYMENT_REPORTS.includes(String(req.params.kind)) ? sharedPayments(req, res, next) : next());
+router.get("/reports/:kind", requireRole("RSO"), reportScope, wrap(async (req, res) => {
   const fn = REPORTS[String(req.params.kind)];
   if (!fn) throw new AppError("Unknown report", 404);
   ok(res, "Report fetched", await fn(reportQ(req)));
 }));
-router.get("/reports/:kind/export", requireRole("RSO"), wrap(async (req, res) => {
+router.get("/reports/:kind/export", requireRole("RSO"), reportScope, wrap(async (req, res) => {
   const r = await reportWorkbook(String(req.params.kind), reportQ(req));
   xlsx(res, r.name, r.buffer);
 }));

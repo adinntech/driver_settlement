@@ -1,6 +1,7 @@
 "use client";
 
-import { roadshowOn } from "@/utils/features";
+import { useAuth } from "@/context/AuthContext";
+import { verticalLabel } from "@/utils/vertical";
 import Select from "@/components/ui/Select";
 import DateInput from "@/components/ui/DateInput";
 import { useRouter } from "next/navigation";
@@ -35,55 +36,29 @@ const ELEMENT_DATES = [
 export default function NewTrackingPage() {
   return (
     <AppShell role="RSOP">
-      {roadshowOn() ? <Wizard /> : <SignageOnly />}
+      <NewRequest />
     </AppShell>
   );
 }
 
-/** ROADSHOW off: there is only one project type, so the form opens directly. A new key discards a finished form. */
-function SignageOnly() {
+/** The signed-in workspace decides the project type (the server refuses the other one), so its form opens directly. */
+function NewRequest() {
+  const type = useAuth().user?.workspace;
+  // A new key drops all state of a finished form (fields, vehicle types, step, requestId). The router keeps this page alive across
+  // navigation, so it must be discarded explicitly.
   const [round, setRound] = useState(0);
+  const reset = () => setRound((n) => n + 1);
   return (
     <>
       <div className="page-head">
         <div>
           <h1>New Tracking Request</h1>
-          <p className="muted">Enter the Signage details.</p>
+          <p className="muted">Enter the {verticalLabel(type)} details.</p>
         </div>
       </div>
       <div key={round} className="fade-in">
-        <SignageForm onReset={() => setRound((n) => n + 1)} />
+        {type === "ROADSHOW" ? <RoadshowForm onReset={reset} /> : <SignageForm onReset={reset} />}
       </div>
-    </>
-  );
-}
-
-function Wizard() {
-  const [type, setType] = useState<ProjectType | null>(null);
-  // Unmounting the form drops all of its state (fields, vehicle types, step, requestId). The router keeps this page alive across
-  // navigation, so a finished form must be discarded explicitly.
-  const reset = () => setType(null);
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>New Tracking Request</h1>
-          <p className="muted">Select a project type, then enter the details.</p>
-        </div>
-      </div>
-      <div className="type-pick">
-        {(["ROADSHOW", "SIGNAGE"] as ProjectType[]).map((t) => (
-          <button key={t} className={`role-card${type === t ? " selected" : ""}`} onClick={() => setType(t)}>
-            <strong>{t === "ROADSHOW" ? "Roadshow" : "Signage"}</strong>
-            <span>{t === "ROADSHOW" ? "LED / backlit van campaigns across locations" : "Signage & in-shop branding jobs"}</span>
-          </button>
-        ))}
-      </div>
-      {type && (
-        <div key={type} className="fade-in">
-          {type === "ROADSHOW" ? <RoadshowForm onReset={reset} /> : <SignageForm onReset={reset} />}
-        </div>
-      )}
     </>
   );
 }

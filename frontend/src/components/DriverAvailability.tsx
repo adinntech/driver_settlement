@@ -12,7 +12,7 @@ import {
   DRIVER_AV_LABEL, DRIVER_AV_STATUSES, DRIVER_AV_TONE, UNAVAILABLE_CATEGORIES, type DriverAvForm, type NotAvailableForm,
 } from "@/utils/driverAvailability";
 import { formatDate } from "@/utils/format";
-import { PROJECT_TYPE_LABEL, applyProject, typeProjectRef, unlinkProject, type ProjectChoice, type ProjectForm } from "@/utils/vehicleAvailability";
+import { PROJECT_TYPE_LABEL, applyProject, heldElsewhere, typeProjectRef, unlinkProject, type ProjectChoice, type ProjectForm } from "@/utils/vehicleAvailability";
 
 const Row = ({ label, req, children }: { label: string; req?: boolean; children: ReactNode }) => (
   <div className="b-row">
@@ -113,6 +113,16 @@ export default function DriverAvailability({ value: a, onChange }: { value: Driv
   const na = (k: keyof NotAvailableForm, v: string) => onChange({ ...a, notAvailable: { ...a.notAvailable, [k]: v } });
   const linked = !!a.project.trackingProject;
   const setProject = (project: ProjectForm) => onChange({ ...a, project });
+
+  if (heldElsewhere(a))
+    return (
+      <section className="av-section drv-av" aria-label="Driver Availability & Status">
+        <h3 className="sub docs-title">Driver Availability &amp; Status</h3>
+        <div className="av-panel av-blue" data-panel="held-elsewhere">
+          <p className="av-state">In use on a <strong>{PROJECT_TYPE_LABEL[a.project.projectType] ?? a.project.projectType}</strong> project. The status can be changed only in that workspace.</p>
+        </div>
+      </section>
+    );
 
   return (
     <section className="av-section drv-av" aria-label="Driver Availability & Status">

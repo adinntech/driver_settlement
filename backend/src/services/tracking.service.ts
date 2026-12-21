@@ -7,7 +7,7 @@ import { allocatePif, freshTrackup } from "./numberAllocator.js";
 import { nextJobSheetNumber, nextPifNumber } from "./sequence.js";
 import { Budget } from "../models/Budget.js";
 import { AppError } from "../utils/AppError.js";
-import { ROADSHOW_DISABLED, roadshowOn } from "../utils/features.js";
+import { isForeign } from "../utils/workspace.js";
 import { businessRange } from "../utils/businessDate.js";
 
 interface Actor {
@@ -44,7 +44,7 @@ export async function assertProjectCodeFits(projectType: string, projectCode: st
   }
 }
 
-const trackupUsed = async (trackupNumber: string) => !!(await TrackingVehicle.exists({ trackupNumber }).setOptions({ withDeleted: true }));
+const trackupUsed = async (trackupNumber: string) => !!(await TrackingVehicle.exists({ trackupNumber }).setOptions({ withDeleted: true, allWorkspaces: true }));
 
 export async function createTracking(
   actor: Actor,
@@ -52,7 +52,7 @@ export async function createTracking(
   opts: Pick<TrackingValidationOptions, "allowPastStart"> = {}, // internal callers only (dev seed); the API never passes it
   requestedOn?: Date,
 ) {
-  if (body.projectType === "ROADSHOW" && !roadshowOn()) throw new AppError(ROADSHOW_DISABLED, 403);
+  if (isForeign(body.projectType)) throw new AppError(`Sign in to the ${body.projectType === "ROADSHOW" ? "Roadshow" : "Signage"} workspace to create this request`, 403);
   const v = validateTracking(body.projectType, body.details, opts);
   if (v.errors.length) throw new AppError(v.errors.join("; "), 400);
 
@@ -95,7 +95,7 @@ export async function createTracking(
         trackups.set(type.code, trackupNumber);
       }
       await allocatePif({
-        exists: async (pifNumber) => !!(await TrackingVehicle.exists({ pifNumber }).setOptions({ withDeleted: true })),
+        exists: async (pifNumber) => !!(await TrackingVehicle.exists({ pifNumber }).setOptions({ withDeleted: true, allWorkspaces: true })),
         insert: async (pifNumber) => {
           await TrackingVehicle.create({ project: project._id, vehicleIndex: i + 1, vehicleTypeCode: type.code, vehicleType: type.name, trackupNumber, pifNumber });
         },

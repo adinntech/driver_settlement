@@ -50,7 +50,7 @@ const campaignStatus = (start: string | null, end: string | null, today = istDay
 
 const paymentView = (p: any) => ({
   _id: String(p._id), paymentNumber: p.paymentNumber, category: p.category, status: p.status, amount: p.amount, fromDate: p.fromDate, toDate: p.toDate,
-  vehicleNo: p.vehicleNo ?? null, submittedDate: istDay(p.submittedOn ?? p.submittedAt), approvedDate: p.status === "REJECTED" ? null : istDay(p.reviewedOn ?? p.reviewedAt),
+  projectType: p.projectType ?? null, vehicleNo: p.vehicleNo ?? null, submittedDate: istDay(p.submittedOn ?? p.submittedAt), approvedDate: p.status === "REJECTED" ? null : istDay(p.reviewedOn ?? p.reviewedAt),
   paymentDate: p.completion?.paymentDate ?? null,
 });
 const PAYMENT_FIELDS = "paymentNumber category status amount fromDate toDate vehicle vehicleNo driver allotment trackingVehicle project trackupNumber pifNumber jsNumber clientName projectType submittedAt submittedOn reviewedAt reviewedOn completion.paymentDate";

@@ -1,6 +1,5 @@
 "use client";
 
-import VerticalSelect from "@/components/ui/VerticalSelect";
 import TableWrap from "@/components/ui/TableWrap";
 import Select from "@/components/ui/Select";
 import DateInput from "@/components/ui/DateInput";
@@ -15,7 +14,7 @@ import type { Allotment } from "@/types/domain";
 import { fmtInstant } from "@/utils/allotment";
 
 interface Page { items: Allotment[]; total: number; page: number; limit: number }
-const EMPTY = { q: "", vehicleNo: "", clientName: "", trackupNumber: "", pifNumber: "", projectType: "", status: "", from: "", to: "" };
+const EMPTY = { q: "", vehicleNo: "", clientName: "", trackupNumber: "", pifNumber: "", status: "", from: "", to: "" };
 type Filters = typeof EMPTY;
 
 export default function AllotmentHistoryPage() {
@@ -64,7 +63,6 @@ function History() {
           <input placeholder="Client name" value={f.clientName} onChange={(e) => set("clientName", e.target.value)} aria-label="Client name" />
           <input placeholder="Trackup number" value={f.trackupNumber} onChange={(e) => set("trackupNumber", e.target.value)} aria-label="Trackup number" />
           <input placeholder="PIF number" value={f.pifNumber} onChange={(e) => set("pifNumber", e.target.value)} aria-label="PIF number" />
-          <VerticalSelect value={f.projectType} onChange={(v) => set("projectType", v)} />
           <Select value={f.status} onChange={(e) => set("status", e.target.value)} aria-label="Allotment status">
             <option value="">Allotment status</option>
             <option value="ACTIVE">Active</option>

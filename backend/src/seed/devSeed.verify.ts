@@ -12,11 +12,12 @@ import { User } from "../models/User.js";
 import { Vehicle } from "../models/Vehicle.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 import type { RoleKey } from "../config/roles.js";
+import { VERTICALS } from "../utils/vertical.js";
 import { computeBudget, type BudgetInput } from "../validators/budget.validator.js";
 import { DRIVERS, PROJECTS, SEED_TAG, VEHICLES, type ProjectSpec, type VehiclePlan } from "./devSeed.data.js";
 
 /**
- * Checks the seeded data the way the four users see it: it signs in as RSOP, RBP, RSOM and RSA through the real HTTP API and
+ * Checks the seeded data the way the four users see it: it signs in as RSOP, RBP, RSOM and RSA, to both workspaces, through the real HTTP API and
  * compares what each login can see with what the seed defined, then checks cross-record integrity directly in the database.
  * Read-only.
  */
@@ -45,22 +46,30 @@ export async function verifyDevSeed(base: string, creds: Creds): Promise<VerifyR
   const eq = (scope: string, name: string, actual: unknown, expected: unknown) =>
     check(scope, name, JSON.stringify(actual) === JSON.stringify(expected), `expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
 
-  const call = async (token: string | null, path: string) => {
-    const res = await fetch(base + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-    const body: any = await res.json().catch(() => null);
-    return { status: res.status, data: body?.data as any };
+  /** Asks both workspaces: a list is the rows of the two together, a single record comes from the workspace it belongs to. */
+  const call = async (sessions: string[], path: string) => {
+    const all = await Promise.all(sessions.map(async (token) => {
+      const res = await fetch(base + path, { headers: { Authorization: `Bearer ${token}` } });
+      const body: any = await res.json().catch(() => null);
+      return { status: res.status, data: body?.data as any };
+    }));
+    const found = all.filter((r) => r.status === 200);
+    if (found.length < 2) return found[0] ?? all[0];
+    if (Array.isArray(found[0].data)) return { status: 200, data: found.flatMap((r) => r.data) as any };
+    if (Array.isArray(found[0].data?.items)) return { status: 200, data: { ...found[0].data, items: found.flatMap((r) => r.data.items) } };
+    return found[0];
   };
-  const tokens = {} as Record<SeedRole, string>;
-  for (const role of ROLES) {
+  const tokens = Object.fromEntries(ROLES.map((r) => [r, []])) as unknown as Record<SeedRole, string[]>;
+  for (const role of ROLES) for (const workspace of VERTICALS) {
     const res = await fetch(`${base}/auth/login`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role, username: creds[role].username, password: creds[role].password }),
+      body: JSON.stringify({ role, username: creds[role].username, password: creds[role].password, workspace }),
     });
     const body: any = await res.json().catch(() => null);
     check(role, "login succeeds", res.status === 200 && !!body?.data?.token, `HTTP ${res.status}`);
-    tokens[role] = body?.data?.token ?? "";
+    if (body?.data?.token) tokens[role].push(body.data.token);
   }
-  if (ROLES.some((r) => !tokens[r])) return { checks, visibility: {}, failed: checks.filter((c) => !c.ok) };
+  if (ROLES.some((r) => tokens[r].length < VERTICALS.length)) return { checks, visibility: {}, failed: checks.filter((c) => !c.ok) };
 
   const visibility: VerifyResult["visibility"] = Object.fromEntries(PROJECTS.map((p) => [p.key, { RSOP: 0, RBP: 0, RSOM: 0, RSA: 0 }]));
 

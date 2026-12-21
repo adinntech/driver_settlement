@@ -1,11 +1,11 @@
 "use client";
 
-import VerticalSelect from "@/components/ui/VerticalSelect";
 import Link from "next/link";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
 import BulkPaymentModal from "@/components/BulkPaymentModal";
 import TableWrap from "@/components/ui/TableWrap";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/Ui";
 import { useApi } from "@/hooks/useApi";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -42,17 +42,16 @@ export function dailyPaymentText(p: OnRoadRow["dailyPayments"]): string {
  */
 export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
   const [q, setQ] = useState("");
-  const [type, setType] = useState("");
   const [page, setPage] = useState(1);
   const dq = useDebounce(q, 300);
-  const qs = new URLSearchParams({ page: String(page), limit: "25", ...(dq.trim() ? { q: dq.trim() } : {}), ...(type ? { projectType: type } : {}) });
+  const qs = new URLSearchParams({ page: String(page), limit: "25", ...(dq.trim() ? { q: dq.trim() } : {}) });
   const list = useApi<{ items: OnRoadRow[]; total: number; page: number; limit: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`);
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
   const exportExcel = async () => {
     setExporting(true);
     // the same filters as the list, without its page: the file holds every matching record
-    const filters = new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}), ...(type ? { projectType: type } : {}) });
+    const filters = new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}) });
     try {
       await downloadFile(`/settlements/on-road/export?${filters}`, "On-Road-Vehicles.xlsx");
     } catch (e) {
@@ -86,7 +85,6 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
       {list.data && <p data-section="vehicles-in-use">Total Vehicles In Use: <strong>{list.data.vehiclesInUse}</strong></p>}
       <div className="card filters">
         <input className="search-wide" placeholder="Search trackup no, PIF, client, vehicle no, driver" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); clear(); }} aria-label="Search on road vehicles" />
-        <VerticalSelect value={type} onChange={(v) => { setType(v); setPage(1); clear(); }} />
       </div>
       {list.loading && !list.data ? (
         <Skeleton rows={6} />
@@ -122,7 +120,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
                     <td className="num">{r.trackupNumber}</td>
                     <td className="num">{r.pifNumber}{r.historical && <><br /><small className="muted">Historical</small></>}</td>
                     <td>{r.clientName ?? "—"}</td>
-                    <td>{r.projectType === "ROADSHOW" ? "Roadshow" : r.projectType === "SIGNAGE" ? "Signage" : "—"}</td>
+                    <td><WorkspaceBadge type={r.projectType} /></td>
                     <td className="num">{r.vehicleNo ?? "—"}{r.requestedVehicleType && <><br /><small className="muted">{r.requestedVehicleType}</small></>}</td>
                     <td>{r.driverName ?? "—"}{r.driverNumber ? <small className="muted"> · {r.driverNumber}{r.oldDriverCode ? ` (Old: ${r.oldDriverCode})` : ""}</small> : null}</td>
                     <td>{r.campaignFromDate ? `${formatDate(r.campaignFromDate)} → ${formatDate(r.campaignToDate)}` : "—"}</td>

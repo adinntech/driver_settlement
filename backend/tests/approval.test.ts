@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_approval";
 process.env.JWT_SECRET = "test-secret";
 process.env.RSOP_USERNAME = "RSOP";
@@ -49,7 +48,7 @@ const call = async (path: string, method = "GET", body?: unknown, token?: string
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
 const login = async (role: string, u: string, p: string) =>
-  (await call("/auth/login", "POST", { role, username: u, password: p })).body.data.token as string;
+  (await call("/auth/login", "POST", { role, username: u, password: p, workspace: "SIGNAGE" })).body.data.token as string;
 
 // one Project Code per client (a code belongs to one client's project)
 const codeOf = (client: string) => String(10_000_000 + ([...client].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 90_000_000));
@@ -80,8 +79,8 @@ test("RSOM login works and role list includes RSOM", async () => {
   assert.equal(roles.RSOM.description, "Review and approve or reject budgets created by RBP.");
   const t = await T();
   assert.ok(t.rsom);
-  assert.equal((await call("/auth/login", "POST", { role: "RSOM", username: "RSOM", password: "x" })).status, 401);
-  assert.equal((await call("/auth/login", "POST", { role: "RBP", username: "RSOM", password: "pass3" })).status, 401); // wrong role
+  assert.equal((await call("/auth/login", "POST", { role: "RSOM", username: "RSOM", password: "x", workspace: "SIGNAGE" })).status, 401);
+  assert.equal((await call("/auth/login", "POST", { role: "RBP", username: "RSOM", password: "pass3", workspace: "SIGNAGE" })).status, 401); // wrong role
 });
 
 test("permissions: RSOM only approvals; RSOP/RBP cannot; RSOM cannot create tracking or edit budgets", async () => {

@@ -1,8 +1,8 @@
 "use client";
 
 import { useErrorState } from "@/context/ToastContext";
-import { roadshowOn } from "@/utils/features";
-import VerticalSelect from "@/components/ui/VerticalSelect";
+import { useAuth } from "@/context/AuthContext";
+import { verticalLabel } from "@/utils/vertical";
 import TableWrap from "@/components/ui/TableWrap";
 import DateInput from "@/components/ui/DateInput";
 import Link from "next/link";
@@ -30,7 +30,7 @@ export default function RsopDashboard() {
 function Dashboard() {
   const [q, setQ] = useState("");
   const dq = useDebounce(q); // one request after typing pauses, not one per keystroke
-  const [type, setType] = useState("");
+  const { user } = useAuth();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [detail, setDetail] = useState<Project | null>(null);
@@ -41,16 +41,15 @@ function Dashboard() {
   const qs = useMemo(() => {
     const p = new URLSearchParams();
     if (dq.trim()) p.set("q", dq.trim());
-    if (type) p.set("projectType", type);
     if (from) p.set("from", from);
     if (to) p.set("to", to);
     return p.toString();
-  }, [dq, type, from, to]);
+  }, [dq, from, to]);
 
   const stats = useApi<Stats>("/tracking/stats");
   const list = useApi<Project[]>(`/tracking${qs ? `?${qs}` : ""}`);
 
-  // One row per Project Code (Roadshow and Signage separately); each expands to its vehicles. While searching, groups open by default.
+  // One row per Project Code (of the signed-in workspace); each expands to its vehicles. While searching, groups open by default.
   const groups = useMemo(() => groupByProjectCode(list.data ?? []), [list.data]);
   const [toggled, setToggled] = useState<Set<string>>(new Set());
   const searching = !!dq.trim();
@@ -82,7 +81,7 @@ function Dashboard() {
       <div className="page-head">
         <div>
           <h1>Dashboard</h1>
-          <p className="muted">Create and track {roadshowOn() ? "Roadshow / Signage" : "Signage"} requests.</p>
+          <p className="muted">Create and track {verticalLabel(user?.workspace)} requests.</p>
         </div>
         <Link href="/rsop/new" className="btn btn-primary">
           + New Tracking Request
@@ -91,12 +90,10 @@ function Dashboard() {
 
       <div className="stat-row">
         {stats.loading || !stats.data ? (
-          Array.from({ length: roadshowOn() ? 5 : 4 }, (_, i) => <div key={i} className="stat skeleton" style={{ height: 84 }} />)
+          Array.from({ length: 3 }, (_, i) => <div key={i} className="stat skeleton" style={{ height: 84 }} />)
         ) : (
           <>
-            <StatCard label="Total Requests" value={stats.data.total} active={!type} onClick={() => setType("")} title="Show all requests" />
-            {roadshowOn() && <StatCard label="Roadshow" value={stats.data.roadshow} active={type === "ROADSHOW"} onClick={() => setType(type === "ROADSHOW" ? "" : "ROADSHOW")} />}
-            <StatCard label="Signage" value={stats.data.signage} active={type === "SIGNAGE"} onClick={() => setType(type === "SIGNAGE" ? "" : "SIGNAGE")} />
+            <StatCard label="Total Requests" value={stats.data.total} />
             <Stat label="Pending Budget" value={stats.data.pendingBudget} accent />
             <Stat label="Budget Created" value={stats.data.budgetCreated} />
           </>
@@ -125,15 +122,13 @@ function Dashboard() {
             onChange={(e) => setQ(e.target.value)}
             aria-label="Search"
           />
-          {roadshowOn() && <VerticalSelect value={type} onChange={(v) => setType(v)} />}
           <DateInput value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Created from" />
           <DateInput value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="Created to" />
-          {(q || type || from || to) && (
+          {(q || from || to) && (
             <button
               className="btn btn-ghost"
               onClick={() => {
                 setQ("");
-                setType("");
                 setFrom("");
                 setTo("");
               }}
@@ -157,7 +152,6 @@ function Dashboard() {
                   <th><span className="sr-only">Expand</span></th>
                   <th>Project Code</th>
                   <th>Trackup Number</th>
-                  {roadshowOn() && <th>Vertical</th>}
                   <th>Client / Billing</th>
                   <th>Campaign</th>
                   <th>Vehicles</th>
@@ -233,7 +227,6 @@ function GroupRows({ g, open, onToggle, onView, onDelete }: { g: ProjectGroup; o
         </td>
         <td>{g.projectCode ? <span className="num"><strong>{g.projectCode}</strong><CopyButton value={g.projectCode} label="Project Code" /></span> : <span className="muted" title="Created before Project Codes were introduced">—</span>}</td>
         <td>{trackups ? <span className="num">{trackups}</span> : <span className="muted">—</span>}</td>
-        {roadshowOn() && <td><span className={`type type-${g.projectType.toLowerCase()}`}>{g.projectType === "ROADSHOW" ? "Roadshow" : "Signage"}</span></td>}
         <td>{g.clientName}</td>
         <td className="ds-nowrap">{formatDate(g.startDate)}<br /><small className="muted">to {formatDate(g.endDate)}</small></td>
         <td><strong>{g.vehicleCount}</strong>{g.requests.length > 1 && <><br /><small className="muted">{g.requests.length} requests</small></>}</td>
@@ -249,7 +242,7 @@ function GroupRows({ g, open, onToggle, onView, onDelete }: { g: ProjectGroup; o
       </tr>
       {open && (
         <tr className="pc-sub" id={bodyId}>
-          <td colSpan={roadshowOn() ? 10 : 9}>
+          <td colSpan={9}>
             <table className="table">
               <thead>
                 <tr>

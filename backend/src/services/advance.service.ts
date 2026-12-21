@@ -3,6 +3,7 @@ import { Driver } from "../models/Driver.js";
 import { DriverAdvance } from "../models/DriverAdvance.js";
 import { ROUNDING_METHOD, ROUNDING_UNIT, calculateAdvance, isValidWorkingDays, MAX_WORKING_DAYS } from "../utils/advance.js";
 import { AppError } from "../utils/AppError.js";
+import { currentWorkspace } from "../utils/workspace.js";
 
 const validId = (id: unknown): id is string => typeof id === "string" && /^[a-f0-9]{24}$/i.test(id);
 const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
@@ -25,7 +26,7 @@ export function validateAdvanceInput(input: unknown): { errors: string[]; data: 
 const view = (a: any) => ({
   _id: String(a._id), driver: String(a.driver), driverNumber: a.driverNumber, driverName: a.driverName, workingDays: a.workingDays, perDaySalary: a.perDaySalary,
   eligibleAdvanceAmount: a.eligibleAdvanceAmount, calculatedHalfAmount: a.calculatedHalfAmount, finalAdvanceAmount: a.finalAdvanceAmount, roundingUnit: a.roundingUnit,
-  roundingMethod: a.roundingMethod, submittedBy: a.submittedBy, advanceOn: a.advanceOn ?? null, submittedAt: a.submittedAt, createdAt: a.createdAt, idempotencyKey: a.idempotencyKey,
+  roundingMethod: a.roundingMethod, submittedBy: a.submittedBy, advanceOn: a.advanceOn ?? null, submittedAt: a.submittedAt, createdAt: a.createdAt, workspace: (a.workspace ?? null) as string | null, idempotencyKey: a.idempotencyKey,
 });
 
 /**
@@ -54,7 +55,7 @@ export async function submitAdvance(driverId: string, input: unknown, username: 
     const doc: any = await DriverAdvance.create({
       driver: d._id, driverNumber: d.driverNumber, driverName: d.driverName, workingDays: c.workingDays, perDaySalary: c.perDaySalary,
       eligibleAdvanceAmount: c.eligibleAdvanceAmount, calculatedHalfAmount: c.calculatedHalfAmount, finalAdvanceAmount: c.finalAdvanceAmount,
-      roundingUnit: ROUNDING_UNIT, roundingMethod: ROUNDING_METHOD, submittedBy: username, submittedAt: now, advanceOn: on, idempotencyKey: v.data.idempotencyKey,
+      roundingUnit: ROUNDING_UNIT, roundingMethod: ROUNDING_METHOD, submittedBy: username, submittedAt: now, advanceOn: on, workspace: currentWorkspace(), idempotencyKey: v.data.idempotencyKey,
     });
     return { advance: view(doc.toObject()), replay: false };
   } catch (e) {

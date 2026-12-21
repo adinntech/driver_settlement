@@ -1,9 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import ExcelJS from "exceljs";
 import { config } from "../config/index.js";
+import { Driver } from "../models/Driver.js";
 import { AppError } from "../utils/AppError.js";
 import { verticalLabel } from "../utils/vertical.js";
 import { monitoringOutstanding, type MonitoringQuery, type OutstandingExport } from "./monitoring.service.js";
+import { driverDues, driverPaymentHistory, paidTotal, paymentHistoryRows, type HistoryRow } from "./paymentHistory.service.js";
 import { CATEGORY_LABEL } from "./settlement.service.js";
 import { addProjectCodes } from "../middleware/projectCodes.js";
 
@@ -200,4 +202,80 @@ export async function outstandingExport(q: MonitoringQuery, driverId?: string) {
   if (!data.records.length) throw new AppError(`No outstanding payment records match the selected filters${data.driver ? ` for ${data.driver.driverName}` : ""}`, 404);
   const who = data.driver ? `Outstanding_${String(data.driver.driverNumber || "Driver").replace(/[^A-Za-z0-9-]+/g, "-")}` : "Monitoring_Outstanding_All_Drivers";
   return { filename: `${who}_${istNow().slice(0, 10)}.xlsx`, buffer: await renderOutstandingWorkbook(data) };
+}
+
+// ---------------------------------------------------------------- payment history
+
+/** The same colours as the badge on screen: Signage red, Roadshow black, white text. */
+function workspaceCell(cell: ExcelJS.Cell, workspace: string | null) {
+  if (workspace !== "SIGNAGE" && workspace !== "ROADSHOW") return;
+  cell.fill = fill(workspace === "SIGNAGE" ? "FFD71920" : "FF000000");
+  cell.font = { name: FONT, size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+  cell.alignment = { vertical: "top", horizontal: "center" };
+}
+const words = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+
+const HISTORY_COLUMNS: Column[] = [
+  ["S.No", 6, "int"], ["Driver ID", 12], ["Driver Name", 20], ["Date", 13, "date"], ["Workspace", 13], ["Payment Type", 25], ["Payment Number", 22], ["Status", 18],
+  ["Client Name", 22], ["Project / Campaign Name", 30], ["Project Code", 13], ["Trackup Number", 19], ["PIF Number", 13], ["Vehicle Number", 15], ["Period From", 13, "date"], ["Period To", 13, "date"],
+  ["Gross Amount", 15, "money"], ["Deduction Details", 46], ["Total Deductions", 16, "money"], ["Net / Payment Amount", 18, "money"], ["Closing Balance", 16, "money"],
+  ["Payment Date", 13, "date"], ["Payment Mode", 14], ["Payment Reference", 22], ["Entered By", 14], ["Remarks", 34],
+];
+
+/**
+ * One row per saved entry, oldest first within each driver, and one summary row per driver. There is no grand total of amounts: the
+ * list holds payments, advances and carry forwards together, so their sum would count the same money more than once.
+ */
+export async function renderPaymentHistoryWorkbook(rows: HistoryRow[], drivers: Cell[][], heading: string): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = `${config.companyName} Driver Settlement`;
+  wb.created = new Date();
+  const generated = istNow();
+  const start = (name: string, xSplit: number) => {
+    const ws = sheet(wb, name, 3, xSplit);
+    title(ws, heading, 8);
+    ws.getCell(2, 1).value = `Generated ${dmy(generated.slice(0, 10))} ${generated.slice(11, 16)} IST. Signage and Roadshow entries together, every status.`;
+    ws.getCell(2, 1).font = { name: FONT, size: 10, italic: true };
+    return ws;
+  };
+  const s1 = start("Payment History", 5);
+  table(s1, 3, HISTORY_COLUMNS, rows.map((r, i) => [
+    i + 1, r.driverNumber, r.driverName, r.date, r.workspace ? verticalLabel(r.workspace) : NOT_RECORDED, r.typeLabel, r.paymentNumber, STATUS[r.status] ?? words(r.status),
+    r.clientName, r.projectName, r.projectCode, r.trackupNumber, r.pifNumber, r.vehicleNo, r.fromDate, r.toDate,
+    r.gross, r.deductions.map((d) => `${d.label}: ${d.amount.toFixed(2)}`).join("; "), r.deductionTotal, r.amount, r.closingBalance,
+    r.paymentDate, r.paymentMode, r.reference, r.enteredBy, r.remarks,
+  ]));
+  rows.forEach((r, i) => workspaceCell(s1.getCell(4 + i, 5), r.workspace));
+  table(start("Driver Summary", 2), 3, [
+    ["Driver ID", 14], ["Driver Name", 26], ["Old Driver Code", 18], ["Entries", 10, "int"], ["Signage Entries", 16, "int"], ["Roadshow Entries", 17, "int"], ["First Entry", 13, "date"], ["Latest Entry", 13, "date"],
+    ["Total Paid (Daily + Final)", 24, "money"], ["Pending Closing Balance", 23, "money"], ["Suspense Carried Forward", 24, "money"],
+  ], drivers);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/** One driver, or every driver (`driverId` left out). */
+export async function paymentHistoryExport(driverId?: string) {
+  const one = driverId === undefined ? null : await driverPaymentHistory(driverId);
+  const all = one ? one.items : await paymentHistoryRows();
+  if (!all.length) throw new AppError(`No payment entries are recorded${one ? ` for ${one.driver.driverName}` : ""}`, 404);
+  const masters: any[] = await Driver.find({ _id: { $in: unique(all.map((r) => r.driver)) } }).select("driverNumber oldDriverCode driverName").lean();
+  const master = new Map(masters.map((d) => [String(d._id), d]));
+  const groups = new Map<string, HistoryRow[]>();
+  for (const r of all) {
+    const g = groups.get(r.driver ?? "");
+    if (g) g.push(r);
+    else groups.set(r.driver ?? "", [r]);
+  }
+  const name = (id: string, rows: HistoryRow[]) => String(id ? master.get(id)?.driverName ?? rows.at(-1)!.driverName ?? "" : "Vehicle only (no driver)");
+  const sorted = [...groups].sort(([a, x], [b, y]) => Number(!a) - Number(!b) || name(a, x).localeCompare(name(b, y)) || a.localeCompare(b));
+  const drivers: Cell[][] = [];
+  for (const [id, rows] of sorted) {
+    const d = master.get(id);
+    const dues = one ? one.summary : id ? await driverDues(id) : null;
+    const count = (ws: string) => rows.filter((r) => r.workspace === ws).length;
+    drivers.push([d?.driverNumber ?? rows.at(-1)!.driverNumber, name(id, rows), d?.oldDriverCode, rows.length, count("SIGNAGE"), count("ROADSHOW"), rows[0].date, rows.at(-1)!.date, paidTotal(rows), dues?.closingBalance, dues?.carriedForward]);
+  }
+  const who = one ? `Payment_History_${String(one.driver.driverNumber || "Driver").replace(/[^A-Za-z0-9-]+/g, "-")}` : "Payment_History_All_Drivers";
+  const heading = one ? `Payment History: ${one.driver.driverName} (${one.driver.driverNumber ?? "no driver ID"})` : "Payment History: All Drivers";
+  return { filename: `${who}_${istNow().slice(0, 10)}.xlsx`, buffer: await renderPaymentHistoryWorkbook(sorted.flatMap(([, rows]) => rows), drivers, heading) };
 }

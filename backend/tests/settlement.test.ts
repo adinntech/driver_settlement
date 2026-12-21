@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_settlement";
 process.env.JWT_SECRET = "test-secret";
 for (const [r, p] of [["RSOP", "p1"], ["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4"], ["RSO", "p5"]]) {
@@ -9,6 +8,7 @@ for (const [r, p] of [["RSOP", "p1"], ["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4
 process.env.STORAGE_TYPE = "local";
 
 import test, { after, before, describe } from "node:test";
+import { authFor } from "./workspaceToken.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -41,7 +41,7 @@ const tok: Record<string, string> = {};
 const pw: Record<string, string> = { RSOP: "p1", RBP: "p2", RSOM: "p3", RSA: "p4", RSO: "p5" };
 
 async function api(role: string, method: string, url: string, body?: unknown) {
-  const res = await fetch(`${base}${url}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok[role]}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${base}${url}`, { method, headers: { "Content-Type": "application/json", ...(await authFor(tok[role], url, body)) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const type = res.headers.get("content-type") ?? "";
   if (type.includes("json")) return { status: res.status, body: (await res.json()) as any, buf: null as Buffer | null, type };
   return { status: res.status, body: null as any, buf: Buffer.from(await res.arrayBuffer()), type };
@@ -57,7 +57,7 @@ before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
   for (const role of Object.keys(pw)) {
-    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password: pw[role] }) });
+    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password: pw[role], workspace: "SIGNAGE" }) });
     tok[role] = ((await r.json()) as any).data.token;
     assert.ok(tok[role], `${role} can log in`);
   }

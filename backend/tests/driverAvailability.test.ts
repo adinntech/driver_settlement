@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_driver_availability";
 process.env.JWT_SECRET = "test-secret";
 process.env.RSOP_USERNAME = "RSOP";
@@ -62,7 +61,7 @@ const call = async (path: string, method = "GET", body?: unknown, token?: string
   });
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
-const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p })).body.data.token as string;
+const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p, workspace: "SIGNAGE" })).body.data.token as string;
 let tk: { rbp: string; rsa: string; rsop: string } | undefined;
 const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsa: await login("RSA", "RSA", "pass4"), rsop: await login("RSOP", "RSOP", "pass2") });
 

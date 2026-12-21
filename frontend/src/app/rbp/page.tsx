@@ -1,6 +1,5 @@
 "use client";
 
-import VerticalSelect from "@/components/ui/VerticalSelect";
 import Select from "@/components/ui/Select";
 import { matchesStatus, overallStatus, STATUS_FILTERS } from "@/utils/projectStatus";
 import Link from "next/link";
@@ -26,11 +25,10 @@ export default function RbpPage() {
 
 function Projects() {
   const [q, setQ] = useState("");
-  const [vertical, setVertical] = useState("");
   const [status, setStatus] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const dq = useDebounce(q); // one request after typing pauses, not one per keystroke
-  const list = useApi<Project[]>(`/tracking?${new URLSearchParams({ ...(dq.trim() ? { q: dq.trim() } : {}), ...(vertical ? { projectType: vertical } : {}) })}`);
+  const list = useApi<Project[]>(`/tracking?${new URLSearchParams({ ...(dq.trim() ? { q: dq.trim() } : {}) })}`);
 
   const shown = (list.data ?? []).filter((p) => matchesStatus(p, status));
 
@@ -44,7 +42,6 @@ function Projects() {
       </div>
       <div className="card">
         <div className="filters">
-          <VerticalSelect value={vertical} onChange={setVertical} />
           <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
             {STATUS_FILTERS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
           </Select>

@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { verifyToken, type TokenPayload } from "../services/auth.service.js";
 import type { RoleKey } from "../config/roles.js";
 import { AppError } from "../utils/AppError.js";
+import { runInWorkspace } from "../utils/workspace.js";
 
 declare module "express-serve-static-core" {
   interface Request {
@@ -14,10 +15,10 @@ export const authenticate = (req: Request, _res: Response, next: NextFunction) =
   if (!header.startsWith("Bearer ")) return next(new AppError("Authentication required", 401));
   try {
     req.user = verifyToken(header.slice(7));
-    next();
   } catch (e) {
-    next(e);
+    return next(e);
   }
+  runInWorkspace(req.user.workspace, next); // everything after this sees only the signed-in workspace
 };
 
 /** Reusable role guard. Usage: router.post("/", authenticate, requireRole("RSOP"), handler) */

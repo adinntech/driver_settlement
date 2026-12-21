@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Sequential Job Sheet / PIF numbers, and the go-live wipe that restarts them while keeping the logins.
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_numbering";
 process.env.JWT_SECRET = "test-secret";
 process.env.RSOP_USERNAME = "RSOP";
@@ -82,7 +81,7 @@ test("wipe: only after a verified backup; users and logins stay, numbering resta
   await wipeOperationalData(db());
   for (const [name, count] of Object.entries(await collectionCounts(db()))) assert.equal(count, name === "users" ? users.length : 0, name);
   assert.deepEqual(await db().collection("users").find().sort({ _id: 1 }).toArray(), users);
-  assert.ok(await login("RSOP", "RSOP", "p1"));
+  assert.ok(await login("RSOP", "RSOP", "p1", "SIGNAGE"));
 
   const first = await request("40000001", "MANUAL-1");
   assert.equal(first.details.jobSheetNumber, undefined, "a typed Job Sheet Number is ignored");

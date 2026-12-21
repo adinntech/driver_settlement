@@ -59,7 +59,7 @@ export async function driverFinancials(driverId: unknown) {
   const v = verifyAdvances(advances, settlements);
   return {
     ...v,
-    advances: advances.slice(0, 20).map((a) => ({ _id: String(a._id), advanceOn: a.advanceOn ?? null, submittedAt: a.submittedAt, workingDays: a.workingDays, finalAdvanceAmount: a.finalAdvanceAmount, submittedBy: a.submittedBy })),
+    advances: advances.slice(0, 20).map((a) => ({ _id: String(a._id), workspace: a.workspace ?? null, advanceOn: a.advanceOn ?? null, submittedAt: a.submittedAt, workingDays: a.workingDays, finalAdvanceAmount: a.finalAdvanceAmount, submittedBy: a.submittedBy })),
     settlements: settlements ?? [],
     settlementDataAvailable: settlements !== null,
   };

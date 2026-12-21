@@ -1,6 +1,6 @@
 "use client";
 
-import { verticalLabel } from "@/utils/vertical";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import { useRef, useState } from "react";
 import TableWrap from "@/components/ui/TableWrap";
 import { Modal } from "@/components/ui/Ui";
@@ -60,7 +60,7 @@ export default function BulkApproveModal({ rows, onClose }: { rows: SettlementRo
                 {rows.map((p) => (
                   <tr key={p._id}>
                     <td className="num">{p.paymentNumber}</td>
-                    <td>{verticalLabel(p.projectType)}</td>
+                    <td><WorkspaceBadge type={p.projectType} /></td>
                     <td><div>{p.clientName ?? "-"}</div><small className="muted">{[p.projectCode, p.trackupNumber, p.pifNumber].filter(Boolean).join(" · ")}</small></td>
                     <td>{p.vehicleNo ?? "-"}</td>
                     <td>{p.driverName ?? "-"}</td>

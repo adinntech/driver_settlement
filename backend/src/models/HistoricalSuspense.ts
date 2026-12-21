@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import mongoose, { Schema } from "mongoose";
-import { hideDeleted } from "./DeletedProject.js";
+import { hideDeleted, SHARED_PAYMENTS } from "./DeletedProject.js";
 
 /**
  * "Previous Data": a payment made before it was recorded in this application, typed in by RSA so it counts towards the
@@ -59,7 +59,7 @@ for (const op of ["updateMany", "deleteMany"] as const)
   historicalSchema.pre(op, function () {
     throw new Error("Previous data is immutable");
   });
-hideDeleted(historicalSchema, "project");
+hideDeleted(historicalSchema, "project", SHARED_PAYMENTS);
 
 export const HistoricalSuspense = mongoose.models.HistoricalSuspense ?? mongoose.model("HistoricalSuspense", historicalSchema);
 

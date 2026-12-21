@@ -1,4 +1,3 @@
-process.env.NEXT_PUBLIC_ROADSHOW = "on";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -84,9 +83,9 @@ test("RBP table: delivery columns, View + Deliver actions only where allowed", (
   assert.ok(html.includes("PIF-11111")); // the Trackup is shared, so rows are told apart by PIF
 });
 
-test("filters bar: mass search, status, project type, date range, Clear Filters", () => {
+test("filters bar: mass search, status, date range, Clear Filters", () => {
   const html = renderToStaticMarkup(<ClearanceFiltersBar f={emptyClearanceFilters()} onChange={noop} onClear={noop} searchHint="Search" />); // RSA variant
-  for (const t of ["Mass search", "Status filter", "Vertical", "Allocation date from", "Allocation date to", "Clear Filters", "Yet to Approve", "Approved", "Rejected"]) assert.match(html, new RegExp(t));
+  for (const t of ["Mass search", "Status filter", "Allocation date from", "Allocation date to", "Clear Filters", "Yet to Approve", "Approved", "Rejected"]) assert.match(html, new RegExp(t));
   assert.match(html, /disabled=""/); // Clear Filters is disabled while nothing is filtered
 });
 

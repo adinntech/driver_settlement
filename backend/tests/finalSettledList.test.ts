@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Regression: a driver + project vehicle with a Final Settlement (any status) must not be selectable or creatable again.
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_final_settled";
 process.env.JWT_SECRET = "test-secret";
 for (const [r, p] of [["RBP", "p2"], ["RSA", "p4"], ["RSO", "p5"]]) {
@@ -60,7 +59,7 @@ before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
   for (const [role, password] of [["RBP", "p2"], ["RSA", "p4"], ["RSO", "p5"]]) {
-    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password }) });
+    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password, workspace: "SIGNAGE" }) });
     tok[role] = ((await r.json()) as any).data.token;
   }
   const used = new Set((await SettlementPayment.distinct("trackingVehicle")).map(String));

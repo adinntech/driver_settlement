@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/context/AuthContext";
 import type { RoleKey } from "@/types/domain";
 import { homeFor } from "@/utils/budgetDescribe";
+import { verticalLabel } from "@/utils/vertical";
 import NotificationBell from "@/components/NotificationBell";
 import RejectedBadge from "@/components/RejectedBadge";
 import { ALLOCATION_REJECTIONS_CHANGED } from "@/utils/rejectionViews";
@@ -82,7 +83,7 @@ export default function AppShell({ role, children }: { role: RoleKey; children: 
           <img src={`${BASE_PATH}/adinn-logo.png`} alt="Adinn Advertising Services" className="brand-logo" />
           <div>
             <strong>Driver Settlement</strong>
-            <small>{role} workspace</small>
+            <small>{verticalLabel(user.workspace)} workspace · {role}</small>
           </div>
         </div>
         <nav>
@@ -126,7 +127,7 @@ export default function AppShell({ role, children }: { role: RoleKey; children: 
           <button className="icon-btn menu-btn" onClick={() => setOpen(true)} aria-label="Open menu">
             ☰
           </button>
-          <span className="muted">Signed in as {user.username}</span>
+          <span className="muted">Signed in as {user.username} · {verticalLabel(user.workspace)}</span>
           <span className="topbar-spacer" />
           <NotificationBell />
         </header>

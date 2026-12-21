@@ -883,7 +883,7 @@ export async function completeSettlement(id: string, input: CompletionInput, use
     await logEvent(u, "COMPLETED", username, "RSA", { fromStatus: "APPROVED", comment: `Ref ${v.data.referenceNumber || "not recorded"} · ${PAYMENT_MODE_LABEL[v.data.paymentMode] ?? v.data.paymentMode} · ${v.data.paymentDate}` }, session);
   });
   });
-  await notifyUsername(p.submittedBy, { type: "PAYMENT_COMPLETED", title: `${p.paymentNumber} paid`, message: v.data.referenceNumber ? `Payment reference ${v.data.referenceNumber} on ${v.data.paymentDate}` : `Paid on ${v.data.paymentDate}`, link: paymentsHome(p.submittedRole), meta: { payment: id }, dedupeKey: `pay:${id}:completed` });
+  await notifyUsername(p.submittedBy, { type: "PAYMENT_COMPLETED", title: `${p.paymentNumber} paid`, message: v.data.referenceNumber ? `Payment reference ${v.data.referenceNumber} on ${v.data.paymentDate}` : `Paid on ${v.data.paymentDate}`, link: paymentsHome(p.submittedRole), meta: { payment: id }, workspace: p.projectType, dedupeKey: `pay:${id}:completed` });
   return getSettlement(id);
 }
 

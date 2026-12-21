@@ -25,7 +25,7 @@ let server: Server;
 let base = "";
 const col = (h: string) => HEADERS.indexOf(h) + 2; // data starts in column B
 const load = async (buf: Buffer) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf as any); return wb.worksheets[0]; };
-const token = async (role: string, pw: string) => ((await (await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password: pw }) })).json()) as any).data.token;
+const token = async (role: string, pw: string) => ((await (await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password: pw, workspace: "SIGNAGE" }) })).json()) as any).data.token;
 
 before(async () => {
   await connectDB();

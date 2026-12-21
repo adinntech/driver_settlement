@@ -2,8 +2,7 @@
 
 import { salaryLabel } from "@/utils/driverForm";
 import ReadMore from "@/components/ui/ReadMore";
-import VerticalSelect from "@/components/ui/VerticalSelect";
-import { verticalLabel } from "@/utils/vertical";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import TableWrap from "@/components/ui/TableWrap";
 import Select from "@/components/ui/Select";
 import DateInput from "@/components/ui/DateInput";
@@ -38,14 +37,12 @@ export function ProjectPicker({ kind, historical = false }: { kind: "daily" | "f
   const base = paymentsBase(useAuth().user?.role);
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
-  const [vertical, setVertical] = useState("");
   const dq = useDebounce(q);
-  const list = useApi<{ items: RsaProjectRow[]; total: number; page: number; limit: number }>(`/settlements/projects?q=${encodeURIComponent(dq)}&page=${page}&limit=10${kind === "final" ? "&kind=final" : ""}${historical ? "&historical=true" : ""}${vertical ? `&projectType=${vertical}` : ""}`);
+  const list = useApi<{ items: RsaProjectRow[]; total: number; page: number; limit: number }>(`/settlements/projects?q=${encodeURIComponent(dq)}&page=${page}&limit=10${kind === "final" ? "&kind=final" : ""}${historical ? "&historical=true" : ""}`);
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / 10)) : 1;
   return (
     <div className="card ds-card">
       <div className="ds-toolbar">
-        <VerticalSelect value={vertical} onChange={(v) => { setVertical(v); setPage(1); }} />
         <input className="ds-search" placeholder="Search trackup / PIF no, client, vehicle, driver" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search projects" />
       </div>
       {list.loading ? <Skeleton rows={5} /> : list.error ? <ErrorState message={list.error} onRetry={list.reload} /> : !list.data?.items.length ? (
@@ -61,7 +58,7 @@ export function ProjectPicker({ kind, historical = false }: { kind: "daily" | "f
                     <td className="num">{p.projectCode || "—"}</td>
                     <td><strong className="num">{p.trackupNumber}</strong><br /><small className="muted">{p.pifNumber}</small></td>
                     <td>{p.clientName}</td>
-                    <td>{verticalLabel(p.projectType)}</td>
+                    <td><WorkspaceBadge type={p.projectType} /></td>
                     <td>{d(p.vehicleNo)}</td>
                     <td>{d(p.driverName)}<br /><small className="muted">{d(p.driverNumber)}{p.oldDriverCode ? ` (Old: ${p.oldDriverCode})` : ""}</small>{p.replaced && <><br /><small className="muted">Changed driver</small></>}</td>
                     <td className="ds-nowrap">{formatDate(p.campaignFromDate)}<br /><small className="muted">to {formatDate(p.campaignToDate)}</small></td>
@@ -377,7 +374,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
 
   return (
     <div className="dsf vp">
-      <div className="dsf-title"><span>VEHICLE PAYMENT</span><Link className="dsf-back" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>{fromOnRoad ? "← Back to on road vehicles" : "← Back to driver payments"}</Link></div>
+      <div className="dsf-title"><span>VEHICLE PAYMENT <WorkspaceBadge type={paymentFor} /></span><Link className="dsf-back" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>{fromOnRoad ? "← Back to on road vehicles" : "← Back to driver payments"}</Link></div>
       {existing && <div className="alert"><ReadMore>Correcting {existing.paymentNumber} (rejected: {existing.rejectionReason}). Saving creates version {existing.version + 1}.</ReadMore></div>}
       <div className="vp-body">
         {/* ---------------- left: entry form */}
@@ -860,14 +857,14 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
           {!!ctx.carried?.sources.length && (
             <>
               <div className="fsf-total"><span>Carried Suspense recovered here</span>{ro(money(t.carried))}</div>
-              <ul className="dsf-hint">{ctx.carried.sources.map((s) => <li key={s.sourceId}>{s.reference} · {[s.pifNumber, s.vehicleNo].filter(Boolean).join(" · ")}: {formatInr(s.amount)} waiting</li>)}</ul>
+              <ul className="dsf-hint">{ctx.carried.sources.map((s) => <li key={s.sourceId}><WorkspaceBadge type={s.workspace} /> {s.reference} · {[s.pifNumber, s.vehicleNo].filter(Boolean).join(" · ")}: {formatInr(s.amount)} waiting</li>)}</ul>
             </>
           )}
           {pv(f.closingAvailable) > 0 && (
             <>
               <div className="fsf-total"><span>Previous Closing Balance (carried forward)</span>{ro(money(t.closingDeduction))}</div>
               {t.closingDeduction < pv(f.closingAvailable) && <small className="dsf-hint">{money(pv(f.closingAvailable) - t.closingDeduction)} stays pending for the next settlement</small>}
-              <ul className="dsf-hint">{(ctx.closing?.sources ?? []).map((s) => <li key={s.sourceId}>{s.reference} · {[s.pifNumber, s.vehicleNo].filter(Boolean).join(" · ")}: {formatInr(s.amount)} owed</li>)}</ul>
+              <ul className="dsf-hint">{(ctx.closing?.sources ?? []).map((s) => <li key={s.sourceId}><WorkspaceBadge type={s.workspace} /> {s.reference} · {[s.pifNumber, s.vehicleNo].filter(Boolean).join(" · ")}: {formatInr(s.amount)} owed</li>)}</ul>
             </>
           )}
           <div className="fsf-total"><span>Total Deduction Amount</span>{ro(money(t.totalDeduction))}</div>
@@ -910,7 +907,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       {panel === "onroad" && (
         <Modal title="OnRoad Report: daily payments" onClose={() => setPanel(null)} wide>
           {(ctx.previousPayments ?? []).filter((p) => p.source === "FINAL" || p.driverName).map((p) => (
-            <p key={p.paymentNumber} className="muted">{p.source === "FINAL" ? "Final settlement" : "Daily payment"} {p.paymentNumber} · {p.status} · {formatInr(p.amount)}{p.driverName ? ` · ${p.driverName}` : ""}</p>
+            <p key={p.paymentNumber} className="muted"><WorkspaceBadge type={ctx.projectType} /> {p.source === "FINAL" ? "Final settlement" : "Daily payment"} {p.paymentNumber} · {p.status} · {formatInr(p.amount)}{p.driverName ? ` · ${p.driverName}` : ""}</p>
           ))}
           {(ctx.dailyPayments ?? []).length === 0 ? <p className="muted">No daily payments recorded for this driver on this vehicle.</p> : (
             <table className="table ds-mini"><thead><tr><th>Payment No</th><th>Period</th><th>Status</th><th className="ds-amt">Diesel</th><th className="ds-amt">Food</th><th className="ds-amt">Salary Adv.</th><th className="ds-amt">Total Payable</th></tr></thead>

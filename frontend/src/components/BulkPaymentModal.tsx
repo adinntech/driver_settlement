@@ -1,7 +1,7 @@
 "use client";
 
 import { useErrorState } from "@/context/ToastContext";
-import { verticalLabel } from "@/utils/vertical";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import { useRef, useState } from "react";
 import DateInput, { todayIst } from "@/components/ui/DateInput";
 import Select from "@/components/ui/Select";
@@ -79,7 +79,7 @@ export default function BulkPaymentModal({ vehicles, onClose }: { vehicles: Bulk
                   <tr key={e.trackingVehicle}>
                     <td className="num">{e.projectCode || "—"}</td>
                     <td className="num">{e.trackupNumber}</td>
-                    <td>{verticalLabel(e.projectType)}</td>
+                    <td><WorkspaceBadge type={e.projectType} /></td>
                     <td className="num">{e.pifNumber}</td>
                     <td className="num">{e.vehicleNo ?? "—"}</td>
                     <td>{e.driverName ?? "—"}</td>

@@ -2,7 +2,9 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { authenticate, requireRole } from "../middleware/auth.js";
 import { bankVersions, rsaUpdateDriverBank } from "../services/driverBankVersion.service.js";
 import { monitoringDriver, monitoringDrivers, monitoringVehicles } from "../services/monitoring.service.js";
-import { outstandingExport } from "../services/monitoringExport.service.js";
+import { outstandingExport, paymentHistoryExport } from "../services/monitoringExport.service.js";
+import { driverPaymentHistory } from "../services/paymentHistory.service.js";
+import { sharedPayments } from "../middleware/workspace.js";
 import { sendResponse } from "../utils/sendResponse.js";
 
 // RSA Monitoring: read-only, except RSA's versioned edit of a driver's bank details.
@@ -21,9 +23,12 @@ const xlsx = async (res: Response, file: ReturnType<typeof outstandingExport>) =
 };
 
 const router = Router();
-router.use(authenticate, requireRole("RSA"));
+router.use(authenticate, requireRole("RSA"), sharedPayments); // a driver's campaigns and payments of both workspaces
 router.get("/export", wrap(async (req, res) => xlsx(res, outstandingExport(query(req)))));
 router.get("/drivers/:id/export", wrap(async (req, res) => xlsx(res, outstandingExport(query(req), String(req.params.id)))));
+router.get("/payments/export", wrap(async (_req, res) => xlsx(res, paymentHistoryExport())));
+router.get("/drivers/:id/payments", wrap(async (req, res) => void ok(res, "Payment history fetched", await driverPaymentHistory(String(req.params.id)))));
+router.get("/drivers/:id/payments/export", wrap(async (req, res) => xlsx(res, paymentHistoryExport(String(req.params.id)))));
 router.get("/vehicles", wrap(async (req, res) => void ok(res, "Vehicles fetched", await monitoringVehicles(q(req.query.q)))));
 router.get("/drivers", wrap(async (req, res) => void ok(res, "Drivers fetched", await monitoringDrivers(query(req)))));
 router.get("/drivers/:id", wrap(async (req, res) => void ok(res, "Driver history fetched", await monitoringDriver(String(req.params.id), query(req)))));

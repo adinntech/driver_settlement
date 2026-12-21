@@ -13,6 +13,8 @@ export type RolesMap = Record<RoleKey, RoleInfo>;
 export interface AuthUser {
   username: string;
   role: RoleKey;
+  /** Chosen at sign-in and fixed for the session: only this vertical's projects are served. */
+  workspace: ProjectType;
 }
 
 export interface Vehicle {
@@ -316,6 +318,7 @@ export interface DriverHistoryRow {
 
 // ---- driver advance (RBP, View Driver Details)
 export interface DriverAdvanceRow {
+  workspace?: string | null; // where it was entered; null on older advances
   advanceOn?: string | null;
   _id: string; driver: string; driverNumber: string; oldDriverCode?: string | null; driverName: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number;
   calculatedHalfAmount: number; finalAdvanceAmount: number; roundingUnit: number; roundingMethod: string; submittedBy: string; submittedAt: string; createdAt: string;

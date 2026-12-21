@@ -1,6 +1,5 @@
 "use client";
 
-import VerticalSelect from "@/components/ui/VerticalSelect";
 import { verticalLabel } from "@/utils/vertical";
 import { useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
@@ -20,7 +19,7 @@ const dash = (v: unknown) => (v === null || v === undefined || v === "" ? "-" : 
 export default function IoclData() {
   const toast = useToast();
   const file = useRef<HTMLInputElement>(null);
-  const [f, setF] = useState({ from: "", to: "", vehicleNo: "", product: "", projectType: "" });
+  const [f, setF] = useState({ from: "", to: "", vehicleNo: "", product: "" });
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState<null | "upload" | "export">(null);
   const [result, setResult] = useState<IoclSummary | null>(null);
@@ -87,7 +86,6 @@ export default function IoclData() {
         <label className="ds-range">From<DateInput value={f.from} max={f.to || undefined} onChange={(e) => change({ from: e.target.value })} aria-label="From date" /></label>
         <label className="ds-range">To<DateInput value={f.to} min={f.from || undefined} onChange={(e) => change({ to: e.target.value })} aria-label="To date" /></label>
         <input placeholder="Vehicle number" value={f.vehicleNo} onChange={(e) => change({ vehicleNo: e.target.value })} aria-label="Vehicle number" />
-        <VerticalSelect value={f.projectType} onChange={(v) => change({ projectType: v })} />
         <Select value={f.product} onChange={(e) => change({ product: e.target.value })} aria-label="Fuel type">
           <option value="">All fuel types</option>
           {data?.products.map((p) => <option key={p} value={p}>{p}</option>)}

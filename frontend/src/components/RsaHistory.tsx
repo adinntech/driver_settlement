@@ -1,14 +1,14 @@
 "use client";
 
-import { roadshowOn } from "@/utils/features";
 import VerticalSelect from "@/components/ui/VerticalSelect";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import TableWrap from "@/components/ui/TableWrap";
 import StatCard from "@/components/ui/StatCard";
 import Select from "@/components/ui/Select";
 import DateInput from "@/components/ui/DateInput";
 import { EmptyState } from "@/components/ui/Ui";
 import { formatDate, formatDateTime } from "@/utils/format";
-import { PAYMENT_FOR_LABEL, dash, money, type RsaPaymentRow } from "@/utils/rsa";
+import { dash, money, type RsaPaymentRow } from "@/utils/rsa";
 
 export interface RsaSummary {
   totalEntries: number; totalAmount: number; roadshowCount: number; roadshowAmount: number; signageCount: number; signageAmount: number;
@@ -17,23 +17,22 @@ export interface RsaSummary {
 
 const inr = (n: number) => money(Math.round(n * 100));
 
-/** Totals straight from the database (all payment entries, not just the page on screen). */
+/** Totals of both workspaces, straight from the database (all payment entries, not just the page on screen). */
 export function RsaSummaryCards({ s, paymentFor, onPick }: { s: RsaSummary; paymentFor?: string; onPick?: (paymentFor: string) => void }) {
-  const cards: [string, string, string | null][] = [
-    ["Total Payment Entries", String(s.totalEntries), null],
-    ["Total Payment Amount", inr(s.totalAmount), null],
-    ["Roadshow Payments", String(s.roadshowCount), inr(s.roadshowAmount)],
-    ["Signage Payments", String(s.signageCount), inr(s.signageAmount)],
-    ["Recent Payment Date", s.recentPaymentAt ? formatDateTime(s.recentPaymentAt) : "—", null],
+  // label, value, sub, the workspace it selects ("" = both, null = not selectable)
+  const cards: [string, string, string | null, string | null][] = [
+    ["Total Payment Entries", String(s.totalEntries), null, ""],
+    ["Total Payment Amount", inr(s.totalAmount), null, null],
+    ["Roadshow Payments", String(s.roadshowCount), inr(s.roadshowAmount), "ROADSHOW"],
+    ["Signage Payments", String(s.signageCount), inr(s.signageAmount), "SIGNAGE"],
+    ["Recent Payment Date", s.recentPaymentAt ? formatDateTime(s.recentPaymentAt) : "—", null, null],
   ];
   return (
     <div className="stat-row" data-section="summary-cards">
-      {cards.filter(([label]) => roadshowOn() || label !== "Roadshow Payments").map(([label, value, sub]) => (
+      {cards.map(([label, value, sub, pick]) => (
         <StatCard key={label} label={label} value={value} sub={sub} valueClassName="rsa-stat-value" tone={label === "Total Payment Amount" ? "accent" : undefined}
-          active={onPick ? (label === "Roadshow Payments" ? paymentFor === "ROADSHOW" : label === "Signage Payments" ? paymentFor === "SIGNAGE" : label === "Total Payment Entries" ? !paymentFor : false) : undefined}
-          onClick={onPick && ["Total Payment Entries", "Roadshow Payments", "Signage Payments"].includes(label)
-            ? () => onPick(label === "Roadshow Payments" ? (paymentFor === "ROADSHOW" ? "" : "ROADSHOW") : label === "Signage Payments" ? (paymentFor === "SIGNAGE" ? "" : "SIGNAGE") : "")
-            : undefined} />
+          active={onPick && pick !== null ? (paymentFor ?? "") === pick : undefined}
+          onClick={onPick && pick !== null ? () => onPick(paymentFor === pick ? "" : pick) : undefined} />
       ))}
     </div>
   );
@@ -97,7 +96,7 @@ export function RsaHistoryTable({ items, onView }: { items: RsaPaymentRow[]; onV
               <td className="num">{p.projectCode || "—"}</td>
               <td>{p.trackupNumber}</td>
               <td>{dash(p.pifNumber)}</td>
-              <td>{PAYMENT_FOR_LABEL[p.paymentFor] ?? dash(p.paymentFor)}</td>
+              <td><WorkspaceBadge type={p.paymentFor} /></td>
               <td className="cell-text">{dash(p.clientName)}</td>
               <td>{dash(p.vehicleNo)}</td>
               <td className="cell-text">{dash(p.driverName)}</td>

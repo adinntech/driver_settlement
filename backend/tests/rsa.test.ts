@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_rsa";
 process.env.JWT_SECRET = "test-secret";
 process.env.RSOP_USERNAME = "RSOP";
@@ -13,6 +12,7 @@ process.env.RSA_PASSWORD = "pass4";
 process.env.STORAGE_TYPE = "local";
 
 import { perVehicleTrackups } from "./legacyNumbers.js";
+import { authFor } from "./workspaceToken.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
@@ -56,12 +56,12 @@ let base = "";
 const call = async (path: string, method = "GET", body?: unknown, token?: string) => {
   const res = await fetch(base + path, {
     method,
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { "Content-Type": "application/json", ...(token ? await authFor(token, path, body) : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
-const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p })).body.data.token as string;
+const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p, workspace: "SIGNAGE" })).body.data.token as string;
 let tk: Record<"rbp" | "rsop" | "rsom" | "rsa", string> | undefined;
 const T = async () => (tk ??= { rbp: await login("RBP", "RBP", "123123"), rsop: await login("RSOP", "RSOP", "pass2"), rsom: await login("RSOM", "RSOM", "pass3"), rsa: await login("RSA", "RSA", "pass4") });
 const keys = (b: any) => Object.keys(b).sort();
@@ -156,7 +156,7 @@ const savePay = async (x: any, over: Record<string, unknown> = {}) => rsa(`/proj
 
 // ================================================================== authentication
 test("RSA login: seeded from configuration, password hashed, role description shown; bad credentials rejected", async () => {
-  const ok = await call("/auth/login", "POST", { role: "RSA", username: "RSA", password: "pass4" });
+  const ok = await call("/auth/login", "POST", { role: "RSA", username: "RSA", password: "pass4", workspace: "SIGNAGE" });
   assert.equal(ok.status, 200);
   assert.deepEqual(keys(ok.body), ["data", "message", "success"]);
   assert.deepEqual([ok.body.data.user.username, ok.body.data.user.role], ["RSA", "RSA"]);
@@ -166,16 +166,16 @@ test("RSA login: seeded from configuration, password hashed, role description sh
   assert.ok(u.passwordHash.startsWith("$2")); // bcrypt, never the plain password
   assert.ok(!JSON.stringify(u).includes("pass4"));
   for (const [role, user, pass] of [["RSA", "RSA", "wrong"], ["RSA", "NOPE", "pass4"], ["RBP", "RSA", "pass4"], ["RSA", "RBP", "123123"], ["RSA", "RSA", ""]] as const) {
-    const r = await call("/auth/login", "POST", { role, username: user, password: pass });
+    const r = await call("/auth/login", "POST", { role, username: user, password: pass, workspace: "SIGNAGE" });
     assert.ok(r.status === 401 || r.status === 400, `${role}/${user}`);
     assert.equal(r.body.data, null);
   }
-  assert.equal((await call("/auth/login", "POST", { role: "RSAX", username: "RSA", password: "pass4" })).status, 400);
+  assert.equal((await call("/auth/login", "POST", { role: "RSAX", username: "RSA", password: "pass4", workspace: "SIGNAGE" })).status, 400);
   const roles = await call("/auth/roles");
   assert.equal(roles.body.data.RSA.description, "Manage approved Roadshow and Signage project payments, vehicle expenses, and driver payment records.");
   assert.equal(roles.body.data.RSA.defaultUsername, "RSA");
   assert.ok(roles.body.data.RSOP && roles.body.data.RBP && roles.body.data.RSOM); // the other three logins are unchanged
-  assert.equal((await call("/auth/login", "POST", { role: "RSOM", username: "RSOM", password: "pass3" })).status, 200);
+  assert.equal((await call("/auth/login", "POST", { role: "RSOM", username: "RSOM", password: "pass3", workspace: "SIGNAGE" })).status, 200);
 });
 
 test("authorization: RSA reaches only /rsa; every other module refuses RSA; other roles cannot use /rsa", async () => {

@@ -43,7 +43,7 @@ before(async () => {
   })));
   server = app.listen(0);
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
-  const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "RSA", username: "RSA", password: "p4" }) });
+  const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "RSA", username: "RSA", password: "p4", workspace: "SIGNAGE" }) });
   token = ((await r.json()) as any).data.token;
 });
 after(async () => {

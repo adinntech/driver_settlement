@@ -1,7 +1,7 @@
 "use client";
 
 import ReadMore from "@/components/ui/ReadMore";
-import VerticalSelect from "@/components/ui/VerticalSelect";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import TableWrap from "@/components/ui/TableWrap";
 import Select from "@/components/ui/Select";
 import DateInput from "@/components/ui/DateInput";
@@ -55,7 +55,6 @@ export function ClearanceFiltersBar({ f, onChange, onClear, searchHint, mode = "
           ? RBP_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)
           : <><option value="">All</option><option value="YET_TO_APPROVE">Yet to Approve</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></>}
       </Select>
-      <VerticalSelect value={f.projectType} onChange={(v) => set("projectType", v)} />
       <label className="rsa-range">Allocation date from<DateInput value={f.from} aria-label="Allocation date from" onChange={(e) => set("from", e.target.value)} /></label>
       <label className="rsa-range">to<DateInput value={f.to} min={f.from || undefined} aria-label="Allocation date to" onChange={(e) => set("to", e.target.value)} /></label>
       <button type="button" className="btn btn-outline" onClick={onClear} disabled={!clearanceFiltersActive(f)}>Clear Filters</button>
@@ -124,7 +123,7 @@ export function ClearanceList({ mode }: { mode: "RSA" | "RBP" }) {
   const [limit, setLimit] = useState(10);
   const dq = useDebounce(f.q); // no request per keystroke; a newer request always wins over an older one
   const list = useApi<Page>(`${base}?${clearanceQuery({ ...f, q: dq }, page, limit)}`);
-  const summary = useApi<ClearanceSummary & Partial<DeliverySummary>>(`${base}/summary?projectType=${f.projectType}`);
+  const summary = useApi<ClearanceSummary & Partial<DeliverySummary>>(`${base}/summary`);
   const change = (n: ClearanceFilters) => { setF(n); setPage(1); };
   const hint = mode === "RSA" ? "Search Trackup / PIF / bill no, client, vehicle, driver number or name" : "Search Trackup / PIF no, client, project, vehicle, driver number or name";
   const labels: [string, string, string, string] = mode === "RSA" ? ["Total Submissions", "Yet to Approve", "Approved", "Rejected"] : ["Total Allocations", "Yet to Approve", "Approved", "Rejected"];
@@ -182,8 +181,8 @@ export function FinancialPanel({ fin }: { fin: ClearanceFinancial }) {
       <h4>Previous Advance Transactions</h4>
       {fin.advances.length === 0 ? <p className="muted">No advance transactions on record.</p> : (
         <TableWrap>
-          <table className="table"><thead><tr><th>Advance Date &amp; Time</th><th>Working Days</th><th>Advance Amount</th><th>Submitted By</th></tr></thead>
-            <tbody>{fin.advances.map((a) => (<tr key={a._id}><td>{formatDateTime(a.advanceOn ?? a.submittedAt)}</td><td>{a.workingDays}</td><td>{formatInr(a.finalAdvanceAmount)}</td><td>{a.submittedBy}</td></tr>))}</tbody>
+          <table className="table"><thead><tr><th>Advance Date &amp; Time</th><th>Workspace</th><th>Working Days</th><th>Advance Amount</th><th>Submitted By</th></tr></thead>
+            <tbody>{fin.advances.map((a) => (<tr key={a._id}><td>{formatDateTime(a.advanceOn ?? a.submittedAt)}</td><td><WorkspaceBadge type={a.workspace} /></td><td>{a.workingDays}</td><td>{formatInr(a.finalAdvanceAmount)}</td><td>{a.submittedBy}</td></tr>))}</tbody>
           </table>
         </TableWrap>
       )}

@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Project Code: validation and grouping rules. Runs against its own test database; never the real one.
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_project_code";
 process.env.JWT_SECRET = "test-secret";
 process.env.RSOP_USERNAME = "RSOP";
@@ -9,6 +8,7 @@ process.env.RBP_USERNAME = "RBP";
 process.env.RBP_PASSWORD = "123123";
 
 import test, { after, before } from "node:test";
+import { authFor } from "./workspaceToken.js";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
@@ -43,11 +43,11 @@ after(async () => {
 });
 
 const call = async (path: string, method = "GET", body?: unknown, token?: string) => {
-  const res = await fetch(base + path, { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(base + path, { method, headers: { "Content-Type": "application/json", ...(token ? await authFor(token, path, body) : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
 let rsop = "";
-const token = async () => (rsop ||= (await call("/auth/login", "POST", { role: "RSOP", username: "RSOP", password: "pass2" })).body.data.token);
+const token = async () => (rsop ||= (await call("/auth/login", "POST", { role: "RSOP", username: "RSOP", password: "pass2", workspace: "SIGNAGE" })).body.data.token);
 const signage = (code: unknown, client = "DALMIA", n = 1) => ({ projectCode: code, date: day(-3), client, location: "RAMNAD", numberOfVehicles: n, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: n }], fromDate: day(-2), toDate: day(3) });
 const roadshow = (code: unknown, client = "DALMIA", n = 1) => ({ projectCode: code, billingName: client, stateCode: "33", numberOfVans: n, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: n }], startDate: day(0), endDate: day(1), reportingDate: day(0), sundayHalt: "NO", reportingLocations: ["Madurai"] });
 const post = async (projectType: string, details: unknown) => call("/tracking", "POST", { projectType, details }, await token());

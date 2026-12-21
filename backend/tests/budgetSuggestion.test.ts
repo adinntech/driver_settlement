@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Budget suggestion: same project + same vehicle type only, latest usable budget, source never changed.
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_budget_suggestion";
 process.env.JWT_SECRET = "test-secret";
 

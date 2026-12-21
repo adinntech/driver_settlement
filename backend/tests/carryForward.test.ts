@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Historical suspense carry forward: excess, RSA "Carry Forward", partial recovery, rejection, several sources, advance
 // attribution and duplicate recovery, under both data entry settings.
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_carry_forward";
 process.env.JWT_SECRET = "test-secret";
 for (const [r, p] of [["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4"], ["RSO", "p5"], ["RSOP", "p1"]]) {
@@ -11,6 +10,7 @@ for (const [r, p] of [["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4"], ["RSO", "p5"
 process.env.STORAGE_TYPE = "local";
 
 import test, { after, before } from "node:test";
+import { authFor, forgetTypes } from "./workspaceToken.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -44,7 +44,7 @@ let vehicles: string[] = [];
 let driver = "";
 
 const api = async (role: string, method: string, url: string, body?: unknown) => {
-  const res = await fetch(`${base}${url}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok[role]}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${base}${url}`, { method, headers: { "Content-Type": "application/json", ...(await authFor(tok[role], url, body)) }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: res.status, body: (await res.json()) as any };
 };
 const ok = async (role: string, method: string, url: string, body?: unknown) => {
@@ -68,13 +68,15 @@ before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
   for (const [role, password] of [["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4"], ["RSO", "p5"], ["RSOP", "p1"]]) {
-    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password }) });
+    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password, workspace: "SIGNAGE" }) });
     tok[role] = ((await r.json()) as any).data.token;
   }
   const used = new Set((await SettlementPayment.distinct("trackingVehicle")).map(String));
   const items = (await ok("RBP", "GET", "/settlements/projects?limit=100&kind=final")).items as any[];
   vehicles = items.map((x) => x.trackingVehicle).filter((x: string) => !used.has(x)).slice(0, 6);
   assert.ok(vehicles.length >= 4, `only ${vehicles.length} free project vehicles`);
+  // all of them Signage projects; the tests on both workspaces switch some to Roadshow themselves
+  await TrackingProject.collection.updateMany({ _id: { $in: (await TrackingVehicle.find({ _id: { $in: vehicles } }).lean()).map((v: any) => v.project) } }, { $set: { projectType: "SIGNAGE" } });
   // one driver on all of them: a driver moves from project to project
   driver = String(((await VehicleAllotment.findOne({ trackingVehicle: vehicles[0] }).lean()) as any).driver);
   await VehicleAllotment.collection.updateMany({ trackingVehicle: { $in: vehicles.map((v) => new mongoose.Types.ObjectId(v)) } }, { $set: { driver: new mongoose.Types.ObjectId(driver) }, $unset: { activeDriver: 1 } });
@@ -305,4 +307,57 @@ test("pending closing balance end to end: save negative, adjust partly, then ful
   const re = await ok("RSA", "POST", `/settlements/${part._id}/resubmit`, await finalBody(d2, 300));
   assert.deepEqual([re.data.previousClosing.total, re.data.netAmount], [300, 0]);
   assert.equal(await SettlementPayment.countDocuments({ driver, "data.previousClosing.sources.0": { $exists: true } }), 2);
+});
+
+const setWorkspace = async (tv: string, projectType: "SIGNAGE" | "ROADSHOW") => {
+  const v: any = await TrackingVehicle.findById(tv).lean();
+  await TrackingProject.collection.updateOne({ _id: v.project }, { $set: { projectType } });
+  await VehicleAllotment.collection.updateMany({ trackingVehicle: v._id }, { $set: { projectType } });
+  forgetTypes();
+};
+
+test("both workspaces share one ledger: carry forward, closing balance and advances are never deducted twice", async () => {
+  await reset();
+  const [h1, signage, roadshow, next] = vehicles;
+  await setWorkspace(roadshow, "ROADSHOW");
+  try {
+    // carry forward marked in Signage: offered in both, recovered once even by simultaneous settlements
+    await historical(h1, 6000);
+    await mark(h1);
+    const offered = (await context(roadshow)).carried;
+    assert.deepEqual([offered.total, offered.sources[0].workspace, await carriedTotal(signage)], [6000, "SIGNAGE", 6000]);
+    const bodies = [await finalBody(signage, 4000), await finalBody(roadshow, 4000)];
+    const results = await Promise.all([signage, roadshow].map((tv, i) => api("RSA", "POST", `/settlements/projects/${tv}/final`, bodies[i])));
+    assert.deepEqual(results.map((r) => r.status).sort(), [201, 409], results.map((r) => r.body.message).join(" | "));
+    const late = results[0].status === 201 ? roadshow : signage;
+    assert.equal(await carriedTotal(late), 2000);
+    assert.equal((await saved(late, 4000)).data.carriedTotal, 2000);
+    assert.equal(await carriedTotal(next), 0);
+
+    // a negative Signage settlement is owed in Roadshow too, and once taken there it is settled everywhere
+    await reset();
+    const owing = await saved(signage, 1000, 1500);
+    assert.equal(owing.data.closingBalance, -500);
+    const closing = (await context(roadshow)).closing;
+    assert.deepEqual([closing.total, closing.sources[0].reference, closing.sources[0].workspace], [500, owing.paymentNumber, "SIGNAGE"]);
+    const taken = await saved(roadshow, 2000);
+    assert.deepEqual([taken.data.previousClosing.total, taken.data.netAmount], [500, 1500]);
+    assert.equal((await context(next)).closing?.total ?? 0, 0);
+
+    // an advance deducted by the Signage settlement is not deducted again in Roadshow; rejecting that settlement releases it
+    await reset();
+    await advance("2026-01-10", 1000);
+    assert.equal((await context(roadshow)).suspense.total, 1000);
+    const first = await saved(signage, 5000);
+    assert.equal(first.data.suspenseAmount, 1000);
+    assert.equal((await context(roadshow)).suspense.total, 0);
+    await ok("RSO", "POST", `/settlements/${first._id}/reject`, { reason: "Wrong days" });
+    assert.equal((await context(roadshow)).suspense.total, 1000);
+    assert.equal((await saved(roadshow, 5000)).data.suspenseAmount, 1000);
+    // the rejected one, corrected later, no longer finds it
+    const again = await ok("RSA", "POST", `/settlements/${first._id}/resubmit`, await finalBody(signage, 5000));
+    assert.equal(again.data.suspenseAmount, 0);
+  } finally {
+    await setWorkspace(roadshow, "SIGNAGE");
+  }
 });

@@ -1,4 +1,3 @@
-process.env.ROADSHOW = "on";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validateTracking } from "../src/validators/tracking.validator.js";

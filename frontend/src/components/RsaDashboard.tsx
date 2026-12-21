@@ -1,27 +1,26 @@
 "use client";
 
-import VerticalSelect from "@/components/ui/VerticalSelect";
 import TableWrap from "@/components/ui/TableWrap";
 import Select from "@/components/ui/Select";
 import DateInput from "@/components/ui/DateInput";
 import Link from "next/link";
 import { formatDate, formatDateTime, formatInr } from "@/utils/format";
-import { PAYMENT_FOR_LABEL, PAYMENT_STATUS_LABEL, dash, type RsaProjectRow } from "@/utils/rsa";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
+import { PAYMENT_STATUS_LABEL, dash, type RsaProjectRow } from "@/utils/rsa";
 
 export const RSA_COLUMNS = [
   "Project Code", "Trackup No (JS)", "PIF No", "Vertical", "Client / Billing Name", "Vehicle No", "Driver No", "Driver Name", "Old Driver Code", "Campaign From", "Campaign To",
   "Approved Budget", "Payment Status", "Last Payment", "",
 ] as const;
 
-export interface RsaFilterState { q: string; projectType: string; paymentStatus: string; from: string; to: string }
-export const emptyRsaFilters = (): RsaFilterState => ({ q: "", projectType: "", paymentStatus: "", from: "", to: "" });
-export const rsaFiltersActive = (f: RsaFilterState) => !!(f.q.trim() || f.projectType || f.paymentStatus || f.from || f.to);
+export interface RsaFilterState { q: string; paymentStatus: string; from: string; to: string }
+export const emptyRsaFilters = (): RsaFilterState => ({ q: "", paymentStatus: "", from: "", to: "" });
+export const rsaFiltersActive = (f: RsaFilterState) => !!(f.q.trim() || f.paymentStatus || f.from || f.to);
 
 /** Query string for the eligible-projects API (server-side search / filters / pagination). */
 export function rsaQuery(f: RsaFilterState, page: number, limit: number): string {
   const p = new URLSearchParams();
   if (f.q.trim()) p.set("q", f.q.trim());
-  if (f.projectType) p.set("projectType", f.projectType);
   if (f.paymentStatus) p.set("paymentStatus", f.paymentStatus);
   if (f.from) p.set("from", f.from);
   if (f.to) p.set("to", f.to);
@@ -35,7 +34,6 @@ export function RsaFilters({ f, onChange, onClear }: { f: RsaFilterState; onChan
   return (
     <div className="filters-vehicle rsa-filters">
       <input className="search-wide" placeholder="Search trackup no, client / billing name, vehicle no, driver name" value={f.q} aria-label="Mass search" onChange={(e) => set("q", e.target.value)} />
-      <VerticalSelect value={f.projectType} onChange={(v) => set("projectType", v)} />
       <Select value={f.paymentStatus} aria-label="Payment status filter" onChange={(e) => set("paymentStatus", e.target.value)}>
         <option value="">All payment status</option><option value="PENDING">{PAYMENT_STATUS_LABEL.PENDING}</option><option value="ENTERED">{PAYMENT_STATUS_LABEL.ENTERED}</option>
       </Select>
@@ -57,7 +55,7 @@ export function RsaProjectTable({ items, actionLabel = "Payment Entry" }: { item
               <td className="num">{r.projectCode || "—"}</td>
               <td><strong className="num">{r.trackupNumber}</strong></td>
               <td>{r.pifNumber}</td>
-              <td>{PAYMENT_FOR_LABEL[r.projectType] ?? r.projectType}</td>
+              <td><WorkspaceBadge type={r.projectType} /></td>
               <td className="cell-text">{r.clientName}</td>
               <td>{dash(r.vehicleNo)}</td>
               <td>{dash(r.driverNumber)}</td>

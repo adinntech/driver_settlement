@@ -1,4 +1,3 @@
-process.env.NEXT_PUBLIC_ROADSHOW = "on";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { salaryLabel } from "../src/utils/driverForm";
@@ -232,14 +231,14 @@ test("dashboard table: JS number, PIF, display number, type, client, vehicle, dr
   assert.ok(!html.includes("undefined") && !html.includes("null"));
 });
 
-test("dashboard filters: mass search, project type, payment status, date range, clear; query is built for server-side paging", () => {
+test("dashboard filters: mass search, payment status, date range, clear; query is built for server-side paging", () => {
   const html = renderToStaticMarkup(<RsaFilters f={emptyRsaFilters()} onChange={noop} onClear={noop} />);
-  for (const l of ['aria-label="Mass search"', 'aria-label="Vertical"', '>All Verticals<', 'aria-label="Payment status filter"', 'aria-label="Date range from"', 'aria-label="Date range to"', "Clear Filters", ">Roadshow<", ">Signage<"]) assert.ok(html.includes(l), l);
+  for (const l of ['aria-label="Mass search"', 'aria-label="Payment status filter"', 'aria-label="Date range from"', 'aria-label="Date range to"', "Clear Filters"]) assert.ok(html.includes(l), l);
   assert.match(html, /<button[^>]*disabled=""[^>]*>Clear Filters/);
   assert.equal(rsaFiltersActive(emptyRsaFilters()), false);
-  const f = { q: " kens ", projectType: "SIGNAGE", paymentStatus: "PENDING", from: "2026-11-01", to: "2026-11-30" };
+  const f = { q: " kens ", paymentStatus: "PENDING", from: "2026-11-01", to: "2026-11-30" };
   assert.equal(rsaFiltersActive(f), true);
-  assert.equal(rsaQuery(f, 2, 25), "q=kens&projectType=SIGNAGE&paymentStatus=PENDING&from=2026-11-01&to=2026-11-30&page=2&limit=25");
+  assert.equal(rsaQuery(f, 2, 25), "q=kens&paymentStatus=PENDING&from=2026-11-01&to=2026-11-30&page=2&limit=25");
   assert.equal(rsaQuery(emptyRsaFilters(), 1, 10), "page=1&limit=10");
   assert.ok(!/<button[^>]*disabled=""[^>]*>Clear Filters/.test(renderToStaticMarkup(<RsaFilters f={f} onChange={noop} onClear={noop} />)));
 });

@@ -1,5 +1,5 @@
 import mongoose, { Schema } from "mongoose";
-import { hideDeleted } from "./DeletedProject.js";
+import { hideDeleted, SHARED_PAYMENTS } from "./DeletedProject.js";
 
 /**
  * RSA's "Carry Forward" of a historical project vehicle that will never get a Final Settlement. The amount and the advances
@@ -31,6 +31,6 @@ const carryForwardSchema = new Schema(
 );
 carryForwardSchema.index({ trackingVehicle: 1, driver: 1 }, { name: "one_active_carry_forward", unique: true, partialFilterExpression: { status: "ACTIVE" } });
 carryForwardSchema.index({ driver: 1, status: 1 });
-hideDeleted(carryForwardSchema, "project");
+hideDeleted(carryForwardSchema, "project", SHARED_PAYMENTS);
 
 export const SuspenseCarryForward = mongoose.models.SuspenseCarryForward ?? mongoose.model("SuspenseCarryForward", carryForwardSchema);

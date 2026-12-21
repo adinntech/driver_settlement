@@ -1,4 +1,5 @@
 import mongoose, { Schema } from "mongoose";
+import { VERTICALS } from "../utils/vertical.js";
 
 /**
  * One row per submitted advance. Rows are immutable transactions: a new advance always creates a new row, and the salary used is
@@ -19,6 +20,7 @@ const advanceSchema = new Schema(
     submittedBy: { type: String, required: true },
     submittedAt: { type: Date, required: true },
     advanceOn: Date, // business date & time of the advance
+    workspace: { type: String, enum: VERTICALS }, // where it was entered (a label only: advances are common to both workspaces); absent on advances saved before workspaces existed
     idempotencyKey: { type: String, required: true }, // one submission per key: double-clicks and retries cannot create a second advance
   },
   { timestamps: { createdAt: true, updatedAt: false } },

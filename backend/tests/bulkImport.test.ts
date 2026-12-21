@@ -42,7 +42,7 @@ let base = "";
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
 }
 const login = async (role: string, u: string, p: string) => {
-  const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: u, password: p }) });
+  const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: u, password: p, workspace: "SIGNAGE" }) });
   return ((await r.json()) as any).data.token as string;
 };
 let tk: { rbp: string; rsop: string } | undefined;

@@ -4,12 +4,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { clearSessionState } from "@/hooks/useSessionState";
 import { BASE_PATH } from "@/utils/config";
 import { request, TOKEN_KEY, tokenStore } from "@/services/api";
-import type { AuthUser, RoleKey } from "@/types/domain";
+import type { AuthUser, ProjectType, RoleKey } from "@/types/domain";
 
 interface AuthState {
   user: AuthUser | null;
   ready: boolean;
-  login: (role: RoleKey, username: string, password: string) => Promise<AuthUser>;
+  login: (workspace: ProjectType, role: RoleKey, username: string, password: string) => Promise<AuthUser>;
   logout: () => void;
 }
 
@@ -25,13 +25,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     request<AuthUser>("/auth/me")
-      .then((u) => setUser({ username: u.username, role: u.role }))
+      .then((u) => setUser({ username: u.username, role: u.role, workspace: u.workspace }))
       .catch(() => tokenStore.clear())
       .finally(() => setReady(true));
   }, []);
 
-  const login = useCallback(async (role: RoleKey, username: string, password: string) => {
+  const login = useCallback(async (workspace: ProjectType, role: RoleKey, username: string, password: string) => {
     const data = await request<{ token: string; user: AuthUser }>("/auth/login", "POST", {
+      workspace,
       role,
       username,
       password,
@@ -64,7 +65,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     // Signed out in another tab of the same browser: end this tab's session too.
     const onStorage = (e: StorageEvent) => {
-      if (e.key === TOKEN_KEY && !e.newValue && window.location.pathname !== `${BASE_PATH}/login`) window.location.replace(`${BASE_PATH}/login`);
+      if (e.key !== TOKEN_KEY || window.location.pathname === `${BASE_PATH}/login`) return;
+      if (!e.newValue) window.location.replace(`${BASE_PATH}/login`);
+      // Signed in there again, possibly to the other workspace: this tab's data belongs to the previous session.
+      else if (e.newValue !== e.oldValue) window.location.reload();
     };
     window.addEventListener("pageshow", onShow);
     window.addEventListener("storage", onStorage);

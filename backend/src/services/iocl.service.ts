@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { asVertical } from "../utils/vertical.js";
+import { isForeign } from "../utils/workspace.js";
 import ExcelJS from "exceljs";
 import { Driver } from "../models/Driver.js";
 import { IoclTransaction } from "../models/IoclTransaction.js";
@@ -63,13 +64,14 @@ async function read(filter: any) {
  */
 async function matcher(rows: any[]) {
   const numbers = [...new Set(rows.map((r) => r.vehicleNo).filter(Boolean))];
+  // both workspaces: a line matched to a project of the other one is left out by visible(), not reported as unmatched
   const [allotments, vehicles]: any[][] = await Promise.all([
-    VehicleAllotment.find({ vehicleNo: { $in: numbers } }).sort({ allottedAt: 1 }).lean(),
+    VehicleAllotment.find({ vehicleNo: { $in: numbers } }).sort({ allottedAt: 1 }).setOptions({ allWorkspaces: true }).lean(),
     Vehicle.find({ vehicleNo: { $in: numbers } }).select("vehicleNo").lean(),
   ]);
   const ids = allotments.map((a) => a._id);
   const [projects, changes]: any[][] = await Promise.all([
-    TrackingProject.find({ _id: { $in: allotments.map((a) => a.project) } }).lean(),
+    TrackingProject.find({ _id: { $in: allotments.map((a) => a.project) } }).setOptions({ allWorkspaces: true }).lean(),
     AllotmentEvent.find({ allotment: { $in: ids }, action: "DRIVER_CHANGED" }).sort({ createdAt: 1 }).lean(),
   ]);
   const changedAt = (e: any) => new Date(e.details?.changedAt ?? e.createdAt).getTime(); // business date of the change
@@ -107,6 +109,9 @@ async function matcher(rows: any[]) {
   };
 }
 
+/** The vertical comes from the matched project; unmatched lines belong to neither, so both workspaces list them. */
+const visible = (rows: any[], match: (r: any) => { department: string | null }, projectType?: string) =>
+  rows.filter((r) => { const { department } = match(r); return !isForeign(department) && (!asVertical(projectType) || department === projectType); });
 const isSale = (r: { txnType: string }) => r.txnType.toLowerCase() === "sale";
 const paise = (n: number | null | undefined) => Math.round((n ?? 0) * 100);
 
@@ -114,8 +119,7 @@ export async function listIocl(q: IoclQuery) {
   const filter = filterOf(q);
   const found = await read(filter);
   const match = await matcher(found);
-  // vertical comes from the matched project, so unmatched lines appear under All Verticals only
-  const rows = asVertical(q.projectType) ? found.filter((r) => match(r).department === q.projectType) : found;
+  const rows = visible(found, match, q.projectType);
   const all = rows.map((r) => ({
     _id: String(r._id), txnId: r.txnId, txnDate: r.txnDate, txnTime: r.txnTime, txnType: r.txnType, vehicleNo: r.vehicleNo ?? null, product: r.product ?? null,
     rsp: r.rsp ?? null, quantity: r.quantity ?? null, amount: r.amount ?? null, fileAmount: r.fileAmount ?? null, amountCorrected: !!r.amountCorrected,
@@ -153,7 +157,7 @@ export async function exportIocl(q: IoclQuery): Promise<{ name: string; buffer: 
   if (!q.from || !q.to) throw new AppError("Choose the From and To dates to export", 400);
   const sales = (await read(filterOf(q))).filter(isSale);
   const match = await matcher(sales);
-  const rows = asVertical(q.projectType) ? sales.filter((r) => match(r).department === q.projectType) : sales;
+  const rows = visible(sales, match, q.projectType);
   if (!rows.length) throw new AppError("There are no fuel transactions for these filters", 404);
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Sheet1");

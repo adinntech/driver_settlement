@@ -1,7 +1,7 @@
 "use client";
 
 import { useErrorState } from "@/context/ToastContext";
-import { verticalLabel } from "@/utils/vertical";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import { useRef, useState } from "react";
 import DateInput, { todayIst } from "@/components/ui/DateInput";
 import Select from "@/components/ui/Select";
@@ -140,7 +140,7 @@ export function BulkEntryFields({ rows, picked, entries, date, today, onEntry, o
                 <tr>
                   <td><input type="checkbox" aria-label={`Select ${p.paymentNumber}`} checked={on} onChange={() => onToggle(p._id)} /></td>
                   <td><strong>{p.paymentNumber}</strong><small>{CATEGORY_SHORT[p.category]}</small></td>
-                  <td>{verticalLabel(p.projectType)}</td>
+                  <td><WorkspaceBadge type={p.projectType} /></td>
                   <td>{p.vehicleNo ?? "-"}</td>
                   <td>{p.driverName ?? "-"}</td>
                   <td className="ds-amt">{formatInr(p.amount)}</td>

@@ -261,7 +261,7 @@ export async function allotVehicle(input: unknown, username: string, now = new D
   if (d.driverId) {
     drv = await Driver.findById(d.driverId).lean();
     const dw = driverUnavailableReason(drv, now);
-    const busy = !dw && !!(await VehicleAllotment.exists({ activeDriver: drv._id }));
+    const busy = !dw && !!(await VehicleAllotment.exists({ activeDriver: drv._id }).setOptions({ allWorkspaces: true }));
     if (dw || busy) {
       if (!(dataEntry.enabled && drv?.status === "ACTIVE" && drv.driverNumber)) throw new AppError(dw ?? `Driver ${drv.driverNumber} is already assigned to another vehicle`, drv ? 409 : 404);
       historical = true;

@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_clearance";
 process.env.JWT_SECRET = "test-secret";
 process.env.RSOP_USERNAME = "RSOP";
@@ -13,6 +12,7 @@ process.env.RSA_PASSWORD = "pass4";
 process.env.STORAGE_TYPE = "local";
 
 import { perVehicleTrackups } from "./legacyNumbers.js";
+import { authFor } from "./workspaceToken.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
@@ -56,12 +56,12 @@ let base = "";
 const call = async (path: string, method = "GET", body?: unknown, token?: string) => {
   const res = await fetch(base + path, {
     method,
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { "Content-Type": "application/json", ...(token ? await authFor(token, path, body) : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
-const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p })).body.data.token as string;
+const login = async (role: string, u: string, p: string) => (await call("/auth/login", "POST", { role, username: u, password: p, workspace: "SIGNAGE" })).body.data.token as string;
 let tk: Record<"rbp" | "rsop" | "rsom" | "rsa", string> | undefined;
 const { verifyAdvances } = await import("../src/utils/advanceVerification.js");
 const { Clearance, ClearanceEvent } = await import("../src/models/Clearance.js");
@@ -542,8 +542,11 @@ test("unread rejections: counted for RBP only, cleared one by one on opening, ke
   const id = String(one._id);
   assert.equal((await rbp(`/${id}`)).body.data.unviewedRejection, true);
   assert.equal(await count(), start, "reading alone marks nothing");
-  assert.equal((await rbp(`/${id}/rejection-viewed`, "POST", { version: one.currentVersion + 1 })).body.data.count, start, "a stale version marks nothing");
-  for (let i = 0; i < 2; i++) assert.equal((await rbp(`/${id}/rejection-viewed`, "POST", { version: one.currentVersion })).body.data.count, start - 1);
+  // the answer counts the workspace of the opened allocation
+  const types = new Map((await TrackingProject.find().lean() as any[]).map((p) => [String(p._id), p.projectType]));
+  const own = rejected.filter((r) => types.get(String(r.project)) === types.get(String(one.project))).length;
+  assert.equal((await rbp(`/${id}/rejection-viewed`, "POST", { version: one.currentVersion + 1 })).body.data.count, own, "a stale version marks nothing");
+  for (let i = 0; i < 2; i++) assert.equal((await rbp(`/${id}/rejection-viewed`, "POST", { version: one.currentVersion })).body.data.count, own - 1);
   const after1: any = await Clearance.findById(id).lean();
   assert.deepEqual([after1.status, after1.currentVersion, after1.updatedAt.getTime()], ["REJECTED", one.currentVersion, one.updatedAt.getTime()]);
   assert.equal((await rbp(`/${id}`)).body.data.unviewedRejection, false);

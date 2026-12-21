@@ -2,6 +2,7 @@
 import { changesOf } from "./driverPeriods.js";
 import { AllotmentEvent } from "../models/VehicleAllotment.js";
 import { asVertical } from "../utils/vertical.js";
+import { isForeign } from "../utils/workspace.js";
 import mongoose from "mongoose";
 import { Budget, BudgetVersion } from "../models/Budget.js";
 import { BudgetEvent } from "../models/Approval.js";
@@ -372,12 +373,12 @@ export async function viewDriver(tvId: string, driverId?: string) {
     DriverAdvance.find({ driver: d._id }).sort({ submittedAt: -1, _id: -1 }).limit(20).lean(),
     VehicleAllotment.findById(ctx._raw.allotment).lean(),
   ]);
-  const av = d.availability ?? null;
+  const av = d.availability ? { ...d.availability, project: isForeign(d.availability.project?.projectType) ? null : d.availability.project } : null; // on a project of the other workspace: only the status
   return {
     driverNumber: d.driverNumber, driverName: d.driverName, driverType: d.driverType, mobileNumber: d.mobileNumber, perDaySalary: d.salary ?? 0,
     bank: { accountName: d.accountName ?? null, bankName: d.bankName ?? null, accountNumber: d.accountNumber ?? null, ifscCode: d.ifscCode ?? null },
     availability: av ? { status: av.status ?? null, projectName: av.project?.projectName ?? null, trackupNumber: av.project?.trackupNumber ?? null, projectFrom: av.project?.startDate ?? null, projectTo: av.project?.endDate ?? null } : null,
-    advances: advances.map((a: any) => ({ _id: String(a._id), advanceOn: a.advanceOn ?? null, submittedAt: a.submittedAt, workingDays: a.workingDays, perDaySalary: a.perDaySalary, eligibleAdvanceAmount: a.eligibleAdvanceAmount, finalAdvanceAmount: a.finalAdvanceAmount, submittedBy: a.submittedBy })),
+    advances: advances.map((a: any) => ({ _id: String(a._id), workspace: a.workspace ?? null, advanceOn: a.advanceOn ?? null, submittedAt: a.submittedAt, workingDays: a.workingDays, perDaySalary: a.perDaySalary, eligibleAdvanceAmount: a.eligibleAdvanceAmount, finalAdvanceAmount: a.finalAdvanceAmount, submittedBy: a.submittedBy })),
     allotment: {
       vehicleNo: allot?.vehicleNo ?? ctx.vehicleNo, trackupNumber: ctx.trackupNumber, allottedAt: allot?.allottedAt ?? null, driverAssignedAt: allot?.driverAssignedAt ?? null,
       driverAssignedBy: allot?.driverAssignedBy ?? null, driverActive: !!allot?.activeDriver, driverReleasedAt: allot?.driverReleasedAt ?? null,

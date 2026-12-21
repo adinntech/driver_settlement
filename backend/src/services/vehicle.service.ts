@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { asVertical } from "../utils/vertical.js";
+import { isForeign, keepsForeignAllocation, ownProject } from "../utils/workspace.js";
 import { Vehicle, VehicleHistory, DOC_SECTIONS } from "../models/Vehicle.js";
 import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { VEHICLE_TYPE_NAMES, requiredVehicleType, vehicleTypeMismatch } from "../utils/vehicleTypes.js";
@@ -63,7 +64,8 @@ const dupMessage = (e: unknown, vehicleNo: string | null) =>
 
 /** Resolves the project link (read-only on RSOP data), then validates the availability block. */
 async function checkAvailability(input: unknown, draft: boolean, prev?: PrevAvailability | null) {
-  const linked = await linkProject(input, prev);
+  if (keepsForeignAllocation(input, prev, "vehicle")) return { errors: [] as string[], data: undefined };
+  const linked = await linkProject(input);
   const r = validateAvailability(linked.input, draft, new Date(), prev);
   if (linked.error) r.errors.unshift(linked.error);
   return r;
@@ -74,6 +76,8 @@ async function checkAvailability(input: unknown, draft: boolean, prev?: PrevAvai
  * an allocated vehicle cannot be changed away from it. An older allocation of another type can still be edited otherwise.
  */
 async function assertTypeFits(v: VehicleData, av: AvailabilityData | null | undefined, existing?: any) {
+  if (existing?.availability?.status === "IN_USE" && isForeign(existing.availability.project?.projectType) && v.type !== existing.type)
+    throw new AppError("This vehicle is in use in the other workspace; its type can be changed once it is released there", 409);
   const pif = av?.status === "IN_USE" ? av.project?.pifNumber : null;
   if (!pif) return;
   const required = requiredVehicleType(await TrackingVehicle.findOne({ pifNumber: pif }).lean() as any);
@@ -271,14 +275,14 @@ export function buildFilter(q: ListQuery, now = new Date()) {
         { vehicleNo: compact }, { make: rx }, { model: rx }, { type: rx },
         { "fc.attachment.name": rx }, { "insurance.attachment.name": rx }, { "rtoPermission.attachment.name": rx },
         { "policePermission.attachment.name": rx }, { "permit.attachment.name": rx },
-        { "availability.project.projectName": rx }, { "availability.project.clientName": rx },
-        { "availability.project.trackupNumber": rx }, { "availability.project.pifNumber": rx },
+        { "availability.project.projectName": rx, ...ownProject() }, { "availability.project.clientName": rx, ...ownProject() },
+        { "availability.project.trackupNumber": rx, ...ownProject() }, { "availability.project.pifNumber": rx, ...ownProject() },
       ],
     });
   }
   if (q.availabilityStatus && ["AVAILABLE", "IN_USE", "ISSUE"].includes(q.availabilityStatus)) and.push({ "availability.status": q.availabilityStatus });
   if (q.projectType && ["ROADSHOW", "SIGNAGE"].includes(q.projectType)) and.push({ "availability.project.projectType": q.projectType });
-  if (q.clientName?.trim()) and.push({ "availability.project.clientName": new RegExp(esc(q.clientName.trim()), "i") });
+  if (q.clientName?.trim()) and.push({ "availability.project.clientName": new RegExp(esc(q.clientName.trim()), "i"), ...ownProject() });
   if (q.vehicleNo?.trim()) and.push({ vehicleNo: new RegExp(esc(q.vehicleNo.trim().replace(/[ -]/g, "").toUpperCase()), "i") });
   if (q.nextAvailableFrom || q.nextAvailableTo) {
     const r: any = {};

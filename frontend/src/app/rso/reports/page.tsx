@@ -1,6 +1,7 @@
 "use client";
 
 import VerticalSelect from "@/components/ui/VerticalSelect";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import TableWrap from "@/components/ui/TableWrap";
 import DateInput from "@/components/ui/DateInput";
 import { useMemo, useState } from "react";
@@ -48,7 +49,7 @@ const REPORTS: { kind: Kind; label: string; hint: string; dates: boolean; cols: 
   {
     kind: "driver-salary", label: "Driver Salary Report", hint: "Approved final settlements. Download each driver's salary statement as a PDF.", dates: true,
     cols: [
-      { key: "paymentNumber", label: "DSE No" }, { key: "driverNumber", label: "Driver Code" }, { key: "driverName", label: "Driver" }, { key: "oldDriverCode", label: "Old Driver Code" }, { key: "vehicleNo", label: "Vehicle" }, { key: "clientName", label: "Client" }, { key: "projectType", label: "Vertical" },
+      { key: "paymentNumber", label: "DSE No" }, { key: "projectType", label: "Vertical" }, { key: "driverNumber", label: "Driver Code" }, { key: "driverName", label: "Driver" }, { key: "oldDriverCode", label: "Old Driver Code" }, { key: "vehicleNo", label: "Vehicle" }, { key: "clientName", label: "Client" }, { key: "projectType", label: "Vertical" },
       { key: "onRoadDays", label: "Days", type: "num" }, { key: "extraKmPerDay", label: "Extra KM/Day", type: "num" }, { key: "totalAllowedKm", label: "Allowed KM", type: "num" },
       { key: "actualKm", label: "Actual KM", type: "num" }, { key: "excessKm", label: "Excess KM", type: "num" }, { key: "gross", label: "Gross", type: "money" }, { key: "totalDeduction", label: "Deduction", type: "money" },
       { key: "suspenseAmount", label: "Suspense", type: "money" }, { key: "netAmount", label: "Net", type: "money" }, { key: "status", label: "Status" },
@@ -96,6 +97,7 @@ function Report({ def }: { def: (typeof REPORTS)[number] }) {
   const qs = new URLSearchParams({ ...(vertical ? { projectType: vertical } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(dq ? { q: dq } : {}) }).toString();
   const r = useApi<Row[]>(`/settlements/reports/${def.kind}?${qs}`);
   const limit = 15;
+  const payments = def.kind === "approved-payments" || def.kind === "driver-salary"; // payment records: badge the workspace
 
   const rows = useMemo(() => {
     const all = r.data ?? [];
@@ -154,7 +156,7 @@ function Report({ def }: { def: (typeof REPORTS)[number] }) {
               <tbody>
                 {shown.map((x, i) => (
                   <tr key={String(x._id ?? i)}>
-                    {def.cols.map((c) => <td key={c.key} className={c.type === "money" || c.type === "num" ? "ds-amt" : undefined}>{cell(x[c.key], c.type)}</td>)}
+                    {def.cols.map((c) => <td key={c.key} className={c.type === "money" || c.type === "num" ? "ds-amt" : undefined}>{c.key === "projectType" && payments ? <WorkspaceBadge type={x[c.key] as string} /> : cell(x[c.key], c.type)}</td>)}
                     {def.kind === "driver-salary" && (
                       <td><button type="button" className="btn btn-outline btn-sm" disabled={!!busy} onClick={() => dl(`/settlements/${x._id}/salary-pdf`, `driver-salary-${x.driverNumber}.pdf`, String(x._id))}>{busy === x._id ? "…" : "Salary PDF"}</button></td>
                     )}

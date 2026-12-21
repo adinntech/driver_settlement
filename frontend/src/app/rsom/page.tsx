@@ -1,6 +1,5 @@
 "use client";
 
-import VerticalSelect from "@/components/ui/VerticalSelect";
 import TableWrap from "@/components/ui/TableWrap";
 import Select from "@/components/ui/Select";
 import DateInput from "@/components/ui/DateInput";
@@ -57,7 +56,7 @@ export default function RsomPage() {
 const LIMIT = 10;
 
 function Dashboard() {
-  const [f, setF] = useState({ projectType: "", client: "", trackup: "", pif: "", status: "", from: "" });
+  const [f, setF] = useState({ client: "", trackup: "", pif: "", status: "", from: "" });
   const [page, setPage] = useState(1);
   const set = (k: keyof typeof f, v: string) => {
     setF((s) => ({ ...s, [k]: v }));
@@ -70,7 +69,7 @@ function Dashboard() {
     return p.toString();
   }, [f, page]);
 
-  const stats = useApi<Stats>(`/approvals/stats?projectType=${f.projectType}`);
+  const stats = useApi<Stats>(`/approvals/stats`);
   const list = useApi<Page>(`/approvals?${qs}`);
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / LIMIT)) : 1;
   const filtered = Object.values(f).some(Boolean);
@@ -102,7 +101,6 @@ function Dashboard() {
           <input placeholder="Client / Billing name" value={f.client} onChange={(e) => set("client", e.target.value)} aria-label="Client name" />
           <input placeholder="Trackup number" value={f.trackup} onChange={(e) => set("trackup", e.target.value)} aria-label="Trackup number" />
           <input placeholder="PIF number" value={f.pif} onChange={(e) => set("pif", e.target.value)} aria-label="PIF number" />
-          <VerticalSelect value={f.projectType} onChange={(v) => set("projectType", v)} />
           <Select value={f.status} onChange={(e) => set("status", e.target.value)} aria-label="Approval status">
             <option value="">All statuses</option>
             <option value="PENDING">Pending</option>
@@ -111,7 +109,7 @@ function Dashboard() {
           </Select>
           <DateInput value={f.from} onChange={(e) => set("from", e.target.value)} aria-label="Submitted from" title="Submitted on or after" />
           {filtered && (
-            <button className="btn btn-ghost" onClick={() => { setF({ projectType: "", client: "", trackup: "", pif: "", status: "", from: "" }); setPage(1); }}>
+            <button className="btn btn-ghost" onClick={() => { setF({ client: "", trackup: "", pif: "", status: "", from: "" }); setPage(1); }}>
               Clear
             </button>
           )}

@@ -1,5 +1,6 @@
 "use client";
 
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import { salaryLabel } from "@/utils/driverForm";
 import TableWrap from "@/components/ui/TableWrap";
 import Select from "@/components/ui/Select";
@@ -10,7 +11,7 @@ import { useApi } from "@/hooks/useApi";
 import { request } from "@/services/api";
 import { formatDate, formatDateTime } from "@/utils/format";
 import {
-  PAYMENT_FOR_LABEL, amountPaise, dash, emptyDieselDraft, emptyExpenseDraft, emptyPaymentForm, money, newSubmissionKey, overlapWarnings, rowId, sanitizeAmount, toPaymentPayload,
+  amountPaise, dash, emptyDieselDraft, emptyExpenseDraft, emptyPaymentForm, money, newSubmissionKey, overlapWarnings, rowId, sanitizeAmount, toPaymentPayload,
   totals, validateDieselDraft, validateExpenseDraft, validatePaymentForm, type DieselDraft, type ExpenseDraft, type ExpenseRow, type PaymentForm, type RsaContext, type RsaOptions, type RsaPaymentRow,
 } from "@/utils/rsa";
 import { useActionDate } from "@/components/ui/ActionDate";
@@ -34,7 +35,7 @@ export function ProjectHeader({ ctx }: { ctx: RsaContext }) {
         {ctx.requestedVehicleType && <div><span>Vehicle Type:</span> <strong>{ctx.requestedVehicleType}</strong></div>}
         <div><span>Client Name:</span> <strong>{ctx.clientName}</strong></div>
         <div><span>Driver:</span> <strong>{ctx.driver.driverNumber} · {ctx.driver.driverName}{ctx.driver.oldDriverCode ? ` (Old: ${ctx.driver.oldDriverCode})` : ""}</strong></div>
-        <div><span>Project Type:</span> <strong>{PAYMENT_FOR_LABEL[ctx.projectType]}</strong></div>
+        <div><span>Project Type:</span> <WorkspaceBadge type={ctx.projectType} /></div>
       </div>
       <div className="rsa-head-no"><span>Payment No:</span> <strong>Generated on save</strong></div>
     </div>
@@ -310,7 +311,7 @@ interface DriverView {
   driverNumber: string; oldDriverCode?: string | null; driverName: string; driverType: string; mobileNumber: string; perDaySalary: number;
   bank: { accountName: string | null; bankName: string | null; accountNumber: string | null; ifscCode: string | null };
   availability: { status: string | null; projectName: string | null; trackupNumber: string | null; projectFrom: string | null; projectTo: string | null } | null;
-  advances: { _id: string; advanceOn?: string | null; submittedAt: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number; finalAdvanceAmount: number; submittedBy: string }[];
+  advances: { _id: string; workspace?: string | null; advanceOn?: string | null; submittedAt: string; workingDays: number; perDaySalary: number; eligibleAdvanceAmount: number; finalAdvanceAmount: number; submittedBy: string }[];
   allotment: { vehicleNo: string | null; trackupNumber: string; allottedAt: string | null; driverAssignedAt: string | null; driverAssignedBy: string | null; driverActive: boolean; driverReleasedAt: string | null };
 }
 const AV: Record<string, string> = { AVAILABLE: "Available Now", IN_USE: "In Use – Another Project", NOT_AVAILABLE: "Not Available" };
@@ -339,8 +340,8 @@ export function DriverBody({ d }: { d: DriverView }) {
       <h4 className="sub">Advance history</h4>
       {d.advances.length === 0 ? <p className="muted">No advances yet.</p> : (
         <table className="table">
-          <thead><tr><th>Date &amp; Time</th><th>Working Days</th><th>Per Day Salary</th><th>Eligible</th><th>Advance</th><th>By</th></tr></thead>
-          <tbody>{d.advances.map((a) => <tr key={a._id}><td>{formatDateTime(a.advanceOn ?? a.submittedAt)}</td><td>{a.workingDays}</td><td>{money(Math.round(a.perDaySalary * 100))}</td><td>{money(Math.round(a.eligibleAdvanceAmount * 100))}</td><td>{money(Math.round(a.finalAdvanceAmount * 100))}</td><td>{a.submittedBy}</td></tr>)}</tbody>
+          <thead><tr><th>Date &amp; Time</th><th>Workspace</th><th>Working Days</th><th>Per Day Salary</th><th>Eligible</th><th>Advance</th><th>By</th></tr></thead>
+          <tbody>{d.advances.map((a) => <tr key={a._id}><td>{formatDateTime(a.advanceOn ?? a.submittedAt)}</td><td><WorkspaceBadge type={a.workspace} /></td><td>{a.workingDays}</td><td>{money(Math.round(a.perDaySalary * 100))}</td><td>{money(Math.round(a.eligibleAdvanceAmount * 100))}</td><td>{money(Math.round(a.finalAdvanceAmount * 100))}</td><td>{a.submittedBy}</td></tr>)}</tbody>
         </table>
       )}
       <p className="muted">Read-only. RSA cannot edit driver records.</p>
@@ -413,7 +414,7 @@ export function PaymentDetailBody({ p }: { p: RsaPaymentRow }) {
         <KV k="Payment Number" v={p.paymentNumber} /><KV k="Entry Date & Time" v={formatDateTime(p.entryOn ?? p.entryDateTime)} /><KV k="Created By" v={p.createdBy} />
         <KV k="Trackup Number" v={p.trackupNumber} /><KV k="PIF Number" v={p.pifNumber} /><KV k="Bill Number" v={p.billNumber} /><KV k="Client / Billing Name" v={p.clientName} />
         <KV k="Campaign Period" v={p.campaignFromDate ? `${formatDate(p.campaignFromDate)} – ${p.campaignToDate ? formatDate(p.campaignToDate) : "…"}` : null} /><KV k="Vehicle" v={p.vehicleNo} /><KV k="Driver" v={[p.driverNumber, p.driverName].filter(Boolean).join(" · ")} />
-        <KV k="Payment For" v={PAYMENT_FOR_LABEL[p.paymentFor] ?? p.paymentFor} /><KV k="Cash In Hand" v={p.cashInHand ? "Yes" : "No"} />
+        <KV k="Payment For" v={<WorkspaceBadge type={p.paymentFor} />} /><KV k="Cash In Hand" v={p.cashInHand ? "Yes" : "No"} />
         <KV k="Food Allowance" v={money(Math.round(p.foodAmount * 100))} /><KV k="Salary Advance" v={money(Math.round(p.salaryAdvance * 100))} />
         <KV k="Diesel Total" v={money(Math.round(p.dieselTotal * 100))} /><KV k="Expenses (added)" v={money(Math.round(p.expenseTotal * 100))} /><KV k="Deductions" v={money(Math.round(p.deductTotal * 100))} /><KV k="Total Payable" v={<strong>{money(Math.round(p.totalPayable * 100))}</strong>} />
         <KV k="Status" v={p.paymentStatus === "ENTERED" ? "Entered" : p.paymentStatus} />
@@ -545,7 +546,7 @@ export default function RsaPaymentScreen({ tvId, onClose, onSaved }: { tvId: str
         <Modal title="Confirm Payment" onClose={() => setConfirm(false)}>
           <dl className="kv allot-proj" data-step="summary">
             <KV k="Trackup Number" v={c.trackupNumber} /><KV k="PIF Number" v={c.pifNumber} /><KV k="Vehicle" v={c.vehicle.vehicleNo} /><KV k="Driver" v={`${c.driver.driverNumber} · ${c.driver.driverName}${c.driver.oldDriverCode ? ` (Old: ${c.driver.oldDriverCode})` : ""}`} />
-            <KV k="Payment For" v={PAYMENT_FOR_LABEL[c.paymentFor]} /><KV k="Cash In Hand" v={form.cashInHand ? "Yes" : "No"} />
+            <KV k="Payment For" v={<WorkspaceBadge type={c.paymentFor} />} /><KV k="Cash In Hand" v={form.cashInHand ? "Yes" : "No"} />
             <KV k="Fuel Cost" v={money(t.diesel)} /><KV k="Food Allowance" v={money(amountPaise(form.foodAmount) ?? 0)} /><KV k="Salary Advance" v={money(amountPaise(form.salaryAdvance) ?? 0)} />
             <KV k="Expenses (net)" v={money(t.expenseNet)} /><KV k="Total Payable" v={<strong>{money(t.total)}</strong>} />
           </dl>

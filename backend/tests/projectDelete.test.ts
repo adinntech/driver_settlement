@@ -49,7 +49,7 @@ const call = async (path: string, method = "GET", body?: unknown, token?: string
   });
   return { status: res.status, body: (await res.json()) as { success: boolean; message: string; data: any } };
 };
-const login = async (role: string, p: string) => (await call("/auth/login", "POST", { role, username: role, password: p })).body.data.token as string;
+const login = async (role: string, p: string) => (await call("/auth/login", "POST", { role, username: role, password: p, workspace: "SIGNAGE" })).body.data.token as string;
 const creds = [["RSOP", "pass2"], ["RBP", "123123"], ["RSOM", "pass3"], ["RSA", "pass4"]] as const;
 const tokens: Record<string, string> = {};
 const T = async () => {

@@ -18,11 +18,17 @@ const paise = (n: unknown) => Math.round((Number(n) || 0) * 100);
 const startOf = (d: string) => new Date(`${d}T00:00:00+05:30`);
 const ymd = (d: Date) => new Date(d.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
 const campaignDates = async (project: unknown) => {
-  const p: any = await TrackingProject.findById(project).setOptions({ withDeleted: true }).lean();
+  const p: any = await TrackingProject.findById(project).setOptions({ withDeleted: true, allWorkspaces: true }).lean();
   const d = p?.details ?? {};
   const road = p?.projectType === "ROADSHOW";
-  return { from: ((road ? d.startDate : d.fromDate) ?? null) as string | null, to: ((road ? d.endDate : d.toDate) ?? null) as string | null };
+  return { type: p?.projectType as string | undefined, from: ((road ? d.startDate : d.fromDate) ?? null) as string | null, to: ((road ? d.endDate : d.toDate) ?? null) as string | null };
 };
+
+/** Project id -> project type, for the workspace label of records that do not carry it themselves. */
+export async function workspacesOf(projects: unknown[]): Promise<Map<string, string>> {
+  const rows: any[] = projects.length ? await TrackingProject.find({ _id: { $in: projects } }).select("projectType").setOptions({ withDeleted: true, allWorkspaces: true }).lean() : [];
+  return new Map(rows.map((p) => [String(p._id), p.projectType]));
+}
 
 /** Historical sources only: a Historical allotment, or submitted Previous Data of this driver on this project vehicle. */
 export async function isHistoricalSource(trackingVehicle: string, driver: string): Promise<boolean> {
@@ -50,6 +56,7 @@ export async function claimsOf(driver: string, exceptId?: string): Promise<Map<s
 export interface CarrySource {
   sourceType: "FINAL" | "CARRY_FORWARD"; sourceId: string; reference: string; projectId: string; trackingVehicle: string;
   pifNumber: string; vehicleNo: string | null; amount: number;
+  workspace?: string; // of the project it comes from
 }
 
 /** The open sources of a driver, oldest first, with what is still outstanding on each. */
@@ -59,12 +66,13 @@ export async function openSources(driver: string, exceptId?: string): Promise<Ca
     SuspenseCarryForward.find({ driver, status: "ACTIVE" }).lean(),
     claimsOf(driver, exceptId),
   ]);
+  const types = await workspacesOf([...finals, ...marks].map((x: any) => x.project));
   const all = [
     ...finals.map((p: any) => ({ at: p.createdAt, sourceType: "FINAL" as const, reference: p.paymentNumber as string, p, total: p.data.suspenseExcess })),
     ...marks.map((m: any) => ({ at: m.markedAt, sourceType: "CARRY_FORWARD" as const, reference: `Carry Forward ${m.pifNumber}`, p: m, total: m.amount })),
   ].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
   return all.map(({ sourceType, reference, p, total }) => ({
-    sourceType, sourceId: String(p._id), reference, projectId: String(p.project), trackingVehicle: String(p.trackingVehicle), pifNumber: p.pifNumber ?? "", vehicleNo: p.vehicleNo ?? null,
+    sourceType, sourceId: String(p._id), reference, projectId: String(p.project), trackingVehicle: String(p.trackingVehicle), pifNumber: p.pifNumber ?? "", vehicleNo: p.vehicleNo ?? null, workspace: types.get(String(p.project)),
     amount: (paise(total) - (claims.get(String(p._id))?.paise ?? 0)) / 100,
   })).filter((s) => s.amount > 0);
 }
@@ -74,11 +82,12 @@ export async function openSources(driver: string, exceptId?: string): Promise<Ca
  *  - An advance owned by a historical source of another project vehicle never counts again, whatever the dates now say.
  *  - A historical source counts only advances dated within its campaign, and none that another Final Settlement deducted.
  *    Those it already recorded stay with it even if the campaign dates are corrected.
- *  - Otherwise (live projects) the rule is unchanged: every advance since the campaign start.
+ *  - Otherwise (live projects) the rule is unchanged: every advance since the campaign start. Only an advance that a Final Settlement
+ *    of the other workspace has already deducted is left out: payments are common, so it is never deducted once in each workspace.
  */
 export async function advancesFor(trackingVehicle: string, driver: string, campaignFrom: string | null): Promise<any[]> {
   const [finals, marks, claims, historical]: any[] = await Promise.all([
-    SettlementPayment.find({ driver, category: "FINAL" }).select("project trackingVehicle status submittedAt data.suspenseSource data.advanceIds").setOptions({ withDeleted: true }).lean(),
+    SettlementPayment.find({ driver, category: "FINAL" }).select("project projectType trackingVehicle status submittedAt data.suspenseSource data.advanceIds").setOptions({ withDeleted: true }).lean(),
     SuspenseCarryForward.find({ driver, status: "ACTIVE" }).setOptions({ withDeleted: true }).lean(),
     claimsOf(driver),
     isHistoricalSource(trackingVehicle, driver),
@@ -99,7 +108,10 @@ export async function advancesFor(trackingVehicle: string, driver: string, campa
     const dates = await campaignDates(tvRow?.project);
     const period = await driverPeriod(trackingVehicle, driver, { fromDate: dates.from, toDate: dates.to });
     const until = period?.to && dates.to && period.to < dates.to ? period.to : null;
-    return live.filter((a) => !elsewhere.has(String(a._id)) && (!until || ymd(new Date(a.advanceOn ?? a.submittedAt)) <= until));
+    const deductedBy = (rows: any[]) => new Set<string>(rows.filter((f) => f.status !== "REJECTED").flatMap((f) => f.data?.advanceIds ?? []).map(String));
+    const own = deductedBy(finals.filter(here));
+    const other = deductedBy(finals.filter((f: any) => !here(f) && !!dates.type && f.projectType !== dates.type));
+    return live.filter((a) => !elsewhere.has(String(a._id)) && (own.has(String(a._id)) || !other.has(String(a._id))) && (!until || ymd(new Date(a.advanceOn ?? a.submittedAt)) <= until));
   }
 
   const mine = new Set(owners.filter(here).flatMap((o) => o.ids));

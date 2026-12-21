@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-process.env.ROADSHOW = "on";
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_on_road_export";
 process.env.JWT_SECRET = "test-secret";
 for (const [r, p] of [["RSOP", "p1"], ["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4"], ["RSO", "p5"]]) {
@@ -9,6 +8,7 @@ for (const [r, p] of [["RSOP", "p1"], ["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4
 process.env.STORAGE_TYPE = "local";
 
 import test, { after, before } from "node:test";
+import { authFor } from "./workspaceToken.js";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import mongoose from "mongoose";
@@ -25,7 +25,7 @@ const COLUMNS = ["Project Code", "Trackup No", "PIF No", "Client", "Vertical", "
 let server: Server;
 let base = "";
 const tok: Record<string, string> = {};
-const get = (role: string, url: string) => fetch(`${base}${url}`, { headers: { Authorization: `Bearer ${tok[role]}` } });
+const get = async (role: string, url: string) => fetch(`${base}${url}`, { headers: await authFor(tok[role], url) });
 const list = async (query = "") => ((await (await get("RBP", `/settlements/on-road?limit=25${query}`)).json()) as any).data;
 async function excel(query = "", role = "RBP") {
   const res = await get(role, `/settlements/on-road/export?${query}`);
@@ -66,7 +66,7 @@ before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
   for (const [role, password] of [["RSOP", "p1"], ["RBP", "p2"], ["RSOM", "p3"], ["RSA", "p4"], ["RSO", "p5"]]) {
-    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password }) });
+    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role, username: role, password, workspace: "SIGNAGE" }) });
     tok[role] = ((await r.json()) as any).data.token;
   }
 });

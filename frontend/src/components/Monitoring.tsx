@@ -5,10 +5,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import DriverBankMonitoring from "@/components/DriverBankMonitoring";
 import { DriverAvBadge } from "@/components/DriverAvailability";
 import { PaymentDetailModal, SettlementBadge } from "@/components/settlement/PaymentQueue";
+import PaymentTimeline from "@/components/PaymentTimeline";
 import DateInput from "@/components/ui/DateInput";
 import Select from "@/components/ui/Select";
 import TableWrap from "@/components/ui/TableWrap";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/Ui";
+import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import { useApi } from "@/hooks/useApi";
 import { useToast } from "@/context/ToastContext";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -17,8 +19,8 @@ import { downloadFile } from "@/services/api";
 import { DRIVER_TYPE_LABEL } from "@/utils/driverForm";
 import { formatDate, formatInr } from "@/utils/format";
 import {
-  CAMPAIGN_STATUS_CLASS, CAMPAIGN_STATUS_LABEL, emptyMonitoringFilters, filterError, hasMonitoringFilters, monitoringQuery, outstandingDownload, paymentDescription,
-  type MonitoringDriver, type MonitoringDriverPage, type MonitoringFilters, type MonitoringHistory, type Outstanding, type OutstandingRecord, type TimelineEntry,
+  CAMPAIGN_STATUS_CLASS, CAMPAIGN_STATUS_LABEL, emptyMonitoringFilters, filterError, hasMonitoringFilters, historyDownload, monitoringQuery, outstandingDownload, paymentDescription,
+  type MonitoringDriver, type MonitoringDriverPage, type MonitoringFilters, type MonitoringHistory, type Outstanding, type OutstandingRecord, type PaymentHistory, type TimelineEntry,
 } from "@/utils/monitoring";
 import { CATEGORY_SHORT, STATUS_LABEL } from "@/utils/settlement";
 
@@ -102,7 +104,7 @@ export function FilterBar({ applied, onApply, sticky = false }: { applied: Monit
   );
 }
 
-/** Downloads an outstanding payments workbook; "nothing matches" and other server messages are shown instead of a file. */
+/** Downloads a workbook; "nothing matches" and other server messages are shown instead of a file. */
 function ExportButton({ file, label, className }: { file: ReturnType<typeof outstandingDownload>; label: string; className: string }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -171,6 +173,7 @@ export function MonitoringList() {
           </div>
           <div className="mon-list-actions">
             {list.data && <span className="muted" aria-live="polite">{list.data.total} driver(s)</span>}
+            <ExportButton className="btn btn-outline btn-sm" label="Export Payment History" file={historyDownload()} />
             <ExportButton className="btn btn-primary btn-sm" label="Export Outstanding Excel" file={outstandingDownload(f, { q: s.q })} />
           </div>
         </div>
@@ -210,7 +213,7 @@ export function CampaignTimeline({ entries, onOpen }: { entries: TimelineEntry[]
           <article className="card mon-campaign">
             <header className="mon-entry-head">
               <h3 className="mon-title">{e.projectName || "Unnamed campaign"}</h3>
-              <span className={`ds-badge ${CAMPAIGN_STATUS_CLASS[e.campaignStatus]}`}>{CAMPAIGN_STATUS_LABEL[e.campaignStatus]}</span>
+              <span className="mon-tx-head"><WorkspaceBadge type={e.projectType} /><span className={`ds-badge ${CAMPAIGN_STATUS_CLASS[e.campaignStatus]}`}>{CAMPAIGN_STATUS_LABEL[e.campaignStatus]}</span></span>
             </header>
             <Facts className="mon-facts" items={[
               ["Client", e.clientName], ["Trackup No", e.trackupNumber], ["PIF No", e.pifNumber], ["JS No", e.jsNumber],
@@ -258,7 +261,7 @@ function Records({ title, rows, onOpen }: { title: string; rows: OutstandingReco
         <article className={`mon-record ${tone(r.status)}`} key={r._id}>
           <div className="mon-entry-head">
             <button type="button" className="mon-ref num" title="Open payment details" onClick={() => onOpen(r._id)}>{r.paymentNumber}</button>
-            <SettlementBadge status={r.status} />
+            <span className="mon-tx-head"><WorkspaceBadge type={r.projectType} /><SettlementBadge status={r.status} /></span>
           </div>
           <p className="mon-record-name">{r.projectName || "—"}</p>
           <p className="muted"><span className="num">{r.vehicleNo || "—"}</span> · {paymentDescription(r)}</p>
@@ -333,6 +336,8 @@ function DriverHeader({ d }: { d: MonitoringDriver | undefined }) {
 export function MonitoringDriverHistory({ id }: { id: string }) {
   const [f, setF] = useFilters();
   const res = useApi<MonitoringHistory>(`/monitoring/drivers/${id}?${monitoringQuery(f)}`);
+  const history = useApi<PaymentHistory>(`/monitoring/drivers/${id}/payments`); // always complete: the filters select campaigns only
+  const [{ tab }, setTab] = useSessionState<{ tab: "campaigns" | "payments" }>("monitoring:tab", { tab: "campaigns" });
   const [payment, setPayment] = useState<string | null>(null);
   const count = res.data?.timeline.length ?? 0;
   return (
@@ -340,8 +345,13 @@ export function MonitoringDriverHistory({ id }: { id: string }) {
       <Link href="/rsa/monitoring" className="btn btn-outline btn-sm mon-back">← Back to Monitoring</Link>
       <DriverHeader d={res.data?.driver} />
       {res.data?.driver.bank && <DriverBankMonitoring key={id} driverId={id} bank={res.data.driver.bank} />}
-      <FilterBar applied={f} onApply={setF} sticky />
-      {res.loading ? <Skeleton rows={8} /> : res.error || !res.data ? <ErrorState message={res.error ?? "Not found"} onRetry={res.reload} /> : (
+      <div className="ds-tabs mon-tabs" role="tablist" aria-label="Driver history">
+        {([["campaigns", "Campaign & vehicle history"], ["payments", "Payment & settlement timeline"]] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "on" : ""} onClick={() => setTab({ tab: key })}>{label}</button>
+        ))}
+      </div>
+      {tab === "campaigns" && <FilterBar applied={f} onApply={setF} sticky />}
+      {tab === "campaigns" && (res.loading ? <Skeleton rows={8} /> : res.error || !res.data ? <ErrorState message={res.error ?? "Not found"} onRetry={res.reload} /> : (
         <div className={`mon-grid${res.refreshing ? " is-refreshing" : ""}`} aria-busy={res.refreshing}>
           <section className="mon-history">
             <h2>Campaign &amp; vehicle history <span>{count} campaign{count === 1 ? "" : "s"}</span></h2>
@@ -351,8 +361,15 @@ export function MonitoringDriverHistory({ id }: { id: string }) {
           </section>
           <OutstandingPanel key={id} data={res.data.outstanding} filtered={hasMonitoringFilters(f)} onOpen={setPayment} exportFile={outstandingDownload(f, { driver: { id, number: res.data.driver.driverNumber } })} />
         </div>
-      )}
-      {payment && <PaymentDetailModal id={payment} onClose={() => setPayment(null)} onChanged={res.reload} />}
+      ))}
+      {tab === "payments" && <section className="mon-history mon-tx">
+        <div className="mon-list-head">
+          <h2>Payment &amp; settlement timeline <span>{history.data?.items.length ?? 0} entries, all dates, oldest first</span></h2>
+          {!!history.data?.items.length && <ExportButton className="btn btn-primary btn-sm" label="Export Payment History" file={historyDownload({ id, number: res.data?.driver.driverNumber ?? null })} />}
+        </div>
+        {history.loading ? <Skeleton rows={6} /> : history.error || !history.data ? <ErrorState message={history.error ?? "Not found"} onRetry={history.reload} /> : <PaymentTimeline data={history.data} onOpen={setPayment} />}
+      </section>}
+      {payment && <PaymentDetailModal id={payment} onClose={() => setPayment(null)} onChanged={() => { res.reload(); history.reload(); }} />}
     </>
   );
 }

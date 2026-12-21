@@ -1,4 +1,6 @@
 import mongoose, { Schema } from "mongoose";
+import { VERTICALS } from "../utils/vertical.js";
+import { scopeToWorkspace } from "../utils/workspace.js";
 
 export const EVENT_ACTIONS = ["CREATED", "UPDATED", "SUBMITTED", "RESUBMITTED", "APPROVED", "REJECTED"] as const;
 export type EventAction = (typeof EVENT_ACTIONS)[number];
@@ -48,6 +50,7 @@ const notificationSchema = new Schema(
     message: { type: String, required: true },
     link: { type: String, required: true },
     meta: { type: Schema.Types.Mixed, default: null },
+    workspace: { type: String, enum: VERTICALS },
     read: { type: Boolean, default: false },
     readAt: Date,
     dedupeKey: { type: String, required: true },
@@ -58,5 +61,7 @@ notificationSchema.index({ recipient: 1, createdAt: -1 });
 notificationSchema.index({ createdAt: 1 }); // retention cleanup
 notificationSchema.index({ recipient: 1, dedupeKey: 1 }, { unique: true }); // no duplicate notifications
 
+// older notifications (kept 5 days) are all from the Signage-only period
+scopeToWorkspace(notificationSchema, ["SIGNAGE"]);
 export const BudgetEvent = mongoose.models.BudgetEvent ?? mongoose.model("BudgetEvent", eventSchema);
 export const Notification = mongoose.models.Notification ?? mongoose.model("Notification", notificationSchema);

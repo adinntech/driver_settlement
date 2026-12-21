@@ -57,7 +57,7 @@ export interface SettlementDetail extends SettlementRow { data: Record<string, a
 export interface SettlementPage { items: SettlementRow[]; total: number; page: number; limit: number; summary: Record<string, { count: number; amount: number }> }
 
 /** Every line behind the Suspense Amount, as the server lists it. */
-export interface SuspenseRecords { rows: { source: string; date: string; description: string; amount: number }[]; total: number }
+export interface SuspenseRecords { rows: { source: string; date: string; description: string; amount: number; workspace?: string }[]; total: number }
 
 export interface DailyReference {
   _id: string; paymentNumber: string; date: string; projectCode?: string | null; trackupNumber: string; vehicleNo: string | null;
@@ -81,8 +81,8 @@ export interface SettlementContext {
   /** Set when a driver change splits the campaign: the days this driver worked on the vehicle. */
   driverPeriod?: { ranges: { from: string; to: string }[]; days: number; weekdays: number; sundays: number } | null;
   dailyReferences?: DailyReference[]; // every daily payment of this project vehicle that counts, with its UTR / reference
-  closing?: { total: number; sources: { sourceId: string; reference: string; pifNumber: string; vehicleNo: string | null; amount: number }[] }; // this driver's earlier closing balance (owed), deducted here
-  carried?: { total: number; sources: { sourceId: string; reference: string; pifNumber: string; vehicleNo: string | null; amount: number }[] };
+  closing?: { total: number; sources: { sourceId: string; reference: string; pifNumber: string; vehicleNo: string | null; amount: number; workspace?: string }[] }; // this driver's earlier closing balance (owed), deducted here
+  carried?: { total: number; sources: { sourceId: string; reference: string; pifNumber: string; vehicleNo: string | null; amount: number; workspace?: string }[] };
   carryForward?: { _id: string; amount: number; markedBy: string; markedAt: string } | null;
   prefill: Record<string, number | string | null>;
 }

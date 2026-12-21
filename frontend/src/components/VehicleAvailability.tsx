@@ -8,7 +8,7 @@ import { useApi } from "@/hooks/useApi";
 import { useDebounce } from "@/hooks/useDebounce";
 import { request } from "@/services/api";
 import {
-  AV_LABEL, AV_STATUSES, AV_TONE, ISSUE_CATEGORIES, ISSUE_STATUS_LABEL, PROJECT_TYPE_LABEL, applyProject, typeProjectRef, unlinkProject,
+  AV_LABEL, AV_STATUSES, AV_TONE, ISSUE_CATEGORIES, ISSUE_STATUS_LABEL, PROJECT_TYPE_LABEL, applyProject, heldElsewhere, typeProjectRef, unlinkProject,
   type AvForm, type AvStatus, type ProjectChoice,
 } from "@/utils/vehicleAvailability";
 import { formatDate } from "@/utils/format";
@@ -116,6 +116,16 @@ export default function VehicleAvailability({ value: a, onChange }: { value: AvF
   const iss = (k: keyof AvForm["issue"], v: string) => onChange({ ...a, issue: { ...a.issue, [k]: v } });
   const linked = !!a.project.trackingProject;
   const period = a.project.startDate ? `${formatDate(a.project.startDate)} – ${a.project.endDate ? formatDate(a.project.endDate) : "…"}` : "";
+
+  if (heldElsewhere(a))
+    return (
+      <section className="av-section" aria-label="Vehicle Availability & Status">
+        <h3 className="sub docs-title">Vehicle Availability &amp; Status</h3>
+        <div className="av-panel av-blue" data-panel="held-elsewhere">
+          <p className="av-state">In use on a <strong>{PROJECT_TYPE_LABEL[a.project.projectType] ?? a.project.projectType}</strong> project. The status can be changed only in that workspace.</p>
+        </div>
+      </section>
+    );
 
   return (
     <section className="av-section" aria-label="Vehicle Availability & Status">

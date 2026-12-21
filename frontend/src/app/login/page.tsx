@@ -1,7 +1,7 @@
 "use client";
 
 import { ErrorToasts, useErrorState } from "@/context/ToastContext";
-import { roadshowOn } from "@/utils/features";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -9,11 +9,17 @@ import { useApi } from "@/hooks/useApi";
 import { useBackendStatus } from "@/hooks/useBackendStatus";
 import { homeFor } from "@/utils/budgetDescribe";
 import { API_BASE_URL, BASE_PATH } from "@/utils/config";
-import type { RoleKey, RolesMap } from "@/types/domain";
+import type { ProjectType, RoleKey, RolesMap } from "@/types/domain";
 
-/** Workspace labels shown on the role picker (the server's role list still decides which roles exist and their usernames). */
-const WORKSPACES: { role: RoleKey; title: string; hint: string }[] = [
-  { role: "RSOP", title: "Project Management", hint: "Create roadshow & signage requests" },
+/** Chosen first: it decides which projects the session works on. The logins are the same for both; vehicles and drivers are shared. */
+const WORKSPACES: { key: ProjectType; title: string; hint: string; icon: string }[] = [
+  { key: "SIGNAGE", title: "Signage", hint: "Signage and in-shop branding jobs", icon: "/login/signage.png" },
+  { key: "ROADSHOW", title: "Roadshow", hint: "Van campaigns across locations", icon: "/login/roadshow.png" },
+];
+
+/** Labels shown on the role picker (the server's role list still decides which roles exist and their usernames). */
+const ROLE_CARDS: { role: RoleKey; title: string; hint: string }[] = [
+  { role: "RSOP", title: "Project Management", hint: "Create tracking requests" },
   { role: "RBP", title: "Budget & Vehicle Operations", hint: "Budgets, vehicles, drivers, delivery" },
   { role: "RSOM", title: "Budget Approval", hint: "Approve budgets and daily payments" },
   { role: "RSA", title: "Payments & Administration", hint: "Clearance, payments, completion" },
@@ -37,6 +43,7 @@ export default function LoginPage() {
   const router = useRouter();
   const roles = useApi<RolesMap>("/auth/roles");
   const status = useBackendStatus();
+  const [workspace, setWorkspace] = useState<ProjectType | null>(null);
   const [role, setRole] = useState<RoleKey | null>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -74,13 +81,22 @@ export default function LoginPage() {
       setShow(false);
       setError("");
       setTouched(false);
+      setWorkspace(null);
       setRole(null);
       setDemoPinned(false);
       setDemoPeek(false);
     };
   }, [setError]);
 
-  const available = WORKSPACES.filter((w) => !roles.data || roles.data[w.role]);
+  const available = ROLE_CARDS.filter((w) => !roles.data || roles.data[w.role]);
+
+  function chooseWorkspace(w: ProjectType | null) {
+    setWorkspace(w);
+    setRole(null);
+    setPassword("");
+    setError("");
+    setTouched(false);
+  }
 
   function choose(r: RoleKey) {
     setRole(r);
@@ -99,11 +115,11 @@ export default function LoginPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (!role || missing.user || missing.pass || busy) return;
+    if (!workspace || !role || missing.user || missing.pass || busy) return;
     setBusy(true);
     setError("");
     try {
-      const u = await login(role, username.trim(), password);
+      const u = await login(workspace, role, username.trim(), password);
       router.replace(homeFor(u.role));
     } catch (err) {
       setError((err as Error).message);
@@ -111,7 +127,8 @@ export default function LoginPage() {
     }
   }
 
-  const selected = WORKSPACES.find((w) => w.role === role);
+  const selected = ROLE_CARDS.find((w) => w.role === role);
+  const area = WORKSPACES.find((w) => w.key === workspace);
   const demoFor = role && demo ? demo[role] : undefined;
   const useDemo = () => {
     if (!demoFor) return;
@@ -148,7 +165,7 @@ export default function LoginPage() {
             <i aria-hidden />
             {STATUS_TEXT[status]}
           </span>
-          <span className="lx-foot-note">{roadshowOn() ? "Roadshow · " : ""}Signage · Settlement</span>
+          <span className="lx-foot-note">Signage · Roadshow · Settlement</span>
         </div>
       </aside>
 
@@ -163,14 +180,31 @@ export default function LoginPage() {
 
           <header className="lx-auth-head">
             <h2>Welcome back</h2>
-            <p>Select your workspace to continue.</p>
+            <p>{area ? "Select your role and sign in." : "Select your workspace to continue."}</p>
           </header>
 
-          <ErrorToasts errors={roles.error ? `Cannot load workspaces: ${roles.error}` : null} />
+          <ErrorToasts errors={roles.error ? `Cannot load roles: ${roles.error}` : null} />
 
-          <section className={`lx-card${role ? " has-role" : ""}`}>
-          <p className="lx-card-label">Workspace</p>
-          <div className="lx-roles" role="radiogroup" aria-label="Workspace">
+          {!area && (
+            <div className="lx-spaces" role="group" aria-label="Workspace">
+              {WORKSPACES.map((w) => (
+                <button key={w.key} type="button" className="lx-space" onClick={() => chooseWorkspace(w.key)}>
+                  <Image className="lx-space-icon" src={`${BASE_PATH}${w.icon}`} alt="" width={1536} height={1024} sizes="180px" loading="eager" />
+                  <b>{w.title}</b>
+                  <small>{w.hint}</small>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {area && <section className={`lx-card${role ? " has-role" : ""}`}>
+          <div className="lx-space-on">
+            <Image className="lx-space-icon" src={`${BASE_PATH}${area.icon}`} alt="" width={1536} height={1024} sizes="60px" loading="eager" />
+            <b>{area.title}</b>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => chooseWorkspace(null)} disabled={busy}>Change</button>
+          </div>
+          <p className="lx-card-label">Role</p>
+          <div className="lx-roles" role="radiogroup" aria-label="Role">
             {available.map((w) => {
               const on = role === w.role;
               return (
@@ -200,7 +234,7 @@ export default function LoginPage() {
           <div className={`lx-form-wrap${role ? " is-open" : ""}`} aria-hidden={!role}>
             {role && selected && (
               <form onSubmit={submit} className="lx-form" noValidate>
-                <p className="lx-form-for">Signing in to <b>{selected.role}</b> · {selected.title}</p>
+                <p className="lx-form-for">Signing in to {area.title} as <b>{selected.role}</b> · {selected.title}</p>
                 <label className={`lx-field${touched && missing.user ? " is-invalid" : ""}`}>
                   <span>Username</span>
                   <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" spellCheck={false} aria-invalid={touched && missing.user} />
@@ -240,7 +274,7 @@ export default function LoginPage() {
               </form>
             )}
           </div>
-          </section>
+          </section>}
 
           <footer className="lx-auth-foot">© Adinn Advertising Services Ltd. · Authorised users only</footer>
         </div>

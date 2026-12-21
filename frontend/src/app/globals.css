@@ -139,6 +139,7 @@ td.num { display: table-cell; } /* inline-flex on a cell merges neighbouring cel
 .badge-partial { background: var(--red-soft); color: var(--red-dark); }
 .type { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 0.8125rem; font-weight: 700; background: var(--ink); color: #fff; }
 .type-signage { background: var(--red); }
+.type-roadshow { background: #000; }
 
 /* ---------- details / key-value ---------- */
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 24px; }
@@ -1739,6 +1740,21 @@ button.stat, button.ds-kpi { font: inherit; text-align: left; color: inherit; wi
 .lx-card::before { content: ""; position: absolute; left: 22px; right: 22px; top: -1px; height: 2px; border-radius: 0 0 2px 2px; background: linear-gradient(90deg, transparent, var(--red), transparent); opacity: 0; transition: opacity 0.35s ease; }
 .lx-card.has-role::before { opacity: 1; }
 .lx-card-label { font-size: 0.75rem; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase; color: #9a9ca2; margin-bottom: clamp(6px, 1.2vh, 10px); }
+/* workspace choice: both icons are 3:2 files, shown whole in the same box */
+.lx-spaces { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.lx-space {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 14px; text-align: center; font: inherit; color: var(--ink); cursor: pointer;
+  background: #fff; border: 1px solid #e6e6e3; border-radius: 14px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 18px 40px -22px rgba(16, 24, 40, 0.28);
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.lx-space:hover { border-color: var(--red); transform: translateY(-2px); }
+.lx-space:focus-visible { outline: none; border-color: var(--red); box-shadow: var(--ring); }
+.lx-space-icon { width: 100%; max-width: 168px; height: auto; aspect-ratio: 3 / 2; object-fit: contain; }
+.lx-space b { font-size: 1.05rem; font-weight: 650; }
+.lx-space small { font-size: 0.8125rem; line-height: 1.35; color: #6b6e76; }
+.lx-space-on { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.lx-space-on .lx-space-icon { width: 48px; }
+.lx-space-on .btn { margin-left: auto; }
 .lx-role { border-color: #ececea; background: #fcfcfb; }
 .lx-role:hover:not(:disabled) { background: #fff; transform: translateX(2px); }
 .lx-role.is-on { background: #fff; transform: none; }
@@ -2283,3 +2299,18 @@ button.stat, button.ds-kpi { font: inherit; text-align: left; color: inherit; wi
   .mon-bank .bank-versions .table-wrap { overflow-x: auto; }
   .mon-bank .b-row { grid-template-columns: 1fr; }
 }
+
+/* payment & settlement timeline (every entry of the driver) */
+.mon-tabs { margin: 16px 0 12px; }
+.mon-tx { margin-top: 0; }
+.mon-tx .mon-list-head { margin-bottom: 12px; }
+.mon-tx .mon-list-head h2 { margin: 0; border: 0; padding: 0; }
+.mon-tx-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.mon-tx-amt { font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+.mon-tx-facts > div:last-child { grid-column: auto; }
+.mon-tx-facts dd { overflow-wrap: anywhere; }
+.mon-tx-ded { list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 4px; background: var(--surface-2); border-radius: var(--radius-sm); font-size: 0.8125rem; }
+.mon-tx-ded li { display: flex; justify-content: space-between; gap: 12px; }
+.mon-tx-sum { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.mon-tx-sum li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.mon-tx-sum span { color: var(--muted); font-size: 0.8125rem; }

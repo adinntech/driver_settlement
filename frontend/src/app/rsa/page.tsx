@@ -1,6 +1,5 @@
 "use client";
 
-import { roadshowOn } from "@/utils/features";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
 import {
@@ -30,7 +29,7 @@ function History() {
   const [view, setView] = useState<RsaPaymentRow | null>(null);
   const dq = useDebounce(f.q); // no request per keystroke; a newer request always wins over an older one (useApi drops stale replies)
   const list = useApi<Page>(`/rsa/payments?${historyQuery({ ...f, q: dq }, page, limit)}`);
-  const summary = useApi<RsaSummary>(`/rsa/payments/summary?projectType=${f.paymentFor}`);
+  const summary = useApi<RsaSummary>("/rsa/payments/summary");
   const change = (next: HistoryFilterState) => { setF(next); setPage(1); }; // any filter change goes back to page 1
 
   return (
@@ -38,7 +37,7 @@ function History() {
       <div className="page-head">
         <div>
           <h1>Payment Entries</h1>
-          <p className="muted">Saved payment entries of approved {roadshowOn() ? "Roadshow and Signage" : "Signage"} projects.</p>
+          <p className="muted">Saved payment entries of approved Signage and Roadshow projects.</p>
         </div>
       </div>
 

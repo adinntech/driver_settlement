@@ -2,6 +2,7 @@ import { Notification, type NotificationType } from "../models/Approval.js";
 import { User } from "../models/User.js";
 import type { RoleKey } from "../config/roles.js";
 import { AppError } from "../utils/AppError.js";
+import { currentWorkspace } from "../utils/workspace.js";
 
 interface Payload {
   type: NotificationType;
@@ -10,6 +11,8 @@ interface Payload {
   link: string;
   meta?: Record<string, unknown>;
   dedupeKey: string;
+  /** The project's type; the signed-in workspace when left out. */
+  workspace?: string;
 }
 
 const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
@@ -17,7 +20,7 @@ const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
 /** Creates one notification; a repeat with the same dedupeKey is silently ignored. */
 export async function notifyUser(recipientId: unknown, p: Payload): Promise<void> {
   try {
-    await Notification.create({ recipient: recipientId, ...p });
+    await Notification.create({ recipient: recipientId, workspace: currentWorkspace(), ...p });
   } catch (e) {
     if (!isDup(e)) throw e;
   }

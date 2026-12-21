@@ -3,7 +3,7 @@ import { SettlementPayment } from "../models/SettlementPayment.js";
 
 const paise = (rupees: unknown) => Math.round(Number(rupees ?? 0) * 100);
 
-export interface ClosingSource { sourceId: string; reference: string; pifNumber: string; vehicleNo: string | null; amount: number }
+export interface ClosingSource { sourceId: string; reference: string; pifNumber: string; vehicleNo: string | null; amount: number; workspace?: string }
 
 /**
  * A driver's pending closing balance is what their saved (not rejected) Final Settlements with a negative Net Amount leave unpaid: |net|
@@ -22,10 +22,10 @@ async function adjustedByOthers(driver: string, ids: string[], exceptId?: string
 
 export async function openClosingSources(driver: string, exceptId?: string): Promise<{ sources: ClosingSource[]; total: number }> {
   const finals: any[] = await SettlementPayment.find({ driver, category: "FINAL", status: { $ne: "REJECTED" }, amount: { $lt: 0 }, ...(exceptId ? { _id: { $ne: exceptId } } : {}) })
-    .select("paymentNumber pifNumber vehicleNo amount createdAt").sort({ createdAt: 1 }).setOptions({ withDeleted: true }).lean();
+    .select("paymentNumber pifNumber vehicleNo projectType amount createdAt").sort({ createdAt: 1 }).setOptions({ withDeleted: true }).lean();
   const taken = await adjustedByOthers(driver, finals.map((f) => String(f._id)), exceptId);
   const sources = finals
-    .map((f) => ({ sourceId: String(f._id), reference: f.paymentNumber as string, pifNumber: f.pifNumber ?? "", vehicleNo: f.vehicleNo ?? null, amount: (-paise(f.amount) - (taken.get(String(f._id)) ?? 0)) / 100 }))
+    .map((f) => ({ sourceId: String(f._id), reference: f.paymentNumber as string, pifNumber: f.pifNumber ?? "", vehicleNo: f.vehicleNo ?? null, workspace: f.projectType as string, amount: (-paise(f.amount) - (taken.get(String(f._id)) ?? 0)) / 100 }))
     .filter((s) => s.amount > 0);
   return { sources, total: sources.reduce((s, x) => s + paise(x.amount), 0) / 100 };
 }

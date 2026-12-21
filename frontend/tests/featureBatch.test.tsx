@@ -131,7 +131,7 @@ test("On Road Vehicles regression: the page loads the list endpoint (no payment 
   assert.ok(page.includes("useApi<{ items: OnRoadRow[]; total: number; page: number; limit: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`)"));
   assert.ok(!/settlements\/\$\{[^}]*(_id|paymentId|id)\}/.test(page), "never fetches /settlements/:id");
   assert.ok(page.includes("dailyPaymentHref(role, r.trackingVehicle)"));
-  assert.ok(page.includes("projectType: type") && page.includes("q: dq.trim()")); // filters are sent to the server
+  assert.ok(page.includes("q: dq.trim()")); // the search is sent to the server
   // the daily form reads the project vehicle (tv) from the link and returns to On Road Vehicles
   assert.ok(src("components/settlement/PaymentForms.tsx").includes('useSearchParams().get("from") === "on-road"'));
 });

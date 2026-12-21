@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { recordBankVersion } from "./driverBankVersion.service.js";
 import { asVertical } from "../utils/vertical.js";
+import { keepsForeignAllocation, ownProject } from "../utils/workspace.js";
 import { Driver, DriverHistory, DRIVER_AVAILABILITY_STATUSES } from "../models/Driver.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 import { validateDriver, type DriverData } from "../validators/driver.validator.js";
@@ -83,7 +84,8 @@ const DETAIL_KEYS = ["driverName", "driverType", "address", "mobileNumber", "acc
 
 /** Resolves the approved project (read-only on RSOP data) and validates the availability block. */
 async function checkAvailability(input: unknown, prev?: any) {
-  const linked = await linkDriverProject(input, prev);
+  if (keepsForeignAllocation(input, prev, "driver")) return { errors: [] as string[], data: undefined };
+  const linked = await linkDriverProject(input);
   const r = validateDriverAvailability(linked.input, new Date(), prev);
   if (linked.error) r.errors.unshift(linked.error);
   return r;
@@ -214,7 +216,7 @@ function searchFilter(raw: string) {
   const key = raw.toUpperCase().replace(/[\s\-/]/g, "");
   const or: any[] = [
     { driverNumber: rx }, { driverName: rx }, { oldDriverCode: rx }, { licenceNumber: rx },
-    { "availability.project.projectName": rx }, { "availability.project.trackupNumber": rx }, { "availability.project.pifNumber": rx },
+    { "availability.project.projectName": rx, ...ownProject() }, { "availability.project.trackupNumber": rx, ...ownProject() }, { "availability.project.pifNumber": rx, ...ownProject() },
   ];
   // only a phone-like query searches mobiles: "PIF-00002" must not match every number containing 00002
   if (digits.length >= 2 && /^[\d\s+()-]+$/.test(raw)) {

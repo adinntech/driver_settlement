@@ -2,9 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
+import PaymentTimeline from "../src/components/PaymentTimeline";
+import WorkspaceBadge from "../src/components/ui/WorkspaceBadge";
 import { CampaignTimeline, FilterBar, OutstandingPanel } from "../src/components/Monitoring";
 import { ToastProvider } from "../src/context/ToastContext";
-import { emptyMonitoringFilters, filterError, monitoringQuery, outstandingDownload, type Outstanding, type TimelineEntry } from "../src/utils/monitoring";
+import { emptyMonitoringFilters, filterError, historyDownload, monitoringQuery, outstandingDownload, type HistoryRow, type Outstanding, type TimelineEntry } from "../src/utils/monitoring";
 
 const payment = (id: string) => ({
   _id: id, paymentNumber: `PAY-${id}`, category: "DAILY" as const, status: "PENDING" as const, amount: 200, fromDate: "2026-01-02", toDate: "2026-01-02",
@@ -70,4 +72,43 @@ test("export: applied filters go to the server; the individual export is offered
   const html = renderToStaticMarkup(<ToastProvider><OutstandingPanel data={data} filtered={false} onOpen={() => {}} exportFile={one} /></ToastProvider>);
   assert.ok(html.includes(">Export Excel<") && !html.includes("mon-records"));
   assert.ok(readFileSync(new URL("../src/components/Monitoring.tsx", import.meta.url), "utf8").includes('label="Export Outstanding Excel"'));
+});
+
+test("workspace badge: Signage red, Roadshow black, white text; the saved type or its label", () => {
+  const html = (t: string | null) => renderToStaticMarkup(<WorkspaceBadge type={t} />);
+  assert.equal(html("SIGNAGE"), '<span class="type type-signage">Signage</span>');
+  assert.equal(html("Roadshow"), '<span class="type type-roadshow">Roadshow</span>');
+  assert.ok(!html(null).includes("type-"));
+  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.type \{[^}]*color: #fff;/);
+  assert.ok(css.includes(".type-signage { background: var(--red); }") && css.includes(".type-roadshow { background: #000; }"));
+  for (const f of ["PaymentQueue", "PaymentForms", "BulkApproveModal", "BulkEntryModal", "SuspenseTable"].map((x) => `settlement/${x}`).concat("RsaHistory", "RsaPayment", "DriverAdvance", "BulkPaymentModal", "OnRoadVehicles"))
+    assert.ok(readFileSync(new URL(`../src/components/${f}.tsx`, import.meta.url), "utf8").includes("<WorkspaceBadge"), f);
+});
+
+test("payment timeline: entries in the order given, with workspace, details, deductions and closing balance", () => {
+  const row = (x: Partial<HistoryRow>): HistoryRow => ({
+    _id: "1", type: "DAILY", typeLabel: "Daily Vehicle Payment", date: "2026-01-02", paymentNumber: "DVP-1", status: "COMPLETED", workspace: "SIGNAGE", projectName: "Alpha", clientName: null, projectCode: "10000001", trackupNumber: "JS-1", pifNumber: "PIF-1",
+    vehicleNo: "TN01", fromDate: "2026-01-02", toDate: "2026-01-02", gross: 200, deductions: [], deductionTotal: 0, amount: 200, closingBalance: null, paymentDate: "2026-01-02", paymentMode: "Cash", reference: "UTR-1", enteredBy: "RBP", remarks: null, ...x });
+  const items = [row({}), row({ _id: "2", type: "ADVANCE", typeLabel: "Driver Advance", date: "2026-01-05", paymentNumber: null, status: "RECORDED", amount: 500, gross: null }),
+    row({ _id: "3", type: "FINAL", typeLabel: "Final Driver Settlement", date: "2026-02-01", paymentNumber: "DSE-1", status: "APPROVED", workspace: "ROADSHOW", amount: -300, closingBalance: -300, deductionTotal: 1300, deductions: [{ label: "Suspense Amount", amount: 1300 }] })];
+  const html = renderToStaticMarkup(<PaymentTimeline data={{ items, summary: { entries: 3, paid: 200, closingBalance: 300, carriedForward: 0 } }} onOpen={() => {}} />);
+  assert.ok(html.indexOf("DVP-1") < html.indexOf("Driver Advance") && html.indexOf("Driver Advance") < html.indexOf("DSE-1"));
+  assert.equal(html.match(/<li class="mon-entry"/g)?.length, 3);
+  for (const v of ["type-signage", "type-roadshow", "Alpha", "10000001 · JS-1 · PIF-1", "TN01", "UTR-1", "Closing balance", "Suspense Amount", "Recorded", "Pending closing balance"]) assert.ok(html.includes(v), v);
+  assert.equal(html.match(/<button/g)?.length, 2, "only settlement payments open the payment details");
+  assert.ok(renderToStaticMarkup(<PaymentTimeline data={{ items: [], summary: { entries: 0, paid: 0, closingBalance: 0, carriedForward: 0 } }} onOpen={() => {}} />).includes("No payment entries yet"));
+});
+
+test("driver history: campaigns and payments are two tabs, campaigns first", () => {
+  const src = readFileSync(new URL("../src/components/Monitoring.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('("monitoring:tab", { tab: "campaigns" })') && src.includes('role="tablist"'));
+  assert.ok(src.includes('{tab === "campaigns" && <FilterBar') && src.includes('{tab === "payments" && <section'));
+});
+
+test("payment history exports: one driver, or all of them", () => {
+  assert.equal(historyDownload().path, "/monitoring/payments/export");
+  const one = historyDownload({ id: "d1", number: "DR-1" });
+  assert.equal(one.path, "/monitoring/drivers/d1/payments/export");
+  assert.match(one.filename, /^Payment_History_DR-1_\d{4}-\d{2}-\d{2}\.xlsx$/);
 });

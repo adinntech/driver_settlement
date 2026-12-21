@@ -10,7 +10,7 @@ import { releaseActiveAllotments } from "./allotment.core.js";
 import { istNowAt, joinLabel, type AvailabilityData } from "../validators/availability.validator.js";
 import { addDays, diffVehicle, type Change } from "../validators/vehicle.validator.js";
 import { kmAllowanceOf } from "../utils/kmAllowance.js";
-import { roadshowAllocation } from "../utils/features.js";
+import { isForeign } from "../utils/workspace.js";
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -158,9 +158,7 @@ export async function resolveApprovedProject(trackupIn: unknown, pifIn: unknown)
  * Returns an error when the entered Trackup / PIF cannot be linked. Nothing entered => the block passes through unlinked
  * (a draft may be incomplete; a final save is rejected by the validator).
  */
-export async function linkProject(input: any, prev?: unknown): Promise<{ input: any; error?: string }> {
-  const off = roadshowAllocation(input, prev);
-  if (off) return off;
+export async function linkProject(input: any): Promise<{ input: any; error?: string }> {
   if (!input || typeof input !== "object" || input.status !== "IN_USE") return { input };
   const p = input.project && typeof input.project === "object" ? input.project : {};
   const hasT = typeof p.trackupNumber === "string" && p.trackupNumber.trim();
@@ -243,7 +241,7 @@ export async function lookupApprovedProject(trackup: unknown, pif: unknown) {
  * changed silently. Returns vehicleId -> message.
  */
 export async function budgetReviewFlags(vehicles: any[]): Promise<Map<string, string>> {
-  const linked = vehicles.filter((v) => v.availability?.status === "IN_USE" && v.availability.project?.trackingVehicle);
+  const linked = vehicles.filter((v) => v.availability?.status === "IN_USE" && v.availability.project?.trackingVehicle && !isForeign(v.availability.project.projectType));
   const out = new Map<string, string>();
   if (!linked.length) return out;
   const budgets: any[] = await Budget.find({ vehicle: { $in: linked.map((v) => v.availability.project.trackingVehicle) } }).select("vehicle approvalStatus approvedVersion currentVersion").lean();

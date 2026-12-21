@@ -11,6 +11,7 @@ import { Driver } from "../models/Driver.js";
 import { User } from "../models/User.js";
 import { notifyUser } from "./notification.service.js";
 import { AppError } from "../utils/AppError.js";
+import { isForeign } from "../utils/workspace.js";
 
 /** Live work that would be stranded (a vehicle or driver stays busy, money stays unpaid) if the project disappeared. */
 async function blockers(ids: unknown[]): Promise<string[]> {
@@ -40,7 +41,7 @@ async function announce(d: any) {
     const users = await User.find().select("_id role").lean();
     for (const u of users)
       await notifyUser(u._id, {
-        type: "PROJECT_DELETED",
+        type: "PROJECT_DELETED", workspace: d.projectType,
         title: "Project deleted",
         message: `Project ${d.projectCode ?? "(no code)"} – ${d.clientName} has been deleted by RSOP.`,
         link: `/${String(u.role).toLowerCase()}`,
@@ -63,7 +64,7 @@ const summary = (d: any) => ({
 export async function deleteProject(id: string, actor: { id: string; username: string }) {
   if (!/^[a-f0-9]{24}$/i.test(id)) throw new AppError("Invalid tracking id", 400);
   const done: any = await DeletedProject.findOne({ projectIds: id }).lean();
-  if (done) {
+  if (done && !isForeign(done.projectType)) {
     await announce(done);
     return summary(done);
   }

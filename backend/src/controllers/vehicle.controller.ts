@@ -1,3 +1,4 @@
+import { AsyncResource } from "node:async_hooks";
 import type { NextFunction, Request, Response } from "express";
 import multer from "multer";
 import {
@@ -79,11 +80,12 @@ const uploader = multer({ storage: multer.memoryStorage(), limits: { fileSize: M
 
 /** Runs multer and turns its errors into the standard error response. */
 export const receiveFile = (req: Request, res: Response, next: NextFunction) =>
-  uploader(req, res, (err: unknown) => {
+  // multer calls back from the upload stream: bind() keeps the request's workspace
+  uploader(req, res, AsyncResource.bind((err: unknown) => {
     if (!err) return next();
     if ((err as { code?: string }).code === "LIMIT_FILE_SIZE") return next(new AppError("File is too large (maximum 10 MB)", 413));
     return next(new AppError("Invalid upload. Send one file in the \"file\" field", 400));
-  });
+  }));
 
 /** RBP uploads: ?category= picks the media folder (vehicle documents by default). */
 const RBP_FOLDERS: MediaFolder[] = ["vehicle-documents", "driver-licences", "allotment-changes"];

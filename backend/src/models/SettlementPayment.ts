@@ -1,5 +1,5 @@
 import mongoose, { Schema } from "mongoose";
-import { hideDeleted } from "./DeletedProject.js";
+import { hideDeleted, SHARED_PAYMENTS } from "./DeletedProject.js";
 
 /**
  * Driver settlement payments raised by RBP. Two separate categories share one approval queue:
@@ -126,6 +126,6 @@ for (const op of ["updateOne", "findOneAndUpdate", "updateMany", "deleteOne", "d
     throw new Error("Settlement payment history is immutable");
   });
 
-hideDeleted(paymentSchema, "project");
+hideDeleted(paymentSchema, "project", SHARED_PAYMENTS);
 export const SettlementPayment = mongoose.models.SettlementPayment ?? mongoose.model("SettlementPayment", paymentSchema);
 export const SettlementPaymentEvent = mongoose.models.SettlementPaymentEvent ?? mongoose.model("SettlementPaymentEvent", eventSchema);
