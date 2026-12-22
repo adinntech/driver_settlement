@@ -6,7 +6,7 @@ import { hideDeleted } from "./DeletedProject.js";
 export const ALLOTMENT_STATUSES = ["ACTIVE", "RELEASED", "CHANGED", "HISTORICAL"] as const;
 export type AllotmentStatus = (typeof ALLOTMENT_STATUSES)[number];
 export const ALLOTMENT_SOURCES = ["ALLOTMENT", "VEHICLE_FORM"] as const; // created from the Allotment tab / synced from the vehicle form
-export const ALLOTMENT_ACTIONS = ["ALLOTTED", "VEHICLE_CHANGED", "RELEASED", "EXTENDED", "DRIVER_ASSIGNED", "DRIVER_CHANGED", "DRIVER_RELEASED", "DRIVER_BANK_UPDATED"] as const;
+export const ALLOTMENT_ACTIONS = ["ALLOTTED", "VEHICLE_CHANGED", "RELEASED", "EXTENDED", "DRIVER_ASSIGNED", "DRIVER_CHANGED", "DRIVER_RELEASED", "DRIVER_BANK_UPDATED", "CAMPAIGN_HALTED", "CAMPAIGN_RESUMED"] as const;
 
 /**
  * One row per vehicle <-> project-vehicle assignment. A replacement creates a NEW row (linked through previousAllotment)
@@ -37,6 +37,7 @@ const allotmentSchema = new Schema(
     nextAvailableAt: { type: Date, default: null }, // optional: null = no automatic release
     remarks: String,
     status: { type: String, enum: ALLOTMENT_STATUSES, required: true, default: "ACTIVE" },
+    campaignState: { type: String, enum: ["ACTIVE", "HALTED"] }, // absent = running; HALTED while a CampaignHalt is open (see campaignHalt.service.ts)
     releasedAt: Date,
     releaseReason: String,
     source: { type: String, enum: ALLOTMENT_SOURCES, default: "ALLOTMENT" },

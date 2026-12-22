@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { AllotmentEvent, VehicleAllotment } from "../models/VehicleAllotment.js";
+import { excludedHaltRanges, subtractRanges } from "./campaignHalt.core.js";
 
 /**
  * Which days of the campaign each driver of a project vehicle worked, read from the append-only DRIVER_CHANGED events (nothing is
@@ -72,6 +73,9 @@ export async function driverPeriod(trackingVehicle: string, driver: string, camp
   const { fromDate, toDate } = camp;
   if (!fromDate || !toDate || !YMD.test(fromDate) || !YMD.test(toDate)) return null;
   const events = await changesOf(trackingVehicle);
-  if (!events.some((e) => String(e.details?.from?.driverId) === driver || String(e.details?.to?.driverId) === driver)) return null;
-  return summarise(splitPeriods(events, fromDate, toDate).get(driver) ?? [], !!camp.sundayHalt);
+  // halted days (Campaign Halt & Resume) are not worked days: they leave every driver's ranges, unless the same driver resumed with salary included
+  const halts = await excludedHaltRanges(trackingVehicle);
+  if (events.length ? !events.some((e) => String(e.details?.from?.driverId) === driver || String(e.details?.to?.driverId) === driver) : !halts.length) return null;
+  const own = events.length ? splitPeriods(events, fromDate, toDate).get(driver) ?? [] : [{ from: fromDate, to: toDate }];
+  return summarise(halts.length ? subtractRanges(own, halts) : own, !!camp.sundayHalt);
 }

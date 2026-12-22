@@ -369,7 +369,8 @@ export function AssignDriverModal({ target, onClose, onDone }: { target: DriverT
   );
 }
 
-export function ChangeDriverModal({ target, current, onClose, onDone }: { target: DriverTarget; current: AllotmentDriverRef; onClose: () => void; onDone: () => void }) {
+/** `resume`: the new-driver branch of Resume Campaign. Same form and rules; it posts to the resume route and the halted days settle who works when, so the change-day question is not asked. */
+export function ChangeDriverModal({ target, current, onClose, onDone, resume }: { target: DriverTarget; current: AllotmentDriverRef; onClose: () => void; onDone: () => void; resume?: boolean }) {
   const toast = useToast();
   const when = useActionDate("Driver change");
   const [pick, setPick] = useState<DriverPick>(() => emptyDriverPick());
@@ -403,8 +404,8 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
   }
   function review() {
     const e = validateChangeDriverForm({ ...f, driverId: d?._id ?? "" }, current.driverId);
-    if (!target.historical && !f.completedDay) e.push(`Say whether ${current.driverName} completed work on the day of the change`);
-    if (when.error) e.push(when.error);
+    if (!target.historical && !resume && !f.completedDay) e.push(`Say whether ${current.driverName} completed work on the day of the change`);
+    if (when.error && !resume) e.push(when.error);
     if (editingBank) e.push("Save or cancel the bank details before changing the driver");
     setErrors(e);
     if (!e.length) setConfirm(true);
@@ -414,8 +415,9 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
     inflight.current = true;
     setBusy(true);
     try {
-      await request(`/vehicle-allotments/${target._id}/change-driver`, "POST", { ...toChangeDriverPayload({ ...f, driverId: d._id }), ...when.body });
-      toast(`Driver changed: ${current.driverNumber} → ${d.driverNumber}`);
+      if (resume) await request(`/vehicle-allotments/${target._id}/resume`, "POST", { option: "NEW", ...toChangeDriverPayload({ ...f, driverId: d._id }) });
+      else await request(`/vehicle-allotments/${target._id}/change-driver`, "POST", { ...toChangeDriverPayload({ ...f, driverId: d._id }), ...when.body });
+      toast(resume ? `Campaign resumed with ${d.driverNumber}` : `Driver changed: ${current.driverNumber} → ${d.driverNumber}`);
       onDone();
     } catch (e) {
       setErrors([(e as Error).message]);
@@ -462,13 +464,13 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
       <Field label="Change Reason" req>
         <textarea rows={3} value={f.reason} maxLength={300} aria-label="Change Reason" onChange={(e) => setF((x) => ({ ...x, reason: e.target.value }))} placeholder="Why is the driver being changed?" />
       </Field>
-      <Field label={`Did ${current.driverName} complete work on the day of the change?`} req={!target.historical}>
+      {!resume && <Field label={`Did ${current.driverName} complete work on the day of the change?`} req={!target.historical}>
         <select value={f.completedDay ?? ""} aria-label="Completed work on the day of the change" onChange={(e) => setF((x) => ({ ...x, completedDay: e.target.value as "" | "YES" | "NO" }))}>
           <option value="">Select</option>
           <option value="YES">Yes: that day&apos;s salary is for {current.driverName}</option>
           <option value="NO">No: that day&apos;s salary is for the replacement driver</option>
         </select>
-      </Field>
+      </Field>}
       <Field label="Travel Amount Deduction">
         <input className="num-input" inputMode="decimal" value={f.travelAmountDeduction} placeholder="0" aria-label="Travel Amount Deduction" aria-invalid={!!validateDeduction(f.travelAmountDeduction)}
           onChange={(e) => setF((x) => ({ ...x, travelAmountDeduction: sanitizeDeduction(e.target.value) }))} />
@@ -491,10 +493,10 @@ export function ChangeDriverModal({ target, current, onClose, onDone }: { target
       <Field label="Additional Remarks">
         <textarea rows={2} value={f.remarks} maxLength={300} aria-label="Additional Remarks" onChange={(e) => setF((x) => ({ ...x, remarks: e.target.value }))} />
       </Field>
-      {when.field}
+      {!resume && when.field}
       <div className="actions-row">
         <button className="btn btn-outline" onClick={onClose}>Cancel</button>
-        <button className="btn btn-primary" onClick={review} disabled={uploading}>Change Driver</button>
+        <button className="btn btn-primary" onClick={review} disabled={uploading}>{resume ? "Resume with New Driver" : "Change Driver"}</button>
       </div>
     </Modal>
   );

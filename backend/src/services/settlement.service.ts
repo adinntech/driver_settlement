@@ -14,6 +14,7 @@ import { ENTRY_PAYMENT_MODES, PAYMENT_MODE_LABEL, SettlementPayment, SettlementP
 import { TrackingProject } from "../models/TrackingProject.js";
 import { AppError } from "../utils/AppError.js";
 import { pendingDriverChange } from "./driverChangeDeduction.js";
+import { assertHaltRules } from "./campaignHalt.core.js";
 import { clipRanges, driverPeriod, summarise, type DriverPeriod } from "./driverPeriods.js";
 import { kmAllowance } from "../utils/kmAllowance.js";
 import { TrackingVehicle } from "../models/TrackingVehicle.js";
@@ -565,6 +566,7 @@ export async function submitSettlement(category: PaymentCategory, tvId: string, 
   const period = await driverPeriod(tvId, refs.driver, camp);
   assertWorked(period, refs.driverName);
   const built = category === "DAILY" ? buildDaily(input, ctx.projectType, campaignFor(camp, period)) : buildFinal(input, camp, ctx.trackupNumber, period);
+  await assertHaltRules(tvId, category, built.fromDate, built.toDate);
   const same: any = await SettlementPayment.findOne({ idempotencyKey: built.key }).lean();
   if (same) {
     if (String(same.trackingVehicle) !== tvId || same.category !== category) throw new AppError("This submission key was already used", 409);
@@ -630,6 +632,7 @@ export async function resubmitSettlement(id: string, input: unknown, username: s
     throw new AppError("The driver or allotment of this project vehicle has changed since this entry; create a new entry instead", 409);
   const body = { ...(input && typeof input === "object" ? input : {}), idempotencyKey: `resubmit-${id}-${p.version + 1}` };
   const built = p.category === "DAILY" ? buildDaily(body, p.projectType, campaignFor(camp, period), { fromDate: p.fromDate, toDate: p.toDate }) : buildFinal(body, camp, p.trackupNumber, period);
+  await assertHaltRules(String(p.trackingVehicle), p.category, built.fromDate, built.toDate);
   let upd: any;
   try {
     upd = await withLock(payLock(p.category, String(p.trackingVehicle), String(p.driver)), () => referenceGate(String(p.trackingVehicle), async () => {
