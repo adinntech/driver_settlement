@@ -35,3 +35,21 @@ export function inYmdRange(value: string, from: string, to: string): boolean {
 export function addDaysYmd(ymd: string, days: number): string {
   return new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
+
+/** "2027-01-05" -> "05-01-2027" (the user-facing format). Anything that is not a plain YYYY-MM-DD is returned as it is. */
+export function dmy(ymd: string | null | undefined): string {
+  return typeof ymd === "string" && YMD.test(ymd) ? `${ymd.slice(8, 10)}-${ymd.slice(5, 7)}-${ymd.slice(0, 4)}` : ymd ?? "";
+}
+
+/**
+ * A date typed or pasted by a user -> "YYYY-MM-DD", or null when it is not a real date. DD-MM-YYYY is the format (day first, so
+ * 05-01-2027 is 5 January); the unambiguous YYYY-MM-DD is also accepted. Other layouts (05/01/2027, 1/5/27, month names) are refused
+ * so a day and a month can never be swapped silently.
+ */
+export function parseUserDate(text: unknown): string | null {
+  if (typeof text !== "string") return null;
+  const t = text.trim();
+  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(t);
+  const ymd = m ? `${m[3]}-${m[2]}-${m[1]}` : t;
+  return isYmd(ymd) ? ymd : null;
+}

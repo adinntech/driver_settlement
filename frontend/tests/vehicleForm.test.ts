@@ -10,7 +10,7 @@ import { dataEntry } from "../src/utils/dataEntry";
 
 dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
-const NOW = new Date("2026-11-23T05:00:00Z"); // 23-Nov-2026 IST
+const NOW = new Date("2026-11-23T05:00:00Z"); // 23-11-2026 IST
 const ok = (over: Partial<VForm> = {}): VForm => ({
   ...emptyForm(NOW), vehicleNo: "TN58BM6554", make: "Tata", model: "Ace", yearOfManufacture: "2022",
   purchaseDate: "2022-06-15", currentRunning: "1200", totalRunning: "45000", ...over,
@@ -132,8 +132,8 @@ test("document status badges and history value formatting never show undefined",
   assert.equal(docStatus("2026-12-23", NOW), "EXPIRING_SOON");
   assert.equal(docStatus("2026-12-24", NOW), "VALID");
   assert.equal(fmtValue("make", null), "—");
-  assert.equal(fmtValue("oilTopUpOn", "2026-10-01"), "01-Oct-2026");
-  assert.equal(fmtValue("fc", [{ nextRenewalDate: "2026-12-31", attachment: { name: "fc.pdf" } }, { nextRenewalDate: "2027-01-01", attachment: null }]), "renewal 31-Dec-2026, fc.pdf; renewal 01-Jan-2027");
+  assert.equal(fmtValue("oilTopUpOn", "2026-10-01"), "01-10-2026");
+  assert.equal(fmtValue("fc", [{ nextRenewalDate: "2026-12-31", attachment: { name: "fc.pdf" } }, { nextRenewalDate: "2027-01-01", attachment: null }]), "renewal 31-12-2026, fc.pdf; renewal 01-01-2027");
   assert.equal(fmtValue("fc", []), "—");
   assert.equal(fmtValue("insurance", [{}]), "—");
   assert.ok(!/undefined|\[object/.test(fmtValue("fc", [{ attachment: {} }])));

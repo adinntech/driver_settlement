@@ -12,7 +12,7 @@ import {
 } from "../src/utils/allotment";
 
 const noop = () => {};
-const NOW = new Date("2026-11-24T06:30:00Z"); // 24-Nov-2026 12:00 IST
+const NOW = new Date("2026-11-24T06:30:00Z"); // 24-11-2026 12:00 IST
 const drv = (over: Partial<AvailableDriver> = {}): AvailableDriver => ({ _id: "d".repeat(24), driverNumber: "DR-4821", driverName: "Murugan K", driverType: "ACTING_DRIVER", mobileNumber: "+91 9876543210", ...over });
 const d2 = drv({ _id: "e".repeat(24), driverNumber: "DR-7310", driverName: "Selvam R", driverType: "COMPANY_DRIVER", mobileNumber: "+91 9000011111" });
 const okForm = (over: Partial<AllotForm> = {}): AllotForm => ({
@@ -164,7 +164,7 @@ test("detail without a driver: 'Driver Not Assigned' and an Assign Driver action
 
 test("detail with a driver: number, name, type, mobile, assigned date/time, live driver status; Change Driver and View Driver Details", () => {
   const html = renderToStaticMarkup(<Body d={detail({ driver: assignedDriver })} onAssign={noop} onChangeDriver={noop} />);
-  for (const v of ["DR-4821", "Murugan K", "Acting Driver", "+91 9876543210", "Driver Assigned", "24-Nov-2026, 10:00 AM", "RBP", "Driver Status", "In Use – Another Project", "Change Driver", "View Driver Details", `href="/rbp/drivers/view?id=${"d".repeat(24)}"`])
+  for (const v of ["DR-4821", "Murugan K", "Acting Driver", "+91 9876543210", "Driver Assigned", "24-11-2026, 10:00 AM", "RBP", "Driver Status", "In Use – Another Project", "Change Driver", "View Driver Details", `href="/rbp/drivers/view?id=${"d".repeat(24)}"`])
     assert.ok(html.includes(v), v);
   assert.ok(!html.includes(">Assign Driver<")); // it already has one
   // project and vehicle information are still all there

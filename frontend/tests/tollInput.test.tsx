@@ -23,7 +23,7 @@ test("TollPlazaInput: an accessible combobox that keeps the typed value (manual 
 test("DateInput: a saved value outside min / max is kept and flagged, never rewritten", () => {
   const html = renderToStaticMarkup(<DateInput value="2026-11-20" min="2026-12-01" max="2026-12-10" onChange={noop} aria-label="On Road Date" />);
   assert.match(html, /is-invalid/);
-  assert.match(html, /20-Nov-2026/);
+  assert.match(html, /20-11-2026/);
   const ok = renderToStaticMarkup(<DateInput value="2026-12-05" min="2026-12-01" max="2026-12-10" onChange={noop} aria-label="On Road Date" />);
   assert.doesNotMatch(ok, /is-invalid/);
 });

@@ -235,6 +235,64 @@ test("driver duplicates: Old Driver Code, phone and vehicle number are unique on
   assert.match((await upload("/vehicles/import/preview", await book("Vehicles", VEHICLE_COLUMNS, [vRow({ vehicleNo: "TN58AA0001" })]), t.rbp)).body.data.rows[0].errors.join(), /already exists/);
 });
 
+test("import dates: DD-MM-YYYY text, Excel date cells and serial numbers are read day first; other layouts are refused; saved as YYYY-MM-DD in both workspaces", async () => {
+  const t = await T();
+  const roadshow = await (async () => {
+    const r = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "RBP", username: "RBP", password: "123123", workspace: "ROADSHOW" }) });
+    return ((await r.json()) as any).data.token as string;
+  })();
+  assert.ok(roadshow);
+  // the template says DD-MM-YYYY and its samples are in that format
+  const { importTemplate } = await import("../src/services/bulkImport.service.js");
+  for (const kind of ["vehicles", "drivers"] as const) {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await importTemplate(kind)).buffer as any);
+    const dates = (kind === "vehicles" ? VEHICLE_COLUMNS : DRIVER_COLUMNS).filter((c) => c.kind === "date");
+    assert.ok(dates.length > 0);
+    const ws = wb.worksheets[0];
+    for (const c of dates) assert.match(c.format, /DD-MM-YYYY/, c.header);
+    for (const row of [2, 3]) ws.getRow(row).eachCell((cell) => assert.ok(!/^\d{4}-\d{2}-\d{2}$/.test(String(cell.value ?? "")), `${kind} sample row ${row} is not ISO`));
+    assert.match(String(wb.getWorksheet("Instructions")!.getCell("A4").value), /DD-MM-YYYY/);
+  }
+
+  for (const [label, token, vno, mobile] of [["signage", t.rbp, "TN58DT0001", "9300000001"], ["roadshow", roadshow, "TN58DT0002", "9300000002"]] as const) {
+    await Vehicle.deleteMany({ vehicleNo: vno });
+    await Driver.deleteMany({ mobileDigits: mobile });
+    const dates = [
+      // text DD-MM-YYYY, an Excel date cell (carries no zone: the calendar day is kept), an Excel serial number
+      { purchase: "05-01-2022", oil: new Date(Date.UTC(2026, 11, 22)), grease: 46_387, check: "31-12-2026", insurance: "01-01-2027" },
+    ][0];
+    const v = await book("Vehicles", VEHICLE_COLUMNS, [vRow({ vehicleNo: vno, purchaseDate: dates.purchase, oilTopUpOn: dates.oil, greasePackingOn: dates.grease, generalCheckUpOn: dates.check, "doc:insurance": dates.insurance })]);
+    const pre = (await upload("/vehicles/import/preview", v, token)).body.data;
+    assert.deepEqual(pre.rows[0].errors, [], label);
+    assert.equal((await upload("/vehicles/import", v, token)).status, 201, label);
+    const saved: any = await Vehicle.findOne({ vehicleNo: vno }).lean();
+    // 46387 is the Excel serial of 31-12-2026
+    assert.deepEqual([saved.purchaseDate, saved.oilTopUpOn, saved.greasePackingOn, saved.generalCheckUpOn, saved.insurance[0].nextRenewalDate], ["2022-01-05", "2026-12-22", "2026-12-31", "2026-12-31", "2027-01-01"], label);
+
+    const d = await book("Drivers", DRIVER_COLUMNS, [dRow({ driverName: `Dated ${label}`, mobileNumber: mobile, licenceNumber: `TN0120110${mobile}`, licenceExpiryDate: "05-01-2031" })]);
+    assert.equal((await upload("/drivers/import", d, token)).status, 201, label);
+    assert.equal(((await Driver.findOne({ mobileDigits: mobile }).lean()) as any).licenceExpiryDate, "2031-01-05", label);
+  }
+
+  // refused: slashes, 2-digit years, month names, impossible days; each names the column and the expected format
+  const bad = await book("Vehicles", VEHICLE_COLUMNS, [
+    vRow({ vehicleNo: "TN58DT0003", purchaseDate: "05/01/2022" }),
+    vRow({ vehicleNo: "TN58DT0004", purchaseDate: "31-02-2022" }),
+    vRow({ vehicleNo: "TN58DT0005", oilTopUpOn: "5 Jan 2026" }),
+    vRow({ vehicleNo: "TN58DT0006", purchaseDate: "15-06-2022" }),
+  ]);
+  const pre = (await upload("/vehicles/import/preview", bad, t.rbp)).body.data;
+  assert.deepEqual(pre.rows.map((r: any) => r.status), ["ERROR", "ERROR", "ERROR", "VALID"]);
+  assert.match(pre.rows[0].errors.join(), /Purchase Date: "05\/01\/2022" is not a valid date; use DD-MM-YYYY/);
+  assert.match(pre.rows[1].errors.join(), /Purchase Date: "31-02-2022"/);
+  assert.match(pre.rows[2].errors.join(), /Oil Top Up On: "5 Jan 2026"/);
+  assert.ok(pre.rows.slice(0, 3).every((r: any) => !r.errors.some((e: string) => /YYYY-MM-DD/.test(e))), "no duplicate generic message");
+  // ISO text from older files still imports
+  const iso = await book("Vehicles", VEHICLE_COLUMNS, [vRow({ vehicleNo: "TN58DT0007", purchaseDate: "2022-06-15" })]);
+  assert.deepEqual((await upload("/vehicles/import/preview", iso, t.rbp)).body.data.rows[0].errors, []);
+});
+
 test("import file checks: not xlsx, missing required columns, empty sheet, oversized row count", async () => {
   const t = await T();
   const txt = await upload("/drivers/import/preview", Buffer.from("name,mobile\nA,1"), t.rbp, "drivers.csv");

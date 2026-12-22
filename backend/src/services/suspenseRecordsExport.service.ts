@@ -20,9 +20,8 @@ export interface SuspenseHead { client: string; vertical: string; project: strin
 
 const TITLE = "Suspense Amount (daily payments with Reference No. / UTR)";
 const EMPTY = "No daily payment with a Reference No. / UTR is recorded for this driver on this vehicle.";
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** dd-Mon-yyyy, as the app shows dates */
-const fmtDate = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s.slice(8)}-${MONTHS[Number(s.slice(5, 7)) - 1]}-${s.slice(0, 4)}` : s || "—");
+/** dd-mm-yyyy, as the app shows dates */
+const fmtDate = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s.slice(8)}-${s.slice(5, 7)}-${s.slice(0, 4)}` : s || "—");
 /** The PDF's standard font has no ₹ glyph, so amounts print as "Rs." with Indian grouping. */
 const rs = (n: number) => `${n < 0 ? "-" : ""}Rs. ${new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(n))}`;
 const context = (h: SuspenseHead): [string, string][] => [
@@ -130,7 +129,7 @@ export async function renderSuspenseExcel(head: SuspenseHead, rows: SuspenseRow[
     const isDate = /^\d{4}-\d{2}-\d{2}$/.test(r.date);
     const row = ws.getRow(n);
     row.values = [r.source, isDate ? new Date(`${r.date}T00:00:00Z`) : r.date, r.description, r.amount];
-    if (isDate) row.getCell(2).numFmt = "dd-mmm-yyyy";
+    if (isDate) row.getCell(2).numFmt = "dd-mm-yyyy";
     row.getCell(3).alignment = { wrapText: true, vertical: "top" };
     row.getCell(4).numFmt = MONEY;
     n++;

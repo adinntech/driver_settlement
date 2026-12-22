@@ -69,7 +69,7 @@ test("complete, partial and legacy-bad records: exact values, real dates, blanks
   assert.equal(full.getCell(col("Vehicle No")).value, "TN58AA3735");
   assert.equal(full.getCell(col("Y.O.M")).value, 2011);
   assert.equal(ymd(full.getCell(col("Purchase Date")).value), "2011-03-10");
-  assert.equal(full.getCell(col("Purchase Date")).numFmt, "dd-mmm-yyyy");
+  assert.equal(full.getCell(col("Purchase Date")).numFmt, "dd-mm-yyyy");
   assert.equal(full.getCell(col("Current Running")).value, 0, "a real 0 stays 0");
   assert.equal(full.getCell(col("Total Running")).value, 1250);
   assert.equal(ymd(full.getCell(col("Fc")).value), "2026-11-05", "latest renewal date of the document");

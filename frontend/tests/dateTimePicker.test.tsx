@@ -21,19 +21,19 @@ test("12 hour AM/PM conversion round-trips every minute of the day", () => {
 });
 
 test("saved values show as one date-time, exactly as stored (no timezone shift)", () => {
-  assert.equal(displayDateTime("2026-11-28", "10:27"), "28-Nov-2026, 10:27 AM");
-  assert.equal(displayDateTime("2026-11-28", "00:00"), "28-Nov-2026, 12:00 AM");
-  assert.equal(displayDateTime("2026-11-28", ""), "28-Nov-2026, --:-- --");
+  assert.equal(displayDateTime("2026-11-28", "10:27"), "28-11-2026, 10:27 AM");
+  assert.equal(displayDateTime("2026-11-28", "00:00"), "28-11-2026, 12:00 AM");
+  assert.equal(displayDateTime("2026-11-28", ""), "28-11-2026, --:-- --");
   assert.equal(displayDateTime("", ""), "");
   const html = renderToStaticMarkup(<DateTimePicker date="2026-11-28" time="23:45" onChange={noop} label="Expected release" />);
-  assert.ok(html.includes("28-Nov-2026, 11:45 PM") && html.includes('aria-label="Expected release date and time: 28-Nov-2026, 11:45 PM"'));
+  assert.ok(html.includes("28-11-2026, 11:45 PM") && html.includes('aria-label="Expected release date and time: 28-11-2026, 11:45 PM"'));
   assert.equal((html.match(/<button/g) ?? []).length, 1); // one combined control
   assert.ok(!html.includes('type="time"'));
 });
 
 test("date-only fields are unchanged", () => {
   const html = renderToStaticMarkup(<DateInput value="2026-11-28" onChange={noop} aria-label="Campaign Start Date" />);
-  assert.ok(html.includes(">28-Nov-2026<") && !html.includes("AM") && !html.includes("ui-datetime"));
+  assert.ok(html.includes(">28-11-2026<") && !html.includes("AM") && !html.includes("ui-datetime"));
 });
 
 test("no screen keeps a separate time input", () => {

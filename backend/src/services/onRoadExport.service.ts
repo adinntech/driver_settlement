@@ -7,8 +7,7 @@ import { verticalLabel } from "../utils/vertical.js";
 import { listOnRoadVehicles, type OnRoadQuery } from "./onRoad.service.js";
 
 // the same wording and date formats as the On Road Vehicles table
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const day = (ymd: unknown) => (typeof ymd === "string" && /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? `${ymd.slice(8)}-${MONTHS[Number(ymd.slice(5, 7)) - 1]}-${ymd.slice(0, 4)}` : "—");
+const day = (ymd: unknown) => (typeof ymd === "string" && /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? `${ymd.slice(8)}-${ymd.slice(5, 7)}-${ymd.slice(0, 4)}` : "—");
 const moment = (at: unknown) => {
   if (!at) return "—";
   const ist = new Date(new Date(at as string).getTime() + 5.5 * 3600_000).toISOString();

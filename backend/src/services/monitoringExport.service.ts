@@ -14,7 +14,7 @@ import { addProjectCodes } from "../middleware/projectCodes.js";
 const STATUS = { PENDING: "Pending Approval", APPROVED: "Approved" } as Record<string, string>;
 const NOT_RECORDED = "Not recorded";
 const MONEY = '"₹" #,##0.00';
-const DATE = "dd-mmm-yyyy";
+const DATE = "dd-mm-yyyy";
 const FONT = "Arial";
 const thin = { style: "thin" as const, color: { argb: "FFD3D3D3" } };
 const border = { top: thin, left: thin, bottom: thin, right: thin };

@@ -118,7 +118,7 @@ test("activity summary: role-specific labels, missing entries hidden, old decisi
   for (const l of ["Budget Created", "Last Edited", "Last Submitted", "Last Resubmitted", "Last Rejected"]) assert.ok(rbp.includes(l), l);
   assert.ok(!rbp.includes("Last Approved")); // never happened
   assert.ok(rbp.includes("earlier decision")); // not shown as the current state
-  assert.ok(rbp.includes("23-Nov-2026, 01:00 PM")); // 07:30 UTC in IST
+  assert.ok(rbp.includes("23-11-2026, 01:00 PM")); // 07:30 UTC in IST
   const rsom = renderToStaticMarkup(<ActivitySummary activity={a} role="RSOM" />);
   for (const l of ["Submitted for Approval", "Resubmitted", "Rejected"]) assert.ok(rsom.includes(l), l);
   const legacy = renderToStaticMarkup(<ActivitySummary activity={{ ...a, createdAt: null, lastEdited: null, lastSubmitted: null, lastResubmitted: null, lastRejected: null }} role="RBP" />);

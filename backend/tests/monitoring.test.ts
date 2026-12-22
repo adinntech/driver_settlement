@@ -197,6 +197,9 @@ test("export, all drivers: outstanding only, once each, totals match, saved reas
     ["Toll: NH 44 toll", 250, 0, "Pending Approval", "Alpha", "PIF-Alpha", "TN02BB0002"]);
   assert.equal(x.details.rows.find((r) => r["Payment Reference Number"] === "T-3")!["Reason / Payment Purpose"], "Not recorded");
   assert.ok(toll["Campaign Start Date"] instanceof Date && x.details.ws.getCell(x.details.at + 1, 24).numFmt.includes("₹"));
+  const dateCol = (h: string) => x.details.ws.getRow(x.details.at).values.indexOf(h) as number;
+  for (const h of ["Campaign Start Date", "Campaign End Date", "Payment Period From", "Payment Period To"])
+    assert.equal(x.details.ws.getCell(x.details.at + 1, dateCol(h)).numFmt, "dd-mm-yyyy", h); // dates are real Excel dates shown DD-MM-YYYY
   assert.deepEqual([x.details.ws.views[0].state, !!x.details.ws.autoFilter], ["frozen", true]);
   assert.deepEqual(x.summary.rows.map((r) => [r["Driver Name"], r["Campaign Count"], r["Outstanding Records"]]), [["Mani", 1, 1], ["Ravi", 2, 3]]);
   const alpha = x.campaigns.rows.find((r) => r["Campaign Name"] === "Alpha")!;

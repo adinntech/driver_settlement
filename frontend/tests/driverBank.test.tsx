@@ -154,7 +154,7 @@ const detail: AllotmentDetailData = {
 
 test("allotment detail lists every driver change with previous / replacement driver, reason, Travel Amount Deduction, time and user", () => {
   const html = renderToStaticMarkup(<Body d={detail} />);
-  for (const v of ["Driver changes", 'data-section="driver-changes"', "Previous Driver", "Replacement Driver", "DR-1234 · First F", "DR-5678 · Second S", "Driver replacement — from Salem", "Travel Amount Deduction", "proof.pdf", "RBP", "24-Nov-2026, 11:30 AM"])
+  for (const v of ["Driver changes", 'data-section="driver-changes"', "Previous Driver", "Replacement Driver", "DR-1234 · First F", "DR-5678 · Second S", "Driver replacement — from Salem", "Travel Amount Deduction", "proof.pdf", "RBP", "24-11-2026, 11:30 AM"])
     assert.ok(html.includes(v), v);
   assert.ok(html.includes(`data-deduction="true">₹500.00`), "500 shown in the app currency format");
   assert.ok(html.includes(`data-deduction="true">₹0.00`), "older changes without a deduction show 0");

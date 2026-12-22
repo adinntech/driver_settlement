@@ -141,7 +141,7 @@ test("edit restores every saved value; view shows the complete details", () => {
   assert.match(html, /value="ACTING_DRIVER"[^>]*checked=""|checked=""[^>]*value="ACTING_DRIVER"/);
   assert.ok(html.includes('href="http://x/files/k"')); // V opens the attachment
   const view = renderToStaticMarkup(<DriverDetails d={driver} />);
-  for (const v of ["DR-4821", "Murugan K", "Acting Driver", "+91 9876543210", "Anna Nagar", "123456789012", "SBIN0001234", "SBI", "TN07 20110012345", "LMV", "20-May-2030", "licence.pdf", "Active", "RBP"]) assert.ok(view.includes(v), v);
+  for (const v of ["DR-4821", "Murugan K", "Acting Driver", "+91 9876543210", "Anna Nagar", "123456789012", "SBIN0001234", "SBI", "TN07 20110012345", "LMV", "20-05-2030", "licence.pdf", "Active", "RBP"]) assert.ok(view.includes(v), v);
   assert.ok(!view.includes("undefined"));
   assert.equal(fromDriver({}).status, "ACTIVE"); // old / empty records load safely
 });

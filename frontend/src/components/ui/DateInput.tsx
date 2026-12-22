@@ -7,7 +7,7 @@ import { campaignBound } from "../../utils/dataEntry";
 
 /**
  * Drop-in replacement for <input type="date">: the value stays "YYYY-MM-DD" (or ""), onChange(e) gets e.target.value, and
- * min / max / disabled / readOnly / required behave like the native input. Shows the app's date format (22-Oct-2026), a calendar
+ * min / max / disabled / readOnly / required behave like the native input. Shows the app's date format (22-10-2026, DD-MM-YYYY), a calendar
  * popover with month / year views, today marker, disabled out-of-range days, Clear and Today, and full keyboard support.
  */
 export interface DateInputProps {
@@ -46,7 +46,7 @@ const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m + 1, 0)).getUTCD
 export const todayIst = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
 export const displayDate = (s?: string) => {
   const p = parse(s);
-  return p ? `${pad(p.d)}-${MONTHS[p.m]}-${p.y}` : "";
+  return p ? `${pad(p.d)}-${pad(p.m + 1)}-${p.y}` : "";
 };
 const addDays = (s: string, n: number) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const addMonths = (s: string, n: number) => {
@@ -65,11 +65,11 @@ export const to12 = (t?: string) => {
   return { h: h % 12 || 12, m: Number(t.slice(3)), ap: h < 12 ? "AM" : "PM" };
 };
 export const to24 = (h: number, m: number, ap: string) => `${pad((h % 12) + (ap === "PM" ? 12 : 0))}:${pad(m)}`;
-/** "28-Nov-2026, 10:27 AM"; a missing half is shown as such. "" when both are empty. */
+/** "28-11-2026, 10:27 AM"; a missing half is shown as such. "" when both are empty. */
 export const displayDateTime = (date?: string, time?: string) => {
   const t = to12(time);
   if (!parse(date) && !t) return "";
-  return `${displayDate(date) || "dd-mmm-yyyy"}, ${t ? `${pad(t.h)}:${pad(t.m)} ${t.ap}` : "--:-- --"}`;
+  return `${displayDate(date) || "dd-mm-yyyy"}, ${t ? `${pad(t.h)}:${pad(t.m)} ${t.ap}` : "--:-- --"}`;
 };
 const fakeEvent = (value: string) =>
   ({ target: { value }, currentTarget: { value }, preventDefault() {}, stopPropagation() {} }) as unknown as ChangeEvent<HTMLInputElement>;
@@ -79,7 +79,7 @@ export default function DateInput(props: DateInputProps) {
   const min = campaignBound(props.min); // data entry mode: every calendar is unbounded
   const max = campaignBound(props.max);
   const withTime = !!onDateTime;
-  const placeholder = props.placeholder ?? (withTime ? "dd-mmm-yyyy, --:-- --" : "dd-mmm-yyyy");
+  const placeholder = props.placeholder ?? (withTime ? "dd-mm-yyyy, --:-- --" : "dd-mm-yyyy");
   const shown = withTime ? displayDateTime(value, time) : value ? displayDate(value) : "";
   const t12 = to12(time);
   const [open, setOpen] = useState(false);

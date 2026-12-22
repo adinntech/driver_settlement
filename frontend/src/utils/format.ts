@@ -1,25 +1,23 @@
 const TZ = "Asia/Kolkata";
 
-/** Stored UTC timestamp -> "23-Nov-2026, 10:30 AM" in IST. */
+/** Stored UTC timestamp -> "23-11-2026, 10:30 AM" in IST. */
 export function formatDateTime(iso: string | undefined | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   const date = new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit", month: "short", year: "numeric", timeZone: TZ,
-  }).format(d).replace(/ /g, "-");
+    day: "2-digit", month: "2-digit", year: "numeric", timeZone: TZ,
+  }).format(d).replace(/\//g, "-");
   const time = new Intl.DateTimeFormat("en-US", {
     hour: "2-digit", minute: "2-digit", hour12: true, timeZone: TZ,
   }).format(d);
   return `${date}, ${time}`;
 }
 
-/** "2026-10-22" -> "22-Oct-2026" (no timezone shift). */
+/** "2026-10-22" -> "22-10-2026": the app's date format is DD-MM-YYYY, day first (no timezone shift). */
 export function formatDate(ymd: string | undefined | null): string {
   if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return "—";
-  const [y, m, d] = ymd.split("-").map(Number);
-  const mon = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m - 1];
-  return `${String(d).padStart(2, "0")}-${mon}-${y}`;
+  return `${ymd.slice(8, 10)}-${ymd.slice(5, 7)}-${ymd.slice(0, 4)}`;
 }
 
 export const formatInr = (n: number | null | undefined): string =>

@@ -35,7 +35,7 @@ test("expanding a row shows its complete details right under it with a Collapse 
   assert.equal((html.match(/data-section="payment-detail-body"/g) ?? []).length, 1);
   assert.match(html, /aria-expanded="true"/);
   assert.ok(html.includes(`id="pay-${a._id}"`) && html.includes(`aria-controls="pay-${a._id}"`));
-  for (const v of ["Payment Number", "Trackup Number", "JS-69478/2026-27", "PIF Number", "PIF-92359", "Client / Billing Name", "Aavin", "Campaign Period", "29-Nov-2026 – 13-Dec-2026", "DR-9838 · sathish kumar", "Food Allowance", "Salary Advance",
+  for (const v of ["Payment Number", "Trackup Number", "JS-69478/2026-27", "PIF Number", "PIF-92359", "Client / Billing Name", "Aavin", "Campaign Period", "29-11-2026 – 13-12-2026", "DR-9838 · sathish kumar", "Food Allowance", "Salary Advance",
     "Expenses (added)", "Deductions", "Diesel entries", "Expenses", "Fleet Balance", "sdfds", "Total Payable", "Status", "Entered"]) assert.ok(html.includes(v), v);
   // the detail row sits directly after its own row (before the next payment)
   assert.ok(html.indexOf(`id="pay-${a._id}"`) < html.indexOf("PAY-000002/2026-27"));

@@ -122,8 +122,8 @@ test("history table: columns, correct amounts, IST timestamps, View Details, lat
   const items = [row(2, { workingDays: 5, perDaySalary: 400, eligibleAdvanceAmount: 2000, finalAdvanceAmount: 1000, submittedAt: "2026-11-25T09:15:00.000Z", submittedBy: "RBP" }), row(1)];
   const html = renderToStaticMarkup(<AdvanceHistoryTable items={items} total={2} page={1} limit={10} onPage={noop} onView={noop} />);
   for (const h of ["Date &amp; Time", "Working Days", "Per Day Salary", "Eligible Amount", "Advance Amount", "Submitted By", "Actions"]) assert.ok(html.includes(`<th>${h}</th>`), h);
-  for (const v of ["₹400.00", "₹2,000.00", "₹1,000.00", "₹370.00", "₹3,700.00", "₹1,500.00", "25-Nov-2026, 02:45 PM", "24-Nov-2026, 10:00 AM", "RBP"]) assert.ok(html.includes(v), v);
-  assert.ok(html.indexOf("25-Nov-2026") < html.indexOf("24-Nov-2026")); // order preserved: newest on top
+  for (const v of ["₹400.00", "₹2,000.00", "₹1,000.00", "₹370.00", "₹3,700.00", "₹1,500.00", "25-11-2026, 02:45 PM", "24-11-2026, 10:00 AM", "RBP"]) assert.ok(html.includes(v), v);
+  assert.ok(html.indexOf("25-11-2026") < html.indexOf("24-11-2026")); // order preserved: newest on top
   assert.equal((html.match(/View Details/g) ?? []).length, 2);
   assert.ok(html.includes("2 advance(s) · page 1 of 1") && !html.includes("undefined") && !html.includes("NaN"));
 });
@@ -142,7 +142,7 @@ test("history empty state, and pagination controls follow the server totals", ()
 
 test("advance details show the full record including the salary snapshot, half amount and rounding", () => {
   const html = renderToStaticMarkup(<AdvanceDetail a={row(1)} onClose={noop} />);
-  for (const v of ["Advance Details", "DR-4821", "Murugan K", "Submitted By", "RBP", "24-Nov-2026, 10:00 AM", "Overall Working Days", "Per Day Salary (used)", "₹370.00", "Eligible Advance Amount", "₹3,700.00", "Half of Eligible Amount", "₹1,850.00", "Down to ₹500", "Final Advance Amount", "₹1,500.00"])
+  for (const v of ["Advance Details", "DR-4821", "Murugan K", "Submitted By", "RBP", "24-11-2026, 10:00 AM", "Overall Working Days", "Per Day Salary (used)", "₹370.00", "Eligible Advance Amount", "₹3,700.00", "Half of Eligible Amount", "₹1,850.00", "Down to ₹500", "Final Advance Amount", "₹1,500.00"])
     assert.ok(html.includes(v), v);
   // a later salary change does not alter what an old record displays: it only ever shows its own snapshot
   const later = renderToStaticMarkup(<AdvanceDetail a={row(1, { perDaySalary: 370 })} onClose={noop} />);

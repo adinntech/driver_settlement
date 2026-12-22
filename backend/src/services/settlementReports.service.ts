@@ -139,7 +139,7 @@ export async function vehicleMisRows(q: ReportQuery) {
 }
 
 /** Workbook laid out like the reference VehicleMISReport.xls: narrow spacer column A, merged bold title, spacer row,
- *  bold centred wrapped header with thin borders, Arial 10 data with thin borders, dd-MMM-yyyy dates. */
+ *  bold centred wrapped header with thin borders, Arial 10 data with thin borders, dd-mm-yyyy dates. */
 export async function vehicleMisWorkbook(rows: Awaited<ReturnType<typeof vehicleMisRows>>): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = `${config.companyName} Driver Settlement`;
@@ -177,7 +177,7 @@ export async function vehicleMisWorkbook(rows: Awaited<ReturnType<typeof vehicle
       const v = r[c.key];
       if (c.kind === "date") {
         cell.value = v ? new Date(`${v}T00:00:00Z`) : null; // real Excel date; blank when not recorded
-        cell.numFmt = "dd-mmm-yyyy";
+        cell.numFmt = "dd-mm-yyyy";
       } else if (c.kind === "int") {
         cell.value = v === "" ? null : v;
         cell.numFmt = "0";
@@ -331,10 +331,10 @@ export async function reportWorkbook(kind: string, q: ReportQuery): Promise<{ na
 const LOGO = fileURLToPath(new URL("../../assets/adinn-logo.png", import.meta.url)); // transparent, cropped only (aspect ratio kept)
 const num2 = (n: unknown) => (Number(n) || 0).toFixed(2);
 const plain = (n: unknown) => String(Math.round((Number(n) || 0) * 100) / 100);
-const dmySlash = (d: Date | string | null | undefined) => {
+const dmyIst = (d: Date | string | null | undefined) => {
   if (!d) return "";
   const x = new Date(new Date(d).getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
-  return `${x.slice(8, 10)}/${x.slice(5, 7)}/${x.slice(0, 4)}`;
+  return `${x.slice(8, 10)}-${x.slice(5, 7)}-${x.slice(0, 4)}`;
 };
 
 /**
@@ -381,7 +381,7 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
   txt(`DSE No. : ${dseNo}`, L, 82, { size: 6.5 });
   const logoW = 140; // height follows the image's own aspect ratio
   doc.image(LOGO, R - logoW - 8, 48, { width: logoW });
-  txt(`Accounted on : ${dmySlash(p.reviewedOn ?? p.reviewedAt)}`, 360, 116, { size: 6.5, w: R - 360, align: "right" });
+  txt(`Accounted on : ${dmyIst(p.reviewedOn ?? p.reviewedAt)}`, 360, 116, { size: 6.5, w: R - 360, align: "right" });
   txt(`Accounted by : ${p.reviewedBy ?? "__________________"}`, 360, 126, { size: 6.5, w: R - 360, align: "right" });
   if (p.completion?.referenceNumber) txt(`Payment Ref : ${p.completion.referenceNumber}  (${dmy(p.completion.paymentDate)})`, 360, 136, { size: 6.5, bold: true, w: R - 360, align: "right" });
   hline(L, 337, 137);
