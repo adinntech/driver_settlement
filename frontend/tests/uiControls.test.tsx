@@ -45,10 +45,10 @@ test("DateInput: shows the app date format, keeps YYYY-MM-DD in a native date in
   assert.match(html, /value="2026-11-25"/);
   assert.match(html, /min="2026-11-01"/);
   assert.match(html, /max="2026-12-31"/);
-  assert.match(html, />25-Nov-2026</);
+  assert.match(html, />25-11-2026</);
   assert.match(html, /aria-haspopup="dialog"/);
   const empty = renderToStaticMarkup(<DateInput value="" onChange={noop} />);
-  assert.match(empty, /is-placeholder">dd-mmm-yyyy</);
-  assert.equal(displayDate("2026-01-05"), "05-Jan-2026");
+  assert.match(empty, /is-placeholder">dd-mm-yyyy</);
+  assert.equal(displayDate("2026-01-05"), "05-01-2026");
   assert.equal(displayDate("bad"), "");
 });

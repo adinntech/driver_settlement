@@ -178,7 +178,7 @@ export function toAvailabilityPayload(a: AvForm) {
 }
 
 // ---- display helpers
-/** "2026-11-25" + "20:00" -> "25-Nov-2026, 08:00 PM" */
+/** "2026-11-25" + "20:00" -> "25-11-2026, 08:00 PM" */
 export function formatAt(date: string | null | undefined, time: string | null | undefined): string {
   if (!date) return "—";
   const d = formatDate(date);

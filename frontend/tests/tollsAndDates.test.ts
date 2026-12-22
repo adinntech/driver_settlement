@@ -102,7 +102,7 @@ test("toll display: source and origin visible to reviewers; manual and legacy ro
   assert.match(formatEntry({ location: "K", rate: 135, rateSource: "AUTO", plaza: { sourceType: "nhai", fetchedRate: 135, verified: true } }), /\(auto: NHAI rate\)/);
   assert.match(formatEntry({ location: "K", rate: 150, rateSource: "AUTO_EDITED", plaza: { sourceType: "nhai", fetchedRate: 135 } }), /edited; published ₹135/);
   assert.match(formatEntry({ location: "K", rate: 70, rateSource: "MANUAL", plaza: { sourceType: "state", fetchedRate: null } }), /manual; no published rate/);
-  assert.match(sourceLine(source), /data updated 07-Jul-2026/);
+  assert.match(sourceLine(source), /data updated 07-07-2026/);
   assert.match(sourceLine({ ...source, stale: true }), /could not refresh/);
   assert.equal(sourceLine(null), "");
 });

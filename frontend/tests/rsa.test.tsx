@@ -141,7 +141,7 @@ test("payment form follows the reference layout: Payment For, dates and entry ti
   assert.ok(!html.includes('type="date"') && !html.includes('type="datetime-local"') && !html.includes('type="time"')); // no date pickers anywhere on the entry form
   assert.match(html, /<select[^>]*disabled=""[^>]*aria-label="Payment For"|aria-label="Payment For"[^>]*disabled=""/); // cannot pick the wrong vertical
   assert.match(html, /<option value="ROADSHOW" selected="">Roadshow/);
-  assert.ok(html.includes('data-field="from-date">24-Nov-2026') && html.includes('data-field="to-date">02-Dec-2026'));
+  assert.ok(html.includes('data-field="from-date">24-11-2026') && html.includes('data-field="to-date">02-12-2026'));
   assert.ok(html.includes('data-field="entry-time"') && html.includes("recorded by the server"));
   assert.ok(!/<input[^>]*aria-label="Cash In Hand"[^>]*checked/.test(html)); // unchecked by default
   assert.ok(panel(form({ cashInHand: true })).match(/aria-label="Cash In Hand"/) && /checked=""[^>]*aria-label="Cash In Hand"|aria-label="Cash In Hand"[^>]*checked=""/.test(panel(form({ cashInHand: true }))));
@@ -153,7 +153,7 @@ test("payment form follows the reference layout: Payment For, dates and entry ti
 test("Signage projects show Signage selected; the project type decides, never the user", () => {
   const html = panel(form(), ctx({ projectType: "SIGNAGE", paymentFor: "SIGNAGE", campaignFromDate: "2026-11-26", campaignToDate: "2026-12-03" }));
   assert.match(html, /<option value="SIGNAGE" selected="">Signage/);
-  assert.ok(html.includes('data-field="from-date">26-Nov-2026') && html.includes('data-field="to-date">03-Dec-2026'));
+  assert.ok(html.includes('data-field="from-date">26-11-2026') && html.includes('data-field="to-date">03-12-2026'));
   assert.ok(panel(form(), ctx({ campaignFromDate: null, campaignToDate: null })).includes('data-field="from-date">—'));
 });
 
@@ -198,7 +198,7 @@ const pay = (i: number, over: Partial<RsaPaymentRow> = {}): RsaPaymentRow => ({
 test("payment history: reference columns plus number, entry time, user and status; latest first; empty values are dashes", () => {
   const html = renderToStaticMarkup(<PaymentHistoryTable items={[pay(3), pay(2, { mode: "—" }), pay(1, { cashInHand: true, mode: "Cash in Hand" })]} total={3} page={1} limit={20} onPage={noop} />);
   for (const h of ["<th>Date</th>", "<th>Payment No</th>", "<th>Amount</th>", "<th>Mode</th>", "<th>Mode of Payment</th>", "<th>Cheque/DD No</th>", "<th>By</th>", "<th>Status</th>"]) assert.ok(html.includes(h), h);
-  for (const v of ["PAY-000003/2026-27", "₹3,000.50", "ePayment", "Cash in Hand", "RSA", "Entered", "23-Nov-2026"]) assert.ok(html.includes(v), v);
+  for (const v of ["PAY-000003/2026-27", "₹3,000.50", "ePayment", "Cash in Hand", "RSA", "Entered", "23-11-2026"]) assert.ok(html.includes(v), v);
   assert.ok(html.indexOf("PAY-000003") < html.indexOf("PAY-000002") && html.indexOf("PAY-000002") < html.indexOf("PAY-000001")); // order preserved: newest on top
   assert.equal((html.match(/Expand ▼/g) ?? []).length, 3); // each row has an Expand button (no modal opens over the drawer)
   assert.ok(!html.includes("undefined") && !html.includes("null") && !html.includes("NaN"));
@@ -225,7 +225,7 @@ const row = (over: Partial<RsaProjectRow> = {}): RsaProjectRow => ({
 test("dashboard table: JS number, PIF, display number, type, client, vehicle, driver, campaign dates, budget, payment status, last payment", () => {
   assert.deepEqual([...RSA_COLUMNS].slice(0, 14), ["Project Code", "Trackup No (JS)", "PIF No", "Vertical", "Client / Billing Name", "Vehicle No", "Driver No", "Driver Name", "Old Driver Code", "Campaign From", "Campaign To", "Approved Budget", "Payment Status", "Last Payment"]);
   const html = renderToStaticMarkup(<RsaProjectTable items={[row(), row({ trackingVehicle: "u".repeat(24), projectType: "SIGNAGE", paymentCount: 2, paymentStatus: "ENTERED", lastPaymentAt: "2026-11-24T06:30:00.000Z" })]} />);
-  for (const v of ["JS-22342/2026-27", "PIF-11111", "4821", "Roadshow", "Signage", "KEN LIFESTYLES", "TN58BK3088", "DR-4821", "SAMPATH M", "24-Nov-2026", "02-Dec-2026", "₹1,25,000.50", "No entry yet", "Entered", "24-Nov-2026, 12:00 PM"])
+  for (const v of ["JS-22342/2026-27", "PIF-11111", "4821", "Roadshow", "Signage", "KEN LIFESTYLES", "TN58BK3088", "DR-4821", "SAMPATH M", "24-11-2026", "02-12-2026", "₹1,25,000.50", "No entry yet", "Entered", "24-11-2026, 12:00 PM"])
     assert.ok(html.includes(v), v);
   assert.ok(html.includes(`href="/rsa/payment?id=${"t".repeat(24)}"`));
   assert.ok(!html.includes("undefined") && !html.includes("null"));
@@ -246,7 +246,7 @@ test("dashboard filters: mass search, payment status, date range, clear; query i
 // ================================================================== read-only panels
 test("View Budget: approved amount, version, RSOM approval, version history; no inputs (read-only)", () => {
   const html = renderToStaticMarkup(<BudgetBody b={{ budgetNumber: "BUD-1", approvedAmount: 125000.5, approvedVersion: 2, currentVersion: 2, approvedBy: "RSOM", approvedAt: "2026-11-24T05:00:00.000Z", versions: [{ version: 2, total: 125000.5, updatedBy: "RBP", createdAt: "2026-11-24T04:00:00.000Z", approved: true }, { version: 1, total: 120000, updatedBy: "RBP", createdAt: "2026-11-23T04:00:00.000Z", approved: false }], events: [] }} />);
-  for (const v of ["BUD-1", "₹1,25,000.50", "V2", "RSOM", "24-Nov-2026, 10:30 AM", "Version history", "V1", "₹1,20,000.00", "Approved", "Read-only"]) assert.ok(html.includes(v), v);
+  for (const v of ["BUD-1", "₹1,25,000.50", "V2", "RSOM", "24-11-2026, 10:30 AM", "Version history", "V1", "₹1,20,000.00", "Approved", "Read-only"]) assert.ok(html.includes(v), v);
   assert.ok(!html.includes("<input") && !html.includes("<button") && !html.includes("<textarea"));
 });
 

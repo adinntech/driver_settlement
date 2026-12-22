@@ -14,7 +14,7 @@ import { dataEntry } from "../src/utils/dataEntry";
 
 dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
-const NOW = new Date("2026-11-24T06:30:00Z"); // 24-Nov-2026, 12:00 IST
+const NOW = new Date("2026-11-24T06:30:00Z"); // 24-11-2026, 12:00 IST
 const noop = () => {};
 const project: AllotmentProject = {
   trackingProject: "a".repeat(24), trackingVehicle: "b".repeat(24), budget: "c".repeat(24), budgetVersion: 1, projectType: "SIGNAGE",
@@ -78,7 +78,7 @@ test("allot payload sends the PIF number of the chosen project vehicle and the t
 test("allot dialog shows the mapped project identifiers read-only, the vehicle autocomplete, schedule fields and the confirm button", () => {
   const html = renderToStaticMarkup(<AllotModal project={project} onClose={noop} onDone={noop} />);
   for (const l of ["Allot Vehicle", "Pepsi India", "Signage", "Pepsi India Signage – JS-1", "JS-22351/2026-27", "PIF-25797", "Project Start Date", "Project End Date", "Project Period",
-    "Vehicle Number", "Allotment Date &amp; Time", "Expected Release", "Next Available", "Remarks", "Confirm Vehicle Allotment", "01-Dec-2026 – 09-Dec-2026"])
+    "Vehicle Number", "Allotment Date &amp; Time", "Expected Release", "Next Available", "Remarks", "Confirm Vehicle Allotment", "01-12-2026 – 09-12-2026"])
     assert.ok(html.includes(l), l);
   assert.ok(html.includes("Available Now vehicles only"));
   assert.ok(!/<input[^>]*value="JS-22351\/2026-27"[^>]*>/.test(html)); // identifiers are shown as text, not as editable inputs
@@ -131,7 +131,7 @@ test("IST display of stored instants and period text", () => {
   assert.deepEqual(instantToIst("2026-11-24T04:30:00.000Z"), { date: "2026-11-24", time: "10:00" });
   assert.equal(instantToIst(null), null);
   assert.equal(instantToIst("garbage"), null);
-  assert.equal(fmtInstant("2026-11-24T04:30:00.000Z"), "24-Nov-2026, 10:00 AM");
+  assert.equal(fmtInstant("2026-11-24T04:30:00.000Z"), "24-11-2026, 10:00 AM");
   assert.equal(fmtInstant(null), "—");
   assert.equal(projectPeriod("2026-12-01", "2026-12-09", (d) => d), "2026-12-01 – 2026-12-09");
   assert.equal(projectPeriod(null, null), "—");

@@ -18,7 +18,7 @@ import { dataEntry } from "../src/utils/dataEntry";
 dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
 const noop = () => {};
-const NOW = new Date("2026-11-24T06:30:00Z"); // 24-Nov-2026 12:00 IST
+const NOW = new Date("2026-11-24T06:30:00Z"); // 24-11-2026 12:00 IST
 const render = (a: DriverAvForm) => renderToStaticMarkup(<DriverAvailability value={a} onChange={noop} />);
 const av = (over: Partial<DriverAvForm> = {}): DriverAvForm => ({ ...emptyDriverAvailability(NOW), ...over });
 const choice: ProjectChoice = {
@@ -71,7 +71,7 @@ test("Available Now shows From Date / Time (defaulting to now) and hides project
   assert.deepEqual([f.status, f.availableFromDate, f.availableFromTime], ["AVAILABLE", "2026-11-24", "12:00"]);
   const html = render(f);
   assert.ok(html.includes('data-panel="available"'));
-  assert.ok(html.includes("Available From Date &amp; Time") && html.includes("24-Nov-2026, 12:00 PM"));
+  assert.ok(html.includes("Available From Date &amp; Time") && html.includes("24-11-2026, 12:00 PM"));
   assert.ok(!html.includes("Project From Date") && !html.includes("Unavailable Reason") && !html.includes("Trackup Number"));
 });
 
@@ -193,7 +193,7 @@ const mkDriver = (over: Partial<Driver> = {}): Driver => ({
 test("listing shows only the essential columns: number, name, mobile, type, status, project, relevant date, View / Edit", () => {
   assert.deepEqual([...DRIVER_LIST_COLUMNS], ["Driver No", "Driver Name", "Old Driver Code", "Vertical", "Mobile No", "Driver Type", "Availability Status", "Project Name", "Available From / To", "Actions"]);
   const html = renderToStaticMarkup(<DriverTable items={[mkDriver()]} />);
-  for (const v of ["DR-4821", "Murugan K", "+91 9876543210", "Acting Driver", "In Use – Another Project", "Pepsi India Signage – ZZ-77", "25-Nov-2026 – 05-Dec-2026"]) assert.ok(html.includes(v), v);
+  for (const v of ["DR-4821", "Murugan K", "+91 9876543210", "Acting Driver", "In Use – Another Project", "Pepsi India Signage – ZZ-77", "25-11-2026 – 05-12-2026"]) assert.ok(html.includes(v), v);
   assert.ok(html.includes('href="/rbp/drivers/view?id=' + "a".repeat(24) + '"') && !html.includes("/rbp/drivers/edit")); // RBP cannot edit an onboarded driver
   assert.equal((html.match(/<th[ >]/g) ?? []).length, 10); // includes Vertical and Old Driver Code
   // everything else stays out of the table (it is on the View page)
@@ -205,10 +205,10 @@ test("listing cells per status: project only when allocated; relevant date per s
   assert.equal(driverProjectName(savedNa), "—");
   assert.equal(driverProjectName(savedAvailable), "—");
   assert.equal(driverProjectName(undefined), "—");
-  assert.match(driverAvailabilityDates(savedAvailable), /^From 24-Nov-2026, 09:30 AM$/);
-  assert.equal(driverAvailabilityDates(savedInUse), "25-Nov-2026 – 05-Dec-2026");
-  assert.match(driverAvailabilityDates(savedNa), /20-Nov-2026.*01-Dec-2026/);
-  assert.equal(driverAvailabilityDates({ status: "NOT_AVAILABLE", notAvailable: { fromDate: "2026-11-20" } }), "Since 20-Nov-2026");
+  assert.match(driverAvailabilityDates(savedAvailable), /^From 24-11-2026, 09:30 AM$/);
+  assert.equal(driverAvailabilityDates(savedInUse), "25-11-2026 – 05-12-2026");
+  assert.match(driverAvailabilityDates(savedNa), /20-11-2026.*01-12-2026/);
+  assert.equal(driverAvailabilityDates({ status: "NOT_AVAILABLE", notAvailable: { fromDate: "2026-11-20" } }), "Since 20-11-2026");
   assert.equal(driverAvailabilityDates(null), "—");
   const html = renderToStaticMarkup(<DriverTable items={[mkDriver({ availability: undefined }), mkDriver({ _id: "b".repeat(24), availability: savedNa }), mkDriver({ _id: "c".repeat(24), availability: savedAvailable })]} />);
   assert.ok(html.includes("Not set") && html.includes("badge-av-red") && html.includes("badge-av-green") && !html.includes("undefined") && !html.includes("null"));
@@ -231,10 +231,10 @@ test("filters: one mass search, one status filter (All + the three statuses), Cl
 test("view shows the complete details; only the fields of the current status", () => {
   const inUse = renderToStaticMarkup(<DriverDetails d={mkDriver()} />);
   for (const v of ["DR-4821", "Acting Driver", "+91 9876543210", "123456789012", "SBIN0001234", "TN07 20110012345", "Current Status", "In Use – Another Project", "Signage", "Pepsi India Signage – ZZ-77", "Pepsi India",
-    "JS-1/2026-27", "PIF-100", "25-Nov-2026", "05-Dec-2026", "peak"]) assert.ok(inUse.includes(v), v);
+    "JS-1/2026-27", "PIF-100", "25-11-2026", "05-12-2026", "peak"]) assert.ok(inUse.includes(v), v);
   assert.ok(!inUse.includes("Unavailable Reason") && !inUse.includes("Expected Available Date") && !inUse.includes("Available From"));
   const na = renderToStaticMarkup(<DriverDetails d={mkDriver({ availability: savedNa })} />);
-  for (const v of ["Not Available", "License Issue", "Licence suspended", "20-Nov-2026", "01-Dec-2026", "call RTO"]) assert.ok(na.includes(v), v);
+  for (const v of ["Not Available", "License Issue", "Licence suspended", "20-11-2026", "01-12-2026", "call RTO"]) assert.ok(na.includes(v), v);
   assert.ok(!na.includes("Project From Date") && !na.includes("Trackup Number"));
   const ok = renderToStaticMarkup(<DriverDetails d={mkDriver({ availability: savedAvailable })} />);
   assert.ok(ok.includes("Available From") && ok.includes("09:30 AM") && !ok.includes("Unavailable Reason") && !ok.includes("Project From Date"));
@@ -259,11 +259,11 @@ test("history: latest first, with action labels, previous / new status, previous
   const order = ["Availability Confirmed", "Automatically Marked Available", "Marked Not Available", "Project Extended", "Project Assigned", "Driver Created"].map((l) => html.indexOf(l));
   assert.ok(order.every((i) => i >= 0), JSON.stringify(order));
   assert.deepEqual([...order].sort((a, b) => a - b), order); // newest on top
-  for (const v of ["Previous status", "New status", "Previous value", "Updated value", "Project To Date", "05-Dec-2026", "12-Dec-2026", "Reason: Licence suspended", "SYSTEM", "RBP", "KFC Roadshow", "Not Available", "In Use – Another Project"]) assert.ok(html.includes(v), v);
+  for (const v of ["Previous status", "New status", "Previous value", "Updated value", "Project To Date", "05-12-2026", "12-12-2026", "Reason: Licence suspended", "SYSTEM", "RBP", "KFC Roadshow", "Not Available", "In Use – Another Project"]) assert.ok(html.includes(v), v);
   assert.ok(!html.includes("undefined") && !html.includes("null"));
   assert.ok(renderToStaticMarkup(<DriverHistoryList rows={[]} />).includes("No history yet"));
   assert.equal(historyValue(null), "—");
-  assert.equal(historyValue("2026-11-24 12:00"), "24-Nov-2026, 12:00 PM");
+  assert.equal(historyValue("2026-11-24 12:00"), "24-11-2026, 12:00 PM");
   assert.equal(historyValue("COMPANY_DRIVER"), "Company Driver");
   const full = renderToStaticMarkup(<DriverDetails d={mkDriver()} history={rows} />);
   assert.ok(full.includes("Driver history") && full.includes("Automatically Marked Available"));

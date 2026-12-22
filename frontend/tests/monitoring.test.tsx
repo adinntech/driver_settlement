@@ -35,7 +35,7 @@ test("filters apply on change: no Apply button, a reset icon with a tooltip, one
   const bar = (f: ReturnType<typeof emptyMonitoringFilters>) => renderToStaticMarkup(<ToastProvider><FilterBar applied={f} onApply={() => {}} /></ToastProvider>);
   const none = bar(emptyMonitoringFilters()), some = bar({ from: "2026-01-01", to: "", vehicle: "v1", vehicleNo: "TN01" });
   assert.ok(!none.includes(">Apply<") && none.includes('title="No filters applied"') && /class="mon-reset"[^>]*disabled/.test(none));
-  assert.ok(some.includes('title="Clear 2 filters"') && some.includes("01-Jan-2026") && some.includes('value="TN01"'));
+  assert.ok(some.includes('title="Clear 2 filters"') && some.includes("01-01-2026") && some.includes('value="TN01"'));
   const src = readFileSync(new URL("../src/components/Monitoring.tsx", import.meta.url), "utf8");
   assert.equal(src.match(/<FilterBar /g)?.length, 2);
 });

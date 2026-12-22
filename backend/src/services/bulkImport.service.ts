@@ -8,6 +8,7 @@ import { normalizeVehicleNo } from "../utils/vehicleNo.js";
 import { validateAvailability } from "../validators/availability.validator.js";
 import { licenceKeyOf, validateDriver } from "../validators/driver.validator.js";
 import { validateVehicle } from "../validators/vehicle.validator.js";
+import { isYmd, parseUserDate } from "../utils/dates.js";
 import { createDriver } from "./driver.service.js";
 import { createVehicle } from "./vehicle.service.js";
 
@@ -26,7 +27,7 @@ interface Column {
   header: string;
   key: string;
   required?: boolean;
-  /** How the cell is read: plain text, number, or a YYYY-MM-DD date (Excel dates are accepted too). */
+  /** How the cell is read: plain text, number, or a date (typed DD-MM-YYYY or an Excel date cell; handed on as YYYY-MM-DD). */
   kind?: "text" | "number" | "date";
   format: string;
   samples: [string | number, string | number];
@@ -44,18 +45,18 @@ export const VEHICLE_COLUMNS: Column[] = [
   { header: "Make", key: "make", required: true, format: "Text, up to 80 characters", samples: ["Tata", "Mahindra"] },
   { header: "Model", key: "model", required: true, format: "Text, up to 80 characters", samples: ["Ace Gold", "Bolero Pik-Up"] },
   { header: "Year of Manufacture", key: "yearOfManufacture", required: true, kind: "number", format: "Year, e.g. 2021", samples: [2021, 2019] },
-  { header: "Purchase Date", key: "purchaseDate", required: true, kind: "date", format: "Date YYYY-MM-DD, not in the future", samples: ["2021-06-15", "2019-11-02"] },
+  { header: "Purchase Date", key: "purchaseDate", required: true, kind: "date", format: "Date DD-MM-YYYY, not in the future", samples: ["15-06-2021", "02-11-2019"] },
   { header: "Current Running (KM)", key: "currentRunning", required: true, kind: "number", format: "Number", samples: [48210, 91500] },
   { header: "Total Running (KM)", key: "totalRunning", required: true, kind: "number", format: "Number", samples: [48210, 91500] },
   { header: "Stepney Status", key: "stepneyStatus", format: "Text (optional)", samples: ["Good", ""] },
   { header: "Battery Status", key: "batteryStatus", format: "Text (optional)", samples: ["Good", "Replace soon"] },
-  { header: "Oil Top Up On", key: "oilTopUpOn", kind: "date", format: "Date YYYY-MM-DD (optional)", samples: ["2026-10-01", ""] },
-  { header: "Grease Packing On", key: "greasePackingOn", kind: "date", format: "Date YYYY-MM-DD (optional)", samples: ["", ""] },
-  { header: "General Check Up On", key: "generalCheckUpOn", kind: "date", format: "Date YYYY-MM-DD (optional)", samples: ["2026-09-20", ""] },
+  { header: "Oil Top Up On", key: "oilTopUpOn", kind: "date", format: "Date DD-MM-YYYY (optional)", samples: ["01-10-2026", ""] },
+  { header: "Grease Packing On", key: "greasePackingOn", kind: "date", format: "Date DD-MM-YYYY (optional)", samples: ["", ""] },
+  { header: "General Check Up On", key: "generalCheckUpOn", kind: "date", format: "Date DD-MM-YYYY (optional)", samples: ["20-09-2026", ""] },
   ...DOC_SECTIONS.map((s): Column => ({
     header: `${DOC_LABEL[s]} Next Renewal Date`, key: `doc:${s}`, kind: "date",
-    format: `Date YYYY-MM-DD (optional). The ${DOC_LABEL[s]} document file can be attached later in Vehicle Management.`,
-    samples: [s === "fc" || s === "insurance" ? "2027-03-31" : "", s === "insurance" ? "2027-01-15" : ""],
+    format: `Date DD-MM-YYYY (optional). The ${DOC_LABEL[s]} document file can be attached later in Vehicle Management.`,
+    samples: [s === "fc" || s === "insurance" ? "31-03-2027" : "", s === "insurance" ? "15-01-2027" : ""],
   })),
   { header: "Condition", key: "condition", format: "Text, up to 120 characters (optional)", samples: ["Good", ""] },
   { header: "Specification", key: "specification", format: "Text, up to 200 characters (optional)", samples: ["Branded box body", ""] },
@@ -73,7 +74,7 @@ export const DRIVER_COLUMNS: Column[] = [
   { header: "Bank Name", key: "bankName", format: "Text (optional)", samples: ["State Bank of India", ""] },
   { header: "Licence No", key: "licenceNumber", format: "e.g. TN0720110012345 (optional, must be unique)", samples: ["TN0720110012345", "TN0920150067890"] },
   { header: "Licence Type", key: "licenceType", format: "Text, e.g. LMV / HMV (optional)", samples: ["LMV", "HMV"] },
-  { header: "Licence Expiry Date", key: "licenceExpiryDate", kind: "date", format: "Date YYYY-MM-DD (optional)", samples: ["2030-05-20", "2029-01-10"] },
+  { header: "Licence Expiry Date", key: "licenceExpiryDate", kind: "date", format: "Date DD-MM-YYYY (optional)", samples: ["20-05-2030", "10-01-2029"] },
   { header: "Salary", key: "salary", kind: "number", format: "Number, 0 to 9999999.99 (optional)", samples: [18500, 650] },
 ];
 
@@ -98,7 +99,7 @@ export async function importTemplate(kind: ImportKind): Promise<{ name: string; 
     cell.note = `${c.required ? "Required. " : "Optional. "}${c.format}`;
   });
   for (const n of [0, 1] as const) ws.addRow(Object.fromEntries(columns.map((c) => [c.key, c.samples[n]])));
-  // text format keeps dates as typed (YYYY-MM-DD) and phone / account numbers without scientific notation
+  // text format keeps dates as typed (DD-MM-YYYY) and phone / account numbers without scientific notation
   columns.forEach((c, i) => {
     if (c.kind !== "number") ws.getColumn(i + 1).numFmt = "@";
     if (c.list) for (let r = 2; r <= MAX_IMPORT_ROWS + 1; r++)
@@ -111,7 +112,7 @@ export async function importTemplate(kind: ImportKind): Promise<{ name: string; 
     `How to import ${label}s`,
     `1. Fill one ${label} per row in the "${sheet}" sheet, starting at row 2. Keep the header row exactly as it is.`,
     "2. Replace or delete the two sample rows before importing (they would be imported too).",
-    "3. Columns marked * are required. Dates use the format YYYY-MM-DD (e.g. 2026-11-26).",
+    "3. Columns marked * are required. Dates use the format DD-MM-YYYY, day first (e.g. 26-11-2026 is 26 November 2026). Real Excel date cells are accepted too.",
     `4. Upload the file in ${kind === "vehicles" ? "Vehicle Management" : "Driver Management"} → Import from Excel. Every row is checked first; nothing is imported while any row has an error.`,
     kind === "vehicles"
       ? "5. Duplicates are refused: a vehicle number may appear only once in the file and must not already exist. Imported vehicles start as Active and Available Now."
@@ -134,13 +135,19 @@ export async function importTemplate(kind: ImportKind): Promise<{ name: string; 
 
 const normHeader = (s: unknown) => String(s ?? "").replace(/\*/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 
-/** A cell as the plain value a form would send: rich text / formulas / hyperlinks unwrapped, Excel dates as YYYY-MM-DD. */
+/** A date column: DD-MM-YYYY text (or YYYY-MM-DD) becomes YYYY-MM-DD; text that is not a real date stays as typed so the row is refused. */
 function cellValue(v: ExcelJS.CellValue, kind: Column["kind"]): string | number | null {
+  const r = cellRaw(v, kind);
+  return kind === "date" && typeof r === "string" ? parseUserDate(r) ?? r : r;
+}
+
+/** A cell as the plain value a form would send: rich text / formulas / hyperlinks unwrapped, Excel dates as YYYY-MM-DD. */
+function cellRaw(v: ExcelJS.CellValue, kind: Column["kind"]): string | number | null {
   if (v === null || v === undefined) return null;
   if (v instanceof Date) return v.toISOString().slice(0, 10); // Excel dates carry no zone: read as the calendar date
   if (typeof v === "object") {
     const o = v as any;
-    if ("result" in o) return cellValue(o.result, kind);
+    if ("result" in o) return cellRaw(o.result, kind);
     if ("richText" in o) return (o.richText as { text: string }[]).map((t) => t.text).join("");
     if ("text" in o) return String(o.text);
     return null;
@@ -154,6 +161,13 @@ function cellValue(v: ExcelJS.CellValue, kind: Column["kind"]): string | number 
   const t = String(v).trim();
   return t === "" ? null : t;
 }
+
+/** Dates the file holds as something other than a real date (text in another layout, a number out of range): the cell is named so it can be fixed. */
+const dateErrors = (columns: Column[], values: RawRow["values"]): string[] =>
+  columns.flatMap((c) => (c.kind === "date" && values[c.key] !== null && !isYmd(values[c.key]) ? [`${c.header}: "${values[c.key]}" is not a valid date; use DD-MM-YYYY (e.g. 22-12-2026) or an Excel date`] : []));
+
+/** The cell errors replace the validator's generic "(YYYY-MM-DD)" wording for the same value, which the user never typed. */
+const withDateErrors = (cells: string[], found: string[]) => (cells.length ? [...cells, ...found.filter((e) => !/YYYY-MM-DD/.test(e))] : found);
 
 interface RawRow { row: number; values: Record<string, string | number | null> }
 
@@ -231,7 +245,7 @@ async function check(kind: ImportKind, raw: RawRow[], from: AvailableFrom, now =
       const input = vehicleInput(r.values, from);
       const v = validateVehicle(input, false, now);
       const av = validateAvailability(input.availability, false, now);
-      const errors = [...v.errors, ...av.errors];
+      const errors = withDateErrors(dateErrors(VEHICLE_COLUMNS, r.values), [...v.errors, ...av.errors]);
       const no = nos[i];
       if (no && existing.has(no)) errors.push(`Vehicle number ${no} already exists`);
       const first = no ? nos.indexOf(no) : -1;
@@ -252,7 +266,7 @@ async function check(kind: ImportKind, raw: RawRow[], from: AvailableFrom, now =
     const clashes: any[] = await Driver.find({ $or: [{ mobileDigits: { $in: mobiles } }, { licenceKey: { $in: licences } }, ...(oldCodes.length ? [{ oldDriverCode: { $in: oldCodes.map((c) => new RegExp(`^${c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i")) } }] : [])] }).select("driverNumber driverName mobileDigits licenceKey oldDriverCode").lean();
     parsed.forEach((p, i) => {
       const r = raw[i];
-      const errors = [...p.v.errors];
+      const errors = withDateErrors(dateErrors(DRIVER_COLUMNS, r.values), [...p.v.errors]);
       const byMobile = p.mobileDigits && clashes.find((c) => c.mobileDigits === p.mobileDigits);
       if (byMobile) errors.push(`A driver with mobile number ${r.values.mobileNumber} already exists (${byMobile.driverNumber})`);
       const byLic = p.licenceKey && clashes.find((c) => c.licenceKey === p.licenceKey);

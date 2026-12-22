@@ -55,7 +55,7 @@ test("+ Enter Payment: project selection first (eligible projects only), then th
 // ================================================================== summary cards
 test("summary cards show the five real totals; amounts in the app currency format; empty values are dashes", () => {
   const html = renderToStaticMarkup(<RsaSummaryCards s={summary} />);
-  for (const v of ["Total Payment Entries", ">12<", "Total Payment Amount", "₹1,54,321.75", "Roadshow Payments", ">5<", "₹54,321.25", "Signage Payments", ">7<", "₹1,00,000.50", "Recent Payment Date", "24-Nov-2026, 12:00 PM"])
+  for (const v of ["Total Payment Entries", ">12<", "Total Payment Amount", "₹1,54,321.75", "Roadshow Payments", ">5<", "₹54,321.25", "Signage Payments", ">7<", "₹1,00,000.50", "Recent Payment Date", "24-11-2026, 12:00 PM"])
     assert.ok(html.includes(v), v);
   const empty = renderToStaticMarkup(<RsaSummaryCards s={{ ...summary, totalEntries: 0, totalAmount: 0, roadshowCount: 0, roadshowAmount: 0, signageCount: 0, signageAmount: 0, recentPaymentAt: null }} />);
   assert.ok(empty.includes("₹0.00") && empty.includes(">—<") && !empty.includes("undefined") && !empty.includes("NaN"));
@@ -97,7 +97,7 @@ test("history table: the twelve requested columns with correct values; order as 
   assert.deepEqual([...HISTORY_COLUMNS], ["Payment Number", "Project Code", "Trackup Number", "PIF Number", "Vertical", "Client / Billing Name", "Vehicle Number", "Driver Name", "From Date", "To Date", "Total Payable", "Entry Date & Time", "Created By", "Actions"]);
   const html = renderToStaticMarkup(<RsaHistoryTable items={[pay(3), pay(2), pay(1, { driverName: null, clientName: null, campaignFromDate: null, campaignToDate: null })]} onView={noop} />);
   for (const h of HISTORY_COLUMNS.filter((c) => c !== "Actions")) assert.ok(html.includes(`<th>${h.replace(/&/g, "&amp;")}</th>`), h);
-  for (const v of ["PAY-000003/2026-27", "JS-10003/2026-27", "Signage", "Roadshow", "KEN LIFESTYLES", "TN58BK3088", "SAMPATH M", "24-Nov-2026", "02-Dec-2026", "₹3,000.50", "23-Nov-2026, 10:00 AM", "RSA"]) assert.ok(html.includes(v), v);
+  for (const v of ["PAY-000003/2026-27", "JS-10003/2026-27", "Signage", "Roadshow", "KEN LIFESTYLES", "TN58BK3088", "SAMPATH M", "24-11-2026", "02-12-2026", "₹3,000.50", "23-11-2026, 10:00 AM", "RSA"]) assert.ok(html.includes(v), v);
   assert.ok(html.indexOf("PAY-000003") < html.indexOf("PAY-000002") && html.indexOf("PAY-000002") < html.indexOf("PAY-000001"));
   assert.equal((html.match(/View Details/g) ?? []).length, 3);
   assert.ok(!html.includes("undefined") && !html.includes("null") && !html.includes("NaN"));
@@ -131,9 +131,9 @@ test("View Details shows the complete saved payment: project, vehicle, driver, c
     dieselEntries: [{ amount: 1000.5, mode: "ePayment", reference: "AXIS IMPS", entryAt: "2026-11-22T04:30:00.000Z" }, { amount: 200, mode: null, reference: null, entryAt: "2026-11-22T04:30:00.000Z" }],
     expenses: [{ optionKey: "TOLL", optionLabel: "Toll", description: "Salem toll", amount: 120.1, deduct: false, isDefault: false }, { optionKey: "OTHERS", optionLabel: "Others", description: "refund", amount: 20, deduct: true, isDefault: false }],
   })} />);
-  for (const v of ["Payment PAY-000002/2026-27", "Trackup Number", "JS-10002/2026-27", "PIF Number", "PIF-11111", "Bill Number", "B-77", "Client / Billing Name", "KEN LIFESTYLES", "Campaign Period", "24-Nov-2026 – 02-Dec-2026",
+  for (const v of ["Payment PAY-000002/2026-27", "Trackup Number", "JS-10002/2026-27", "PIF Number", "PIF-11111", "Bill Number", "B-77", "Client / Billing Name", "KEN LIFESTYLES", "Campaign Period", "24-11-2026 – 02-12-2026",
     "TN58BK3088", "DR-4821 · SAMPATH M", "Roadshow", "Cash In Hand", "Yes", "Food Allowance", "₹150.25", "Salary Advance", "₹500.00", "Diesel entries", "AXIS IMPS", "₹1,000.50", "Expenses", "Toll", "Salem toll",
-    "Expenses (added)", "₹120.10", "Deductions", "₹20.00", "refund", "Total Payable", "₹1,950.85", "Entry Date &amp; Time", "22-Nov-2026, 10:00 AM", "Created By", "RSA", "Status", "Entered"]) assert.ok(html.includes(v), v);
+    "Expenses (added)", "₹120.10", "Deductions", "₹20.00", "refund", "Total Payable", "₹1,950.85", "Entry Date &amp; Time", "22-11-2026, 10:00 AM", "Created By", "RSA", "Status", "Entered"]) assert.ok(html.includes(v), v);
   assert.ok(!html.includes("undefined") && !html.includes("NaN"));
   const bare = renderToStaticMarkup(<PaymentDetail onClose={noop} p={pay(1, { pifNumber: null, billNumber: undefined, driverNumber: null, driverName: null, campaignFromDate: null, campaignToDate: null })} />);
   assert.ok(!bare.includes("undefined") && !bare.includes("null")); // missing values are shown as dashes

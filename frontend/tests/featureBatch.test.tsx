@@ -121,7 +121,7 @@ test("On Road Vehicles: per-role tab and the existing daily payment form (return
   assert.equal(dailyPaymentHref("RBP", "abc"), "/rbp/payments/daily?tv=abc&from=on-road");
   assert.equal(dailyPaymentHref("RSA", "abc"), "/rsa/driver-payments/daily?tv=abc&from=on-road");
   assert.equal(dailyPaymentText({ count: 0, pending: 0, rejected: 0, lastPaidUpTo: null }), "No daily payments yet");
-  assert.equal(dailyPaymentText({ count: 3, pending: 1, rejected: 1, lastPaidUpTo: "2026-11-25" }), "3 payments · 1 pending RSOM · 1 rejected · up to 25-Nov-2026");
+  assert.equal(dailyPaymentText({ count: 3, pending: 1, rejected: 1, lastPaidUpTo: "2026-11-25" }), "3 payments · 1 pending RSOM · 1 rejected · up to 25-11-2026");
   const list = src("components/settlement/DriverPaymentsPages.tsx");
   assert.ok(!list.includes("+ Daily Vehicle Payment") && list.includes("+ Final Driver Settlement"));
 });

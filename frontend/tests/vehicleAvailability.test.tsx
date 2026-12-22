@@ -11,7 +11,7 @@ import { dataEntry } from "../src/utils/dataEntry";
 
 dataEntry.enabled = false; // these tests assert the PRODUCTION MODE date rules (tests/dataEntryMode.test.ts covers the other)
 
-const NOW = new Date("2026-11-24T06:30:00Z"); // 24-Nov-2026, 12:00 IST
+const NOW = new Date("2026-11-24T06:30:00Z"); // 24-11-2026, 12:00 IST
 const noop = () => {};
 const render = (a: AvForm) => renderToStaticMarkup(<VehicleAvailability value={a} onChange={noop} />);
 const inUse = (over: Partial<AvForm> = {}): AvForm => ({
@@ -55,7 +55,7 @@ test("conditional fields: Available Now shows only availability; In Use shows pr
   assert.ok(use.includes('data-panel="in-use"'));
   for (const l of ["Project Allocation Details", "Trackup Number", "PIF Number", "Client / Billing Name", "Project Type", "Project Name", "Project Period", "Expected Release", "Next Available", "Remarks", "Only approved projects are available for vehicle allocation."])
     assert.ok(use.includes(l), l);
-  assert.ok(use.includes("25-Nov-2026 – 30-Nov-2026")); // project period from the approved project
+  assert.ok(use.includes("25-11-2026 – 30-11-2026")); // project period from the approved project
   assert.ok(!use.includes('data-panel="available"') && !use.includes("Issue Category"));
 
   const iss = render(issue());
@@ -197,21 +197,21 @@ test("edit restores every saved conditional field; legacy records start unchosen
 
 test("listing text: next available / expected release / issue reason; example from the brief", () => {
   const v = { availability: { status: "IN_USE", project: { projectName: "KFC Roadshow" }, expectedReleaseDate: "2026-11-25", expectedReleaseTime: "20:00", nextAvailableDate: "2026-11-26", nextAvailableTime: "09:00" } };
-  assert.equal(expectedReleaseText(v), "25-Nov-2026, 08:00 PM");
-  assert.equal(nextAvailableText(v), "26-Nov-2026, 09:00 AM");
+  assert.equal(expectedReleaseText(v), "25-11-2026, 08:00 PM");
+  assert.equal(nextAvailableText(v), "26-11-2026, 09:00 AM");
   assert.equal(issueReasonText(v), "—");
   const bad = { availability: { status: "ISSUE", issue: { category: "Battery Problem", description: "Dead", expectedRepairDate: "2026-12-01", expectedRepairTime: null } } };
   assert.equal(issueReasonText(bad), "Battery Problem: Dead");
-  assert.equal(nextAvailableText(bad), "01-Dec-2026");
+  assert.equal(nextAvailableText(bad), "01-12-2026");
   assert.equal(nextAvailableText({ availability: { status: "ISSUE", issue: { description: "x" } } }), "Not known");
   assert.equal(nextAvailableText({ availability: { status: "AVAILABLE" } }), "Now");
   assert.equal(nextAvailableText({}), "—");
   assert.equal(expectedReleaseText({ availability: { status: "AVAILABLE" } }), "—");
-  assert.equal(formatAt("2026-11-26", "00:05"), "26-Nov-2026, 12:05 AM");
-  assert.equal(formatAt("2026-11-26", "12:00"), "26-Nov-2026, 12:00 PM");
+  assert.equal(formatAt("2026-11-26", "00:05"), "26-11-2026, 12:05 AM");
+  assert.equal(formatAt("2026-11-26", "12:00"), "26-11-2026, 12:00 PM");
   assert.equal(formatAt(null, "10:00"), "—");
-  assert.equal(formatLabelAt("2026-11-25 20:00"), "25-Nov-2026, 08:00 PM");
-  assert.equal(formatLabelAt("2026-11-25"), "25-Nov-2026");
+  assert.equal(formatLabelAt("2026-11-25 20:00"), "25-11-2026, 08:00 PM");
+  assert.equal(formatLabelAt("2026-11-25"), "25-11-2026");
 });
 
 test("history labels and values for the new actions never show undefined", () => {
@@ -221,10 +221,10 @@ test("history labels and values for the new actions never show undefined", () =>
   assert.equal(fmtValue("availabilityStatus", "IN_USE"), "In Use – Another Project");
   assert.equal(fmtValue("availabilityStatus", null), "—");
   assert.equal(fmtValue("projectType", "ROADSHOW"), "Roadshow");
-  assert.equal(fmtValue("nextAvailable", "2026-11-26 09:00"), "26-Nov-2026, 09:00 AM");
-  assert.equal(fmtValue("projectEnd", "2026-12-09"), "09-Dec-2026");
+  assert.equal(fmtValue("nextAvailable", "2026-11-26 09:00"), "26-11-2026, 09:00 AM");
+  assert.equal(fmtValue("projectEnd", "2026-12-09"), "09-12-2026");
   assert.equal(fmtValue("issueStatus", "IN_REPAIR"), "In Repair");
   assert.equal(fmtValue("issueDescription", "Engine"), "Engine");
   assert.equal(fmtValue("make", "Tata"), "Tata"); // existing formatting untouched
-  assert.equal(fmtValue("oilTopUpOn", "2026-10-01"), "01-Oct-2026");
+  assert.equal(fmtValue("oilTopUpOn", "2026-10-01"), "01-10-2026");
 });

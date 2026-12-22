@@ -79,7 +79,7 @@ test("RBP table: delivery columns, View + Deliver actions only where allowed", (
   assert.match(html, /deliver\?id=a{24}/);
   assert.ok(!/deliver\?id=[bcd]{24}/.test(html)); // never for delivered, rejected or pending
   assert.equal((html.match(/>View</g) ?? []).length, 4);
-  for (const t of ["Yet to Deliver", "Delivered", "Pending", "Approved", "Rejected", "24-Nov-2026", "25-Nov-2026"]) assert.match(html, new RegExp(t));
+  for (const t of ["Yet to Deliver", "Delivered", "Pending", "Approved", "Rejected", "24-11-2026", "25-11-2026"]) assert.match(html, new RegExp(t));
   assert.ok(html.includes("PIF-11111")); // the Trackup is shared, so rows are told apart by PIF
 });
 

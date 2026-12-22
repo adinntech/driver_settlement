@@ -37,7 +37,7 @@ test("section: + opens the popup, V is present but disabled, entries list date, 
   assert.ok(html.includes('aria-label="Add FC entry"'));
   assert.match(html, /<button[^>]*disabled=""[^>]*aria-label="View FC \(coming soon\)"|<button[^>]*aria-label="View FC \(coming soon\)"[^>]*disabled=""/);
   assert.ok(html.includes('href="http://x/files/k"') && html.includes("fc.pdf"));
-  assert.ok(html.includes("01-Jan-2099") && html.includes("Valid"));
+  assert.ok(html.includes("01-01-2099") && html.includes("Valid"));
   assert.ok(html.includes("Expired") && html.includes("No attachment"));
   const empty = renderToStaticMarkup(<VehicleDocSection k="permit" rows={[]} onAdd={noop} onEdit={noop} onRemove={noop} />);
   assert.ok(empty.includes("No Permit entries"));
