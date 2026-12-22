@@ -379,11 +379,8 @@ test("ON: vehicle and driver of a historical record are corrected in place, leav
   assert.equal(detail.body.data.original.vehicleNo, o.v1.vehicleNo);
 });
 
-test("ON: historical corrections still check the vehicle type and driver eligibility", async () => {
+test("ON: historical corrections still check the driver eligibility and refuse the vehicle already on the row", async () => {
   const o = await historicalWithLive();
-  const wrong = await mkVehicle();
-  await Vehicle.updateOne({ _id: wrong._id }, { $set: { type: "L Model Box Roof" } });
-  assert.equal((await changeVeh(o.id, wrong._id)).status, 409);
   assert.equal((await changeVeh(o.id, o.v1._id)).status, 400);
   const gone = await mkDriver();
   await Driver.updateOne({ _id: gone._id }, { $set: { status: "INACTIVE" } });

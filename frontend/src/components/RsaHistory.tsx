@@ -87,7 +87,7 @@ export const HISTORY_COLUMNS = [
 export function RsaHistoryTable({ items, onView }: { items: RsaPaymentRow[]; onView: (p: RsaPaymentRow) => void }) {
   return (
     <TableWrap>
-      <table className="table rsa-hist" data-section="history-table">
+      <table className="table rsa-hist sticky-act" data-section="history-table">
         <thead><tr>{HISTORY_COLUMNS.map((c) => <th key={c}>{c === "Actions" ? <span className="sr-only">{c}</span> : c}</th>)}</tr></thead>
         <tbody>
           {items.map((p) => (

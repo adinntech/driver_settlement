@@ -21,10 +21,14 @@ const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
 const withUrl = (d: any) => ({ ...d, attachment: d.attachment ? { ...d.attachment, url: attachmentUrl(d.attachment) } : null });
 
 /** Friendly duplicate messages (the unique indexes are the final guard). */
-async function duplicateCheck(data: DriverData, exceptId?: string) {
+async function duplicateCheck(data: DriverData, exceptId?: string, oldCodeChanged = true) {
   const not = exceptId ? { _id: { $ne: exceptId } } : {};
   const byMobile: any = data.mobileDigits ? await Driver.findOne({ mobileDigits: data.mobileDigits, ...not }).select("driverNumber").lean() : null;
   if (byMobile) throw new AppError(`A driver with mobile number ${data.mobileNumber} already exists (${byMobile.driverNumber})`, 409);
+  if (data.oldDriverCode && oldCodeChanged) {
+    const byOld: any = await Driver.findOne({ oldDriverCode: new RegExp(`^${esc(data.oldDriverCode)}$`, "i"), ...not }).select("driverNumber driverName").lean();
+    if (byOld) throw new AppError(`A driver with Old Driver Code ${data.oldDriverCode} already exists (${byOld.driverNumber ?? byOld.driverName})`, 409);
+  }
   if (data.licenceKey) {
     const byLic: any = await Driver.findOne({ licenceKey: data.licenceKey, ...not }).select("driverNumber").lean();
     if (byLic) throw new AppError(`A driver with licence number ${data.licenceNumber} already exists (${byLic.driverNumber})`, 409);
@@ -52,7 +56,7 @@ export const LOCKED_DRIVER_FIELDS = [
 
 /** The saved driver as an update request would send it, so a bank-only request validates against the stored details. */
 const asInput = (d: any) => ({
-  driverName: d.driverName, driverType: d.driverType, address: d.address, mobileNumber: d.mobileNumber, accountName: d.accountName,
+  driverName: d.driverName, oldDriverCode: d.oldDriverCode, driverType: d.driverType, address: d.address, mobileNumber: d.mobileNumber, accountName: d.accountName,
   accountNumber: d.accountNumber, ifscCode: d.ifscCode, bankName: d.bankName, licenceNumber: d.licenceNumber, licenceType: d.licenceType,
   licenceExpiryDate: d.licenceExpiryDate, salary: d.salary, status: d.status,
   attachment: d.attachment ? { storage: d.attachment.storage, key: d.attachment.key, name: d.attachment.name, size: d.attachment.size, mimeType: d.attachment.mimeType } : null,
@@ -80,7 +84,7 @@ const stillBlank = (existing: any, next: DriverData) =>
       .map(([k]) => [k, { $in: k === "salary" ? [null, 0] : [null, ""] }]),
   );
 
-const DETAIL_KEYS = ["driverName", "driverType", "address", "mobileNumber", "accountName", "accountNumber", "ifscCode", "bankName", "licenceNumber", "licenceType", "licenceExpiryDate", "salary", "status"] as const;
+const DETAIL_KEYS = ["driverName", "oldDriverCode", "driverType", "address", "mobileNumber", "accountName", "accountNumber", "ifscCode", "bankName", "licenceNumber", "licenceType", "licenceExpiryDate", "salary", "status"] as const;
 
 /** Resolves the approved project (read-only on RSOP data) and validates the availability block. */
 async function checkAvailability(input: unknown, prev?: any) {
@@ -154,10 +158,13 @@ export async function updateDriver(id: string, input: unknown, username: string)
   const locked = dataEntry.enabled ? [] : lockedFieldChanges(existing, v.data); // DATA ENTRY MODE: every detail can be corrected
   if (locked.length)
     throw new AppError(`Driver details are locked after saving; only bank details can be changed. Not allowed: ${locked.join(", ")}`, 403);
-  const data = { ...v.data, status: v.data.status ?? existing.status };
+  // an Old Driver Code left as saved is kept exactly as stored and is not re-checked (older data may already share codes)
+  const oldKey = (x: unknown) => String(x ?? "").replace(/\s+/g, "").toUpperCase();
+  const oldCodeChanged = oldKey(existing.oldDriverCode) !== oldKey(v.data.oldDriverCode);
+  const data = { ...v.data, status: v.data.status ?? existing.status, ...(oldCodeChanged ? {} : { oldDriverCode: existing.oldDriverCode ?? null }) };
   const av = await checkAvailability((input as any)?.availability, existing.availability);
   if (av.errors.length) throw new AppError(av.errors.join("; "), 400);
-  await duplicateCheck(data, id);
+  await duplicateCheck(data, id, oldCodeChanged);
   const avRows = av.data ? driverAvailabilityHistory(existing.availability, av.data) : [];
   const heldBy = existing.availability?.status === "IN_USE" ? existing.availability.project?.allotment : null;
   if (avRows.length && heldBy && (await VehicleAllotment.exists({ _id: heldBy, activeDriver: id })))

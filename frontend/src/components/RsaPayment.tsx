@@ -46,7 +46,7 @@ export function ExpenseTable({
   rows, selected, onToggle, onEdit, onDelete,
 }: { rows: ExpenseRow[]; selected: string[]; onToggle: (id: string) => void; onEdit: (id: string) => void; onDelete: (id: string) => void }) {
   return (
-    <table className="table rsa-exp" data-section="expense-table">
+    <table className="table rsa-exp sticky-act" data-section="expense-table">
       <thead><tr><th /><th>Detail</th><th>Description</th><th>Amount</th><th>Deduct</th><th>Actions</th></tr></thead>
       <tbody>
         {rows.length === 0 ? (
@@ -89,7 +89,7 @@ export function PaymentHistoryTable({
       ) : (
         <>
           <TableWrap>
-            <table className="table">
+            <table className="table sticky-act">
               <thead>
                 <tr><th>Date</th><th>Payment No</th><th>Amount</th><th>Mode</th><th>Mode of Payment</th><th>Cheque/DD No</th><th>Entered</th><th>By</th><th>Status</th><th /></tr>
               </thead>

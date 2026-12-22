@@ -28,7 +28,7 @@ import { addDays, docStatus, isRealDate, latestExpiry, todayYmd, validateVehicle
 const today = todayYmd();
 const att = (name: string) => ({ storage: "local", key: `driver_settlement/vehicles/2026/123e4567-e89b-12d3-a456-426614174000-${name}`, name, size: 1234, mimeType: "application/pdf" });
 const full = (over: Record<string, unknown> = {}) => ({
-  vehicleNo: "TN58BM6554", make: "Tata", model: "Ace", type: "Centre Portion Without Roof", yearOfManufacture: 2022, purchaseDate: "2022-06-15",
+  vehicleNo: "TN58BM6554", make: "Tata", model: "Ace", yearOfManufacture: 2022, purchaseDate: "2022-06-15",
   currentRunning: 1200, totalRunning: 45000, stepneyStatus: "Good", batteryStatus: "Good",
   oilTopUpOn: "2026-10-01", greasePackingOn: "2026-10-02", generalCheckUpOn: "2026-10-03",
   fc: [{ nextRenewalDate: addDays(today, 200) }],
@@ -48,8 +48,9 @@ test("vehicle number: normalised, validated, no special characters", () => {
 
 test("validator: final needs every mandatory field, draft needs none", () => {
   const f = validateVehicle({}, false);
-  for (const label of ["Vehicle number", "Make", "Model", "Type", "Year of manufacture", "Purchase date", "Current running", "Total running"])
+  for (const label of ["Vehicle number", "Make", "Model", "Year of manufacture", "Purchase date", "Current running", "Total running"])
     assert.ok(f.errors.some((e) => e.startsWith(label)), label);
+  assert.ok(!f.errors.some((e) => /^Type\b/.test(e)), "vehicle type is not part of onboarding");
   assert.deepEqual(validateVehicle({}, true).errors, []);
   assert.deepEqual(validateVehicle(full(), false).errors, []);
   assert.equal(validateVehicle(full({ vehicleNo: "tn 58 bm 6554" }), false).data.vehicleNo, "TN58BM6554");
@@ -69,10 +70,9 @@ test("validator: numeric fields, year, dates, dropdown", () => {
   assert.ok(validateVehicle(full({ purchaseDate: "2021-01-01" }), false).errors.some((e) => /year of manufacture/.test(e)));
   assert.ok(validateVehicle(full({ oilTopUpOn: "2022-01-01" }), false).errors.some((e) => /before the purchase date/.test(e)));
   assert.ok(validateVehicle(full({ greasePackingOn: "13/13/2026" }), false).errors.length > 0);
-  assert.ok(validateVehicle(full({ type: "Rocket" }), false).errors.some((e) => /Type must be/.test(e)));
+  assert.deepEqual(validateVehicle(full({ type: "Rocket" }), false).errors, [], "a type sent by an older client is ignored, not validated");
+  assert.equal("type" in validateVehicle(full({ type: "Innovation" }), false).data, false);
   assert.equal(VEHICLE_TYPE_NAMES.length, 9);
-  assert.ok(validateVehicle(full({ type: "Dynamic" }), false).errors.some((e) => /Type must be/.test(e)), "an older type is no longer accepted");
-  assert.ok(validateVehicle(full({ type: "" }), false).errors.includes("Type is required"));
   for (const t of VEHICLE_TYPE_NAMES) assert.deepEqual(validateVehicle(full({ type: t }), false).errors, [], t);
   assert.equal(isRealDate("2026-02-28"), true);
   assert.equal(isRealDate("2026-02-30"), false);
@@ -318,7 +318,7 @@ test("listing: mass search, combined filters, clear, pagination, empty, facets, 
   assert.equal((await L("q=" + encodeURIComponent("tn 10 aa"))).total, 3); // spaced search still finds compact numbers
   assert.equal((await L("q=tata")).total, 3); // make
   assert.equal((await L("q=jeeto")).total, 1); // model
-  assert.equal((await L("q=centre%20portion")).total, 4); // type
+  assert.equal((await L("q=centre%20portion")).total, 0); // new vehicles carry no type
   assert.equal((await L("q=zzzz")).total, 0);
   assert.deepEqual((await L("q=zzzz")).items, []);
   assert.equal((await L("make=TATA&year=2021")).total, 1); // combined

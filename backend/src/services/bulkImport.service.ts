@@ -2,7 +2,6 @@
 import ExcelJS from "exceljs";
 import { Driver } from "../models/Driver.js";
 import { DOC_SECTIONS, Vehicle } from "../models/Vehicle.js";
-import { VEHICLE_TYPE_NAMES } from "../utils/vehicleTypes.js";
 import { AppError } from "../utils/AppError.js";
 import { normalizeIndianPhone } from "../utils/phone.js";
 import { normalizeVehicleNo } from "../utils/vehicleNo.js";
@@ -44,7 +43,6 @@ export const VEHICLE_COLUMNS: Column[] = [
   { header: "Vehicle No", key: "vehicleNo", required: true, format: "Registration number, e.g. TN58BM6554 (spaces / hyphens allowed)", samples: ["TN58BM6554", "KA01AB1234"] },
   { header: "Make", key: "make", required: true, format: "Text, up to 80 characters", samples: ["Tata", "Mahindra"] },
   { header: "Model", key: "model", required: true, format: "Text, up to 80 characters", samples: ["Ace Gold", "Bolero Pik-Up"] },
-  { header: "Type", key: "type", required: true, format: `One of: ${VEHICLE_TYPE_NAMES.join(", ")}`, samples: [VEHICLE_TYPE_NAMES[0], VEHICLE_TYPE_NAMES[1]], list: VEHICLE_TYPE_NAMES },
   { header: "Year of Manufacture", key: "yearOfManufacture", required: true, kind: "number", format: "Year, e.g. 2021", samples: [2021, 2019] },
   { header: "Purchase Date", key: "purchaseDate", required: true, kind: "date", format: "Date YYYY-MM-DD, not in the future", samples: ["2021-06-15", "2019-11-02"] },
   { header: "Current Running (KM)", key: "currentRunning", required: true, kind: "number", format: "Number", samples: [48210, 91500] },
@@ -65,6 +63,7 @@ export const VEHICLE_COLUMNS: Column[] = [
 
 export const DRIVER_COLUMNS: Column[] = [
   { header: "Driver Name", key: "driverName", required: true, format: "Letters, spaces, dots, apostrophes and hyphens", samples: ["Murugan K", "Sampath M"] },
+  { header: "Old Driver Code", key: "oldDriverCode", format: "Code from the old driver list (optional, must be unique)", samples: ["OLD-1021", ""] },
   { header: "Driver Type", key: "driverType", required: true, format: "Company Driver or Acting Driver", samples: ["Company Driver", "Acting Driver"], list: Object.values(DRIVER_TYPE_LABEL) },
   { header: "Mobile No", key: "mobileNumber", required: true, format: "10-digit Indian mobile number (+91 optional)", samples: ["9876543210", "9123456780"] },
   { header: "Address", key: "address", format: "Text, up to 200 characters (optional)", samples: ["12, Anna Nagar, Chennai", ""] },
@@ -116,7 +115,7 @@ export async function importTemplate(kind: ImportKind): Promise<{ name: string; 
     `4. Upload the file in ${kind === "vehicles" ? "Vehicle Management" : "Driver Management"} → Import from Excel. Every row is checked first; nothing is imported while any row has an error.`,
     kind === "vehicles"
       ? "5. Duplicates are refused: a vehicle number may appear only once in the file and must not already exist. Imported vehicles start as Active and Available Now."
-      : "5. Duplicates are refused: a mobile number or licence number may appear only once in the file and must not belong to an existing driver. A Driver Number is generated for each imported driver, who starts as Active and Available Now.",
+      : "5. Duplicates are refused: a mobile number, licence number or Old Driver Code may appear only once in the file and must not belong to an existing driver. A Driver Number is generated for each imported driver, who starts as Active and Available Now.",
     `6. At most ${MAX_IMPORT_ROWS} rows per file.`,
     "",
     ["Column", "Required", "Format / allowed values"],
@@ -245,11 +244,12 @@ async function check(kind: ImportKind, raw: RawRow[], from: AvailableFrom, now =
       const input = driverInput(r.values, from);
       const v = validateDriver(input);
       const mobile = r.values.mobileNumber === null ? null : normalizeIndianPhone(r.values.mobileNumber);
-      return { input, v, mobileDigits: mobile ? mobile.replace(/\D/g, "").slice(2) : null, licenceKey: r.values.licenceNumber === null ? null : licenceKeyOf(String(r.values.licenceNumber)) };
+      return { input, v, oldCode: v.data?.oldDriverCode ?? null, mobileDigits: mobile ? mobile.replace(/\D/g, "").slice(2) : null, licenceKey: r.values.licenceNumber === null ? null : licenceKeyOf(String(r.values.licenceNumber)) };
     });
     const mobiles = parsed.map((p) => p.mobileDigits).filter(Boolean) as string[];
     const licences = parsed.map((p) => p.licenceKey).filter(Boolean) as string[];
-    const clashes: any[] = await Driver.find({ $or: [{ mobileDigits: { $in: mobiles } }, { licenceKey: { $in: licences } }] }).select("driverNumber mobileDigits licenceKey").lean();
+    const oldCodes = parsed.map((p) => p.oldCode).filter(Boolean) as string[];
+    const clashes: any[] = await Driver.find({ $or: [{ mobileDigits: { $in: mobiles } }, { licenceKey: { $in: licences } }, ...(oldCodes.length ? [{ oldDriverCode: { $in: oldCodes.map((c) => new RegExp(`^${c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i")) } }] : [])] }).select("driverNumber driverName mobileDigits licenceKey oldDriverCode").lean();
     parsed.forEach((p, i) => {
       const r = raw[i];
       const errors = [...p.v.errors];
@@ -257,6 +257,10 @@ async function check(kind: ImportKind, raw: RawRow[], from: AvailableFrom, now =
       if (byMobile) errors.push(`A driver with mobile number ${r.values.mobileNumber} already exists (${byMobile.driverNumber})`);
       const byLic = p.licenceKey && clashes.find((c) => c.licenceKey === p.licenceKey);
       if (byLic) errors.push(`A driver with licence number ${r.values.licenceNumber} already exists (${byLic.driverNumber})`);
+      const byOld = p.oldCode && clashes.find((c) => String(c.oldDriverCode ?? "").replace(/\s+/g, "").toUpperCase() === p.oldCode);
+      if (byOld) errors.push(`A driver with Old Driver Code ${p.oldCode} already exists (${byOld.driverNumber ?? byOld.driverName})`);
+      const oFirst = p.oldCode ? parsed.findIndex((x) => x.oldCode === p.oldCode) : i;
+      if (oFirst !== i) errors.push(`Old Driver Code ${p.oldCode} is repeated in the file (row ${raw[oFirst].row})`);
       const mFirst = p.mobileDigits ? parsed.findIndex((x) => x.mobileDigits === p.mobileDigits) : i;
       if (mFirst !== i) errors.push(`Mobile number ${r.values.mobileNumber} is repeated in the file (row ${raw[mFirst].row})`);
       const lFirst = p.licenceKey ? parsed.findIndex((x) => x.licenceKey === p.licenceKey) : i;

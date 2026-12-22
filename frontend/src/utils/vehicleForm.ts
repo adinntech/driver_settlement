@@ -1,11 +1,9 @@
 import type { Attachment } from "@/types/domain";
 import { sanitizeDecimal } from "./budgetForm";
 import { formatDate } from "./format";
-import { VEHICLE_TYPE_NAMES } from "./vehicleTypes";
 import { AV_LABEL, ISSUE_STATUS_LABEL, PROJECT_TYPE_LABEL, formatLabelAt, type AvStatus } from "./vehicleAvailability";
 import { autoDate, dataEntry } from "./dataEntry";
 
-export const VEHICLE_TYPES = VEHICLE_TYPE_NAMES;
 export const DOC_KEYS = ["fc", "insurance", "rtoPermission", "policePermission", "permit"] as const;
 export type DocKey = (typeof DOC_KEYS)[number];
 export const DOC_LABEL: Record<DocKey, string> = {
@@ -20,7 +18,7 @@ export interface DocRow {
 }
 
 export interface VForm {
-  vehicleNo: string; make: string; model: string; type: string; yearOfManufacture: string; purchaseDate: string;
+  vehicleNo: string; make: string; model: string; yearOfManufacture: string; purchaseDate: string;
   currentRunning: string; totalRunning: string; stepneyStatus: string; batteryStatus: string;
   oilTopUpOn: string; greasePackingOn: string; generalCheckUpOn: string;
   fc: DocRow[]; insurance: DocRow[]; rtoPermission: DocRow[]; policePermission: DocRow[]; permit: DocRow[];
@@ -34,7 +32,7 @@ export const newDoc = (p: Partial<Omit<DocRow, "id">> = {}): DocRow => ({ id: `d
 export const todayIST = (now = new Date()): string => new Date(now.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 
 export const emptyForm = (now = new Date()): VForm => ({
-  vehicleNo: "", make: "", model: "", type: "", yearOfManufacture: "", purchaseDate: autoDate(todayIST(now)),
+  vehicleNo: "", make: "", model: "", yearOfManufacture: "", purchaseDate: autoDate(todayIST(now)),
   currentRunning: "", totalRunning: "", stepneyStatus: "", batteryStatus: "", oilTopUpOn: "", greasePackingOn: "", generalCheckUpOn: "",
   fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], condition: "", specification: "",
 });
@@ -81,7 +79,7 @@ export function validateForm(f: VForm, draft: boolean, now = new Date()): string
   const today = todayIST(now);
   if (!draft) {
     const need: [string, string][] = [
-      [f.vehicleNo, "Vehicle number"], [f.make, "Make"], [f.model, "Model"], [f.type, "Type"], [f.yearOfManufacture, "Year of manufacture"],
+      [f.vehicleNo, "Vehicle number"], [f.make, "Make"], [f.model, "Model"], [f.yearOfManufacture, "Year of manufacture"],
       [f.purchaseDate, "Purchase date"], [f.currentRunning, "Current running"], [f.totalRunning, "Total running"],
     ];
     for (const [v, label] of need) if (!v.trim()) e.push(`${label} is required`);
@@ -123,7 +121,7 @@ export function toPayload(f: VForm, saveAs: "DRAFT" | "FINAL", status?: string) 
     }));
   return {
     saveAs, ...(status ? { status } : {}),
-    vehicleNo: f.vehicleNo, make: f.make, model: f.model, type: f.type, yearOfManufacture: f.yearOfManufacture,
+    vehicleNo: f.vehicleNo, make: f.make, model: f.model, yearOfManufacture: f.yearOfManufacture,
     purchaseDate: f.purchaseDate, currentRunning: f.currentRunning, totalRunning: f.totalRunning,
     stepneyStatus: f.stepneyStatus, batteryStatus: f.batteryStatus, oilTopUpOn: f.oilTopUpOn, greasePackingOn: f.greasePackingOn,
     generalCheckUpOn: f.generalCheckUpOn, condition: f.condition, specification: f.specification, ...docs,
@@ -137,8 +135,8 @@ export function fromVehicle(v: Saved): VForm {
   const docs = (k: DocKey): DocRow[] =>
     (Array.isArray(v[k]) ? (v[k] as Saved[]) : []).map((d) => newDoc({ nextRenewalDate: s(d.nextRenewalDate), attachment: (d.attachment as Attachment | null | undefined) ?? null }));
   return {
-    vehicleNo: s(v.vehicleNo), make: s(v.make), model: s(v.model), // an older type is never mapped: it must be chosen
-    type: VEHICLE_TYPES.includes(s(v.type)) ? s(v.type) : "", yearOfManufacture: s(v.yearOfManufacture),
+    vehicleNo: s(v.vehicleNo), make: s(v.make), model: s(v.model),
+    yearOfManufacture: s(v.yearOfManufacture),
     purchaseDate: s(v.purchaseDate), currentRunning: s(v.currentRunning), totalRunning: s(v.totalRunning), stepneyStatus: s(v.stepneyStatus),
     batteryStatus: s(v.batteryStatus), oilTopUpOn: s(v.oilTopUpOn), greasePackingOn: s(v.greasePackingOn), generalCheckUpOn: s(v.generalCheckUpOn),
     fc: docs("fc"), insurance: docs("insurance"), rtoPermission: docs("rtoPermission"), policePermission: docs("policePermission"),

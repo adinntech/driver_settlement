@@ -4,8 +4,6 @@
  * spread over every workflow stage. Everything goes through the application services (same validations, histories and
  * notifications). Additive and re-runnable: nothing is deleted, and existing records are left as they are.
  */
-import { requiredVehicleType } from "../utils/vehicleTypes.js";
-import { Vehicle } from "../models/Vehicle.js";
 import mongoose from "mongoose";
 import { config } from "../config/index.js";
 import { connectDB } from "../db/connect.js";
@@ -125,7 +123,6 @@ try {
     const rows: any[] = await VehicleAllotment.find({ trackingVehicle: tv._id }).lean();
     if (!rows.length) {
       const end = String(proj.projectType === "ROADSHOW" ? proj.details.endDate : proj.details.toDate);
-      await Vehicle.updateOne({ _id: vehicleDocs[slot]._id }, { type: requiredVehicleType(tv) });
       await allotVehicle({
         ...allottedNow(), pifNumber: tv.pifNumber, vehicleId: String(vehicleDocs[slot]._id), ...(stage === "VEHICLE_ONLY" ? {} : { driverId: String(driverDocs[slot]._id) }),
         remarks: "Mock allotment", expectedReleaseDate: end, expectedReleaseTime: "21:00", nextAvailableDate: addDays(end, 1), nextAvailableTime: "09:00",

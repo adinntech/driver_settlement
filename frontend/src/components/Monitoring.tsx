@@ -132,7 +132,7 @@ const DRIVER_COLUMNS = [["Driver ID", "10%"], ["Driver Name", "16%"], ["Old Driv
 export function MonitoringDriverTable({ items }: { items: MonitoringDriver[] }) {
   return (
     <TableWrap className="mon-scroll">
-      <table className="table mon-table">
+      <table className="table mon-table sticky-act">
         <colgroup>{DRIVER_COLUMNS.map(([c, width]) => <col key={c} style={{ width }} />)}<col style={{ width: 88 }} /></colgroup>
         <thead>
           <tr>{DRIVER_COLUMNS.map(([c]) => <th key={c}>{c}</th>)}<th className="mon-act">View</th></tr>

@@ -1,5 +1,4 @@
 import { DOC_SECTIONS, type DocSection } from "../models/Vehicle.js";
-import { VEHICLE_TYPE_NAMES } from "../utils/vehicleTypes.js";
 import { normalizeVehicleNo } from "../utils/vehicleNo.js";
 import { ALLOWED_MIME, KEY_PATTERN, attachmentUrl, type Attachment } from "../services/storage.service.js";
 import { dataEntry } from "../config/dataEntry.js";
@@ -15,7 +14,6 @@ export interface VehicleData {
   vehicleNo: string | null;
   make: string | null;
   model: string | null;
-  type: string | null;
   yearOfManufacture: number | null;
   purchaseDate: string | null;
   currentRunning: number | null;
@@ -82,12 +80,6 @@ export function validateVehicle(input: unknown, draft: boolean, now = new Date()
     if (!vehicleNo) errors.push("Vehicle number is not a valid registration number (e.g. TN58BM6554)");
   }
 
-  let type: string | null = null;
-  if (!blank(b.type)) {
-    if (!VEHICLE_TYPE_NAMES.includes(String(b.type))) errors.push(`Type must be one of: ${VEHICLE_TYPE_NAMES.join(", ")}`);
-    else type = String(b.type);
-  }
-
   let yearOfManufacture: number | null = null;
   if (!blank(b.yearOfManufacture)) {
     const y = Number(b.yearOfManufacture);
@@ -144,7 +136,6 @@ export function validateVehicle(input: unknown, draft: boolean, now = new Date()
     vehicleNo,
     make: text("make", "Make"),
     model: text("model", "Model"),
-    type,
     yearOfManufacture,
     purchaseDate,
     currentRunning: num("currentRunning", "Current running"),
@@ -161,7 +152,7 @@ export function validateVehicle(input: unknown, draft: boolean, now = new Date()
 
   if (!draft) {
     const need: [keyof VehicleData, string][] = [
-      ["vehicleNo", "Vehicle number"], ["make", "Make"], ["model", "Model"], ["type", "Type"],
+      ["vehicleNo", "Vehicle number"], ["make", "Make"], ["model", "Model"],
       ["yearOfManufacture", "Year of manufacture"], ["purchaseDate", "Purchase date"],
       ["currentRunning", "Current running"], ["totalRunning", "Total running"],
     ];

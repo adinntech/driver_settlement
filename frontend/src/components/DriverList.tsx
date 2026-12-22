@@ -15,7 +15,7 @@ export const DRIVER_LIST_COLUMNS = ["Driver No", "Driver Name", "Old Driver Code
 export function DriverTable({ items }: { items: Driver[] }) {
   return (
     <TableWrap>
-      <table className="table drv-list">
+      <table className="table drv-list sticky-act">
         <thead>
           <tr>{DRIVER_LIST_COLUMNS.map((c) => <th key={c}>{c === "Actions" ? <span className="sr-only">{c}</span> : c}</th>)}</tr>
         </thead>

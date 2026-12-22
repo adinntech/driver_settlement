@@ -66,7 +66,7 @@ async function book(sheet: string, columns: { header: string; key: string; requi
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 const vRow = (over: Record<string, unknown> = {}) => ({
-  vehicleNo: "TN58BM6554", make: "Tata", model: "Ace Gold", type: "Centre Portion Without Roof", yearOfManufacture: 2021, purchaseDate: "2021-06-15",
+  vehicleNo: "TN58BM6554", make: "Tata", model: "Ace Gold", yearOfManufacture: 2021, purchaseDate: "2021-06-15",
   currentRunning: 48210, totalRunning: 48210, "doc:insurance": "2027-03-31", ...over,
 });
 const dRow = (over: Record<string, unknown> = {}) => ({
@@ -104,7 +104,7 @@ test("vehicle import: row-wise errors and duplicates (in the file and in the dat
   const buf = await book("Vehicles", VEHICLE_COLUMNS, [
     vRow(),
     vRow({ vehicleNo: "TN-58-BM-6554" }), // same number as row 2 once normalised
-    vRow({ vehicleNo: "KA01AB1234", type: "Rocket", purchaseDate: "2099-01-01", make: "" }),
+    vRow({ vehicleNo: "KA01AB1234", purchaseDate: "2099-01-01", make: "" }),
     vRow({ vehicleNo: "MH12XY9999", yearOfManufacture: "abc" }),
   ]);
   const pre = await upload("/vehicles/import/preview", buf, t.rbp);
@@ -115,7 +115,6 @@ test("vehicle import: row-wise errors and duplicates (in the file and in the dat
   assert.equal((byRow.get(2) as any).status, "VALID");
   assert.match((byRow.get(3) as any).errors.join(";"), /repeated in the file \(row 2\)/);
   const r4 = (byRow.get(4) as any).errors.join(";");
-  assert.match(r4, /Type must be one of/);
   assert.match(r4, /Purchase date cannot be in the future/);
   assert.match(r4, /Make is required/);
   assert.match((byRow.get(5) as any).errors.join(";"), /Year of manufacture/);
@@ -174,6 +173,66 @@ test("driver import: readable driver type, duplicates by mobile / licence, Drive
   // imported drivers are saved drivers: their details are locked like any other
   const r = await fetch(`${base}/drivers/${ds[0]._id}`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t.rbp}` }, body: JSON.stringify({ driverName: "Changed Name" }) });
   assert.equal(r.status, 403);
+});
+
+test("driver duplicates: Old Driver Code, phone and vehicle number are unique on add and in bulk import; blank codes are allowed", async () => {
+  const t = await T();
+  await Driver.deleteMany({});
+  const post = (body: object) => fetch(`${base}/drivers`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t.rbp}` }, body: JSON.stringify(body) });
+  const form = (over: object = {}) => ({ driverName: "Kumar S", driverType: "COMPANY_DRIVER", mobileNumber: "9000000001", ...over });
+
+  // single add
+  const first = await post(form({ oldDriverCode: " old 77 " }));
+  assert.equal(first.status, 201, JSON.stringify(await first.clone().json()));
+  assert.equal(((await first.json()) as any).data.oldDriverCode, "OLD77", "stored upper case without spaces");
+  const sameCode = await post(form({ mobileNumber: "9000000002", oldDriverCode: "old77" }));
+  assert.equal(sameCode.status, 409);
+  assert.match(((await sameCode.json()) as any).message, /Old Driver Code OLD77 already exists \(DR-\d+\)/);
+  const samePhone = await post(form({ oldDriverCode: "OLD78" }));
+  assert.equal(samePhone.status, 409);
+  assert.match(((await samePhone.json()) as any).message, /mobile number .* already exists/);
+  assert.equal((await post(form({ mobileNumber: "9000000003" }))).status, 201, "blank Old Driver Code");
+  assert.equal((await post(form({ mobileNumber: "9000000004" }))).status, 201, "several drivers may leave it blank");
+  assert.equal(await Driver.countDocuments(), 3);
+
+  // an update that keeps the saved code is not blocked, even where older data already shares a code
+  const [a, b]: any[] = await Driver.find({ mobileDigits: { $in: ["9000000003", "9000000004"] } }).sort({ mobileDigits: 1 }).lean();
+  await Driver.collection.updateMany({ _id: { $in: [a._id, b._id] } }, { $set: { oldDriverCode: "SHARED-1" } });
+  const { updateDriver } = await import("../src/services/driver.service.js");
+  assert.ok(await updateDriver(String(a._id), { accountName: "Kumar S" }, "RSA"), "an unchanged shared code does not block a bank update");
+  await assert.rejects(updateDriver(String(a._id), { oldDriverCode: "OLD77" }, "RSA"), /Old Driver Code OLD77 already exists/);
+
+  // bulk import: file vs file and file vs database, for the code and the phone; vehicle numbers are unique in the vehicle import
+  await Driver.deleteMany({});
+  await Driver.collection.insertOne({ driverName: "Existing", driverNumber: "DR-9001", driverType: "COMPANY_DRIVER", mobileNumber: "+91 9111111111", mobileDigits: "9111111111", oldDriverCode: "EX-1", createdBy: "T", updatedBy: "T" });
+  const bad = await book("Drivers", DRIVER_COLUMNS, [
+    dRow({ driverName: "Row One", mobileNumber: "9222222221", licenceNumber: "TN0120110000001", oldDriverCode: "NEW-1" }),
+    dRow({ driverName: "Row Two", mobileNumber: "9222222222", licenceNumber: "TN0120110000002", oldDriverCode: "new-1" }), // repeated in the file
+    dRow({ driverName: "Row Three", mobileNumber: "9222222223", licenceNumber: "TN0120110000003", oldDriverCode: "ex-1" }), // already in the database
+    dRow({ driverName: "Row Four", mobileNumber: "9111111111", licenceNumber: "TN0120110000004" }), // phone already in the database
+    dRow({ driverName: "Row Five", mobileNumber: "9222222225", licenceNumber: "TN0120110000005" }), // blank code: fine
+  ]);
+  const pre = (await upload("/drivers/import/preview", bad, t.rbp)).body.data;
+  assert.deepEqual(pre.rows.map((r: any) => r.status), ["VALID", "ERROR", "ERROR", "ERROR", "VALID"]);
+  assert.match(pre.rows[1].errors.join(), /Old Driver Code NEW-1 is repeated in the file \(row 2\)/);
+  assert.match(pre.rows[2].errors.join(), /Old Driver Code EX-1 already exists \(DR-9001\)/);
+  assert.match(pre.rows[3].errors.join(), /mobile number 9111111111 already exists/);
+  assert.equal((await upload("/drivers/import", bad, t.rbp)).status, 400);
+  assert.equal(await Driver.countDocuments(), 1, "nothing is imported while any row has an error");
+  const good = await book("Drivers", DRIVER_COLUMNS, [dRow({ mobileNumber: "9222222221", oldDriverCode: "NEW-1" }), dRow({ driverName: "No Code", mobileNumber: "9222222225", licenceNumber: "TN0120110000005" })]);
+  assert.equal((await upload("/drivers/import", good, t.rbp)).status, 201);
+  assert.deepEqual((await Driver.find({ driverName: { $ne: "Existing" } }).sort({ mobileDigits: 1 }).lean() as any[]).map((d) => d.oldDriverCode ?? null), ["NEW-1", null]);
+  const again = (await upload("/drivers/import/preview", good, t.rbp)).body.data;
+  assert.match(again.rows[0].errors.join(), /Old Driver Code NEW-1 already exists/);
+
+  // template has the column; vehicle numbers stay unique (and Type is no longer a vehicle column)
+  assert.ok(DRIVER_COLUMNS.some((c) => c.header === "Old Driver Code" && !c.required));
+  assert.ok(!VEHICLE_COLUMNS.some((c) => c.key === "type"));
+  await Vehicle.deleteMany({});
+  const v1 = await book("Vehicles", VEHICLE_COLUMNS, [vRow({ vehicleNo: "TN58AA0001" }), vRow({ vehicleNo: "tn 58 aa 0001" })]);
+  assert.match((await upload("/vehicles/import/preview", v1, t.rbp)).body.data.rows[1].errors.join(), /repeated in the file/);
+  assert.equal((await upload("/vehicles/import", await book("Vehicles", VEHICLE_COLUMNS, [vRow({ vehicleNo: "TN58AA0001" })]), t.rbp)).status, 201);
+  assert.match((await upload("/vehicles/import/preview", await book("Vehicles", VEHICLE_COLUMNS, [vRow({ vehicleNo: "TN58AA0001" })]), t.rbp)).body.data.rows[0].errors.join(), /already exists/);
 });
 
 test("import file checks: not xlsx, missing required columns, empty sheet, oversized row count", async () => {

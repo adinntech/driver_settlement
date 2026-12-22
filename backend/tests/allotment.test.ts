@@ -248,7 +248,7 @@ test("vehicle autocomplete: only Available Now, active vehicles; in use / issue 
   assert.deepEqual(await nums("tn 90 zz 1111"), ["TN90ZZ1111"]); // partial, any case / spacing
   assert.deepEqual(await nums("1112"), ["TN90ZZ1112"]);
   const row = (await call("/vehicle-allotments/vehicles?q=1111", "GET", undefined, t.rbp)).body.data[0];
-  assert.deepEqual([row.make, row.model, row.type], ["Mahindra", "Bolero", "Centre Portion Without Roof"]); // make / model shown with the number
+  assert.deepEqual([row.make, row.model], ["Mahindra", "Bolero"]); // make / model shown with the number
   for (const x of [busy, bad, later, inactive, draft]) assert.ok(!(await nums("90ZZ")).includes(x.vehicleNo), x.vehicleNo ?? "draft");
   assert.ok(av && av2);
   const lim = (await call("/vehicle-allotments/vehicles?limit=1&q=90ZZ", "GET", undefined, t.rbp)).body.data;
@@ -689,11 +689,11 @@ test("vehicle list filters: consolidated FC / Insurance expiry filter evaluates 
   assert.deepEqual([p.total, p.items.length, p.page], [4, 2, 2]);
 });
 
-test("mass search covers vehicle number, make, model, type, trackup, PIF and project name", async () => {
+test("mass search covers vehicle number, make, model, trackup, PIF and project name", async () => {
   const t = await T();
   const v = await mkVehicle({ vehicleNo: "TN99MS0001", make: "ZZMakeQ", model: "ZZModelQ", type: "Centre Portion Without Roof" }, { status: "IN_USE", project: { trackupNumber: projR.vehicles[1].trackupNumber }, ...sched() });
   const find = async (q: string) => (await call(`/vehicles?limit=100&q=${encodeURIComponent(q)}`, "GET", undefined, t.rbp)).body.data.items.map((x: any) => x._id);
-  for (const q of ["TN99MS0001", "tn 99 ms", "ZZMakeQ", "ZZModelQ", "Centre Portion", projR.vehicles[1].trackupNumber, projR.vehicles[1].pifNumber, "Roadie Co Roadshow"])
+  for (const q of ["TN99MS0001", "tn 99 ms", "ZZMakeQ", "ZZModelQ", projR.vehicles[1].trackupNumber, projR.vehicles[1].pifNumber, "Roadie Co Roadshow"])
     assert.ok((await find(q)).includes(v._id), q);
   assert.ok(!(await find("TN99MS9999")).includes(v._id));
 });

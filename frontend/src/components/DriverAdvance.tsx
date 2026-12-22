@@ -91,7 +91,7 @@ export function AdvanceHistoryTable({
       ) : (
         <>
           <TableWrap>
-            <table className="table">
+            <table className="table sticky-act">
               <thead>
                 <tr><th>Date &amp; Time</th><th>Workspace</th><th>Working Days</th><th>Per Day Salary</th><th>Eligible Amount</th><th>Advance Amount</th><th>Submitted By</th><th>Actions</th></tr>
               </thead>

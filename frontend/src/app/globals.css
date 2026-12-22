@@ -2314,3 +2314,10 @@ button.stat, button.ds-kpi { font: inherit; text-align: left; color: inherit; wi
 .mon-tx-sum { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .mon-tx-sum li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .mon-tx-sum span { color: var(--muted); font-size: 0.8125rem; }
+
+/* ---- tables whose last column holds the row actions: it stays pinned to the right while the other columns scroll underneath */
+.table.sticky-act th:last-child, .table.sticky-act td:last-child { position: sticky; right: 0; box-shadow: -10px 0 8px -8px rgba(16,24,40,.22); }
+.table.sticky-act td:last-child { z-index: 1; background: var(--surface); }
+.table.sticky-act th:last-child { z-index: 4; }
+.table.sticky-act tbody tr:hover td:last-child { background: #fcfcfd; }
+.table.sticky-act td:last-child:has(.btn) { width: 1%; white-space: nowrap; }
