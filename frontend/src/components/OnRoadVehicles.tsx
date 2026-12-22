@@ -128,7 +128,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
                     <td>{dailyPaymentText(r.dailyPayments)}{(r.finalSettlements ?? []).map((x, _, all) => <span key={x.paymentNumber}><br /><small className="muted">Final {x.paymentNumber}{all.length > 1 && x.driverName ? ` (${x.driverName})` : ""} · {STATUS_LABEL[x.status as SettlementStatus]}</small></span>)}</td>
                     <td>
                       <div className="inline row-actions">
-                        <Link href={dailyPaymentHref(role, r.trackingVehicle)} className="btn btn-primary btn-sm">+ Daily Vehicle Payment</Link>
+                        {!r.finalSettlement && <Link href={dailyPaymentHref(role, r.trackingVehicle)} className="btn btn-primary btn-sm">+ Daily Vehicle Payment</Link>}
                         {r.historical && !r.finalSettlement && <Link href={`${paymentsBase(role)}/final?tv=${r.trackingVehicle}`} className="btn btn-outline btn-sm">Final Settlement</Link>}
                       </div>
                     </td>
