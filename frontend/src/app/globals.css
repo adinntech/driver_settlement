@@ -2335,3 +2335,93 @@ button.stat, button.ds-kpi { font: inherit; text-align: left; color: inherit; wi
 .tw-cols-menu input:disabled + span { color: var(--muted); }
 .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--red); text-decoration: underline; cursor: pointer; text-align: left; }
 .link-btn:hover { color: var(--red-dark); }
+
+/* ---------- On Road Vehicles: vehicle / driver details popup ---------- */
+.modal.modal-onroad { width: min(860px, 94vw); max-height: min(90vh, 900px); overflow: hidden; }
+.modal-onroad .modal-head { padding: 16px 24px; flex: none; background: var(--surface); }
+.modal-onroad .modal-head h3 { font-size: 1.2rem; font-weight: 700; letter-spacing: -.01em; }
+.modal-onroad .icon-btn { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); }
+.modal-onroad .icon-btn:hover { border-color: var(--red); color: var(--red); background: var(--red-soft); }
+.modal-onroad .modal-body { flex: 1; min-height: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--surface-2); }
+.onroad-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; display: grid; gap: 14px; align-content: start; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.onroad-body::-webkit-scrollbar { width: 8px; }
+.onroad-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; }
+.onroad-sec { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 18px; box-shadow: var(--shadow-xs); }
+.onroad-sec h4 { margin: 0 0 12px; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.onroad-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 24px; margin: 0; }
+.onroad-kv dt { font-size: .75rem; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
+.onroad-kv dd { margin: 0; font-size: .9375rem; font-weight: 500; word-break: break-word; }
+.onroad-key { display: inline-block; background: var(--red-soft); color: var(--red-dark); padding: 2px 10px; border-radius: 6px; font-weight: 700; }
+.onroad-foot { flex: none; position: sticky; bottom: 0; justify-content: flex-end; gap: 10px; padding: 14px 24px; background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 12px rgba(16, 24, 40, .05); }
+.onroad-foot .btn { min-width: 130px; justify-content: center; }
+.onroad-foot .btn-release { color: var(--red-dark); border-color: var(--red); background: var(--surface); }
+.onroad-foot .btn-release:hover:not(:disabled) { background: var(--red); border-color: var(--red); color: #fff; }
+.modal-backdrop:has(.modal-onroad) { background: rgba(16, 24, 40, .6); backdrop-filter: blur(3px); }
+@media (max-width: 640px) {
+  .onroad-body { padding: 14px; }
+  .onroad-foot { padding: 12px 14px; flex-wrap: wrap !important; }
+  .onroad-foot .btn { flex: 1 1 auto; min-height: 44px; }
+}
+
+/* ---------- Campaign Halt & Resume ---------- */
+.camp-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .6875rem; font-weight: 700; letter-spacing: .02em; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); }
+.camp-halted { background: var(--warn-soft); color: var(--warn); border-color: #f5d9a8; }
+.camp-resumed { background: var(--info-soft); color: var(--info); border-color: #b2d4f8; }
+.camp-completed { background: var(--ok-soft); color: var(--ok); border-color: #abefc6; }
+.camp-active { background: var(--ok-soft); color: var(--ok); border-color: #abefc6; }
+.btn-halt { color: var(--warn); border-color: #f5d9a8; }
+.btn-halt:hover:not(:disabled) { background: var(--warn-soft); border-color: var(--warn); }
+.onroad-choices { display: grid; gap: 8px; margin: 10px 0 14px; }
+.onroad-choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.onroad-choice.on { border-color: var(--red); background: var(--red-soft); }
+.onroad-choice span { display: grid; gap: 2px; }
+.onroad-choice input { margin-top: 3px; }
+.camp-timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--border); display: grid; gap: 12px; }
+.camp-timeline li { position: relative; padding-left: 12px; }
+.camp-timeline li::before { content: ""; position: absolute; left: -22px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); border: 2px solid var(--surface); }
+.camp-timeline li.tl-halted::before { background: var(--warn); }
+.camp-timeline li.tl-resumed::before, .camp-timeline li.tl-started::before, .camp-timeline li.tl-completed::before { background: var(--ok); }
+.camp-timeline li.tl-salary::before, .camp-timeline li.tl-temp::before { background: var(--info); }
+.camp-timeline .tl-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; }
+.camp-timeline .tl-detail { font-size: .875rem; color: var(--fg); margin-top: 2px; word-break: break-word; }
+
+/* ---------- On Road Vehicles table: compact, readable, action column that does not cover the data ---------- */
+table[data-section="on-road-vehicles"] th, table[data-section="on-road-vehicles"] td { padding-left: 11px; padding-right: 11px; }
+table[data-section="on-road-vehicles"] tbody tr { transition: background .12s; }
+table[data-section="on-road-vehicles"] tbody tr:hover td { background: #fafbfc; }
+table[data-section="on-road-vehicles"] td[data-col="to-location"] { white-space: normal; min-width: 120px; max-width: 170px; }
+table[data-section="on-road-vehicles"] td.oc-pay { white-space: normal; min-width: 150px; max-width: 210px; line-height: 1.45; }
+.oc-range { display: grid; gap: 1px; white-space: nowrap; line-height: 1.4; }
+.onroad-act { flex-direction: column !important; align-items: stretch; gap: 6px !important; min-width: 172px; }
+.onroad-act .btn { width: 100%; justify-content: center; white-space: nowrap; }
+.btn-resume { color: var(--ok); border-color: #abefc6; background: var(--ok-soft); font-weight: 600; }
+.btn-resume:hover:not(:disabled) { border-color: var(--ok); background: #d1fadf; }
+.table.sticky-act tr.row-halted td { background: #fffdf5; }
+.table.sticky-act tr.row-halted td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+.table.sticky-act tbody tr.row-halted:hover td { background: #fffaeb; }
+.oc-sub { display: block; margin-top: 2px; }
+table[data-section="on-road-vehicles"] .link-btn { color: var(--ink); font-weight: 600; text-decoration: underline dotted var(--border-strong); text-underline-offset: 3px; }
+table[data-section="on-road-vehicles"] .link-btn:hover { color: var(--red); text-decoration-color: var(--red); }
+table[data-section="on-road-vehicles"] td small.oc-sub { display: block; margin-top: 2px; }
+
+/* ---------- Halt / Resume popups ---------- */
+.modal.modal-onroad.modal-halt { width: min(640px, 94vw); }
+.modal-halt .onroad-body { gap: 12px; }
+.halt-note { border: 1px solid #f5d9a8; background: var(--warn-soft); color: #7a2e0e; border-radius: var(--radius); padding: 12px 16px; font-size: .875rem; }
+.halt-note ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+.hform { display: grid; gap: 14px; }
+.hform-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.hfld { display: grid; gap: 6px; font-size: .8125rem; font-weight: 600; color: var(--fg); }
+.hfld small { font-weight: 400; }
+.hfld textarea { width: 100%; resize: vertical; }
+.step-n { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 50%; background: var(--red); color: #fff; font-size: .6875rem; letter-spacing: 0; }
+.modal-halt .onroad-choices { margin: 0 0 12px; }
+.modal-halt .onroad-choice { align-items: center; transition: border-color .12s, background .12s; }
+.modal-halt .onroad-choice:hover { border-color: var(--border-strong); }
+.modal-halt .onroad-choice.on { border-color: var(--red); background: var(--red-soft); }
+.modal-halt .onroad-choice .oc-text { flex: 1; min-width: 0; }
+.oc-pill { flex: none; padding: 2px 10px; border-radius: 999px; font-size: .6875rem; font-weight: 700; border: 1px solid transparent; }
+.oc-pill-ok { background: var(--ok-soft); color: var(--ok); border-color: #abefc6; }
+.oc-pill-warn { background: var(--warn-soft); color: var(--warn); border-color: #f5d9a8; }
+.onroad-kv .wide { grid-column: 1 / -1; }
+@media (max-width: 640px) { .hform-2 { grid-template-columns: 1fr; } }

@@ -9,11 +9,16 @@ import { fmtInstant, projectPeriod } from "@/utils/allotment";
 import { dataEntry } from "@/utils/dataEntry";
 import { formatDate } from "@/utils/format";
 import type { OnRoadRow } from "@/components/OnRoadVehicles";
+import { CampaignBadge, CampaignTimeline, type CampaignView } from "@/components/CampaignHalt";
 
 type Step = "menu" | "change" | "extend" | "release" | "changeDriver";
 
 const KV = ({ k, v }: { k: string; v: React.ReactNode }) => (
   <div><dt>{k}</dt><dd>{v === null || v === undefined || v === "" ? "—" : v}</dd></div>
+);
+
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <section className="onroad-sec"><h4>{title}</h4><dl className="onroad-kv">{children}</dl></section>
 );
 
 /** The allotment as the existing Vehicle / Driver modals expect it (they were written for the Vehicle Allotment list row). */
@@ -40,6 +45,7 @@ function toProject(row: OnRoadRow, d: AllotmentDetailData): AllotmentProject {
 export default function OnRoadActions({ row, kind, onClose, onDone }: { row: OnRoadRow; kind: "vehicle" | "driver"; onClose: () => void; onDone: () => void }) {
   const [step, setStep] = useState<Step>("menu");
   const detail = useApi<AllotmentDetailData>(`/vehicle-allotments/${row.allotment}`);
+  const campaign = useApi<CampaignView>(`/vehicle-allotments/${row.allotment}/campaign`);
   const title = kind === "vehicle" ? `Vehicle ${row.vehicleNo ?? ""}` : `Driver ${row.driverName ?? ""}`;
 
   if (!detail.data) {
@@ -54,6 +60,7 @@ export default function OnRoadActions({ row, kind, onClose, onDone }: { row: OnR
   const historical = !!a.historical;
   const live = detail.data.allotment.status === "ACTIVE" || historical;
   const driver = a.driver;
+  const halted = campaign.data?.halted ?? row.campaignState === "HALTED"; // a halted campaign has no driver and cannot change vehicle: Resume Campaign handles both
   const back = () => setStep("menu");
   const done = () => { onClose(); onDone(); };
 
@@ -68,44 +75,68 @@ export default function OnRoadActions({ row, kind, onClose, onDone }: { row: OnR
   }
 
   return (
-    <Modal title={title} onClose={onClose}>
-      <dl className="kv allot-proj" data-section="on-road-action-info">
-        <KV k="Client / Billing Name" v={project.clientName} />
-        <KV k="Project" v={project.projectName} />
-        <KV k="Project Type" v={project.projectType === "ROADSHOW" ? "Roadshow" : "Signage"} />
-        <KV k="Trackup Number" v={<strong className="num">{project.trackupNumber}</strong>} />
-        <KV k="PIF Number" v={<strong className="num">{project.pifNumber}</strong>} />
-        <KV k="Project Period" v={projectPeriod(project.startDate, project.endDate, formatDate)} />
-        <KV k="Vehicle Number" v={<strong className="num">{a.vehicleNo}</strong>} />
-        {kind === "vehicle" ? (
-          <>
-            <KV k="Allotted" v={fmtInstant(a.allottedAt)} />
-            <KV k="Expected Release" v={a.expectedReleaseAt ? fmtInstant(a.expectedReleaseAt) : null} />
-            <KV k="Next Available" v={a.nextAvailableAt ? fmtInstant(a.nextAvailableAt) : null} />
+    <Modal title={title} onClose={onClose} className="modal-onroad">
+      <div className="onroad-body" data-section="on-road-action-info">
+        <Section title="Client & Project">
+          <KV k="Client / Billing Name" v={project.clientName} />
+          <KV k="Project" v={project.projectName} />
+          <KV k="Project Type" v={project.projectType === "ROADSHOW" ? "Roadshow" : "Signage"} />
+        </Section>
+        <Section title="Tracking Details">
+          <KV k="Trackup Number" v={<strong className="num onroad-key">{project.trackupNumber}</strong>} />
+          <KV k="PIF Number" v={<strong className="num onroad-key">{project.pifNumber}</strong>} />
+        </Section>
+        <Section title="Project Period">
+          <KV k="Project Period" v={projectPeriod(project.startDate, project.endDate, formatDate)} />
+        </Section>
+        <Section title="Vehicle Details">
+          {campaign.data && <KV k="Campaign Status" v={<CampaignBadge state={campaign.data.state} />} />}
+          <KV k="Vehicle Number" v={<strong className="num onroad-key">{a.vehicleNo}</strong>} />
+          {kind === "vehicle" && (
+            <>
+              <KV k="Allotted" v={fmtInstant(a.allottedAt)} />
+              <KV k="Expected Release" v={a.expectedReleaseAt ? fmtInstant(a.expectedReleaseAt) : null} />
+              <KV k="Next Available" v={a.nextAvailableAt ? fmtInstant(a.nextAvailableAt) : null} />
+            </>
+          )}
+        </Section>
+        <Section title="Driver Details">
+          {kind === "vehicle" ? (
             <KV k="Driver" v={driver ? `${driver.driverNumber ?? ""} · ${driver.driverName ?? ""}` : "Driver not assigned"} />
-          </>
-        ) : (
-          <>
-            <KV k="Driver Number" v={driver?.driverNumber} />
-            <KV k="Driver Name" v={driver?.driverName} />
-            <KV k="Old Driver Code" v={driver?.oldDriverCode} />
-            <KV k="Mobile Number" v={driver?.mobileNumber} />
-          </>
+          ) : (
+            <>
+              <KV k="Driver Number" v={driver?.driverNumber} />
+              <KV k="Driver Name" v={driver?.driverName} />
+              <KV k="Old Driver Code" v={driver?.oldDriverCode} />
+              <KV k="Mobile Number" v={driver?.mobileNumber} />
+            </>
+          )}
+        </Section>
+        {campaign.data && campaign.data.halts.length > 0 && (
+          <Section title="Campaign Days">
+            <KV k="Halted Days" v={campaign.data.haltedDays} />
+            <KV k="Execution Days So Far" v={campaign.data.executionDays} />
+            <KV k="Halt Cycles" v={campaign.data.halts.length} />
+            <KV k="Revised End Date" v={campaign.data.revisedEndDate ? formatDate(campaign.data.revisedEndDate) : null} />
+          </Section>
         )}
-      </dl>
-      {!live && <p className="muted">This allotment is no longer active, so it cannot be changed.</p>}
-      {live && !historical && <p className="muted">Changing the vehicle or driver sends it back to RSA clearance and Vehicle Deliver, as in Vehicle Allotment.</p>}
-      <div className="inline row-actions" data-section="on-road-action-buttons">
+        {campaign.data && (
+          <section className="onroad-sec" data-section="campaign-history"><h4>Campaign History</h4><CampaignTimeline view={campaign.data} /></section>
+        )}
+        {!live && <p className="muted">This allotment is no longer active, so it cannot be changed.</p>}
+        {live && !historical && <p className="muted">Changing the vehicle or driver sends it back to RSA clearance and Vehicle Deliver, as in Vehicle Allotment.</p>}
+      </div>
+      <div className="inline row-actions onroad-foot" data-section="on-road-action-buttons">
         {kind === "vehicle" ? (
           <>
-            {live && (!historical || dataEntry.enabled) && <button type="button" className="btn btn-outline" onClick={() => setStep("change")}>Change Vehicle</button>}
+            {live && !halted && (!historical || dataEntry.enabled) && <button type="button" className="btn btn-outline" onClick={() => setStep("change")}>Change Vehicle</button>}
             {live && !historical && <button type="button" className="btn btn-outline" onClick={() => setStep("extend")}>Extend</button>}
-            {live && <button type="button" className="btn btn-outline" onClick={() => setStep("release")}>Release Vehicle</button>}
+            {live && <button type="button" className="btn btn-outline btn-release" onClick={() => setStep("release")}>Release Vehicle</button>}
           </>
         ) : driver ? (
-          live && (!historical || dataEntry.enabled) && <button type="button" className="btn btn-outline" onClick={() => setStep("changeDriver")}>Change Driver</button>
+          live && !halted && (!historical || dataEntry.enabled) && <button type="button" className="btn btn-outline" onClick={() => setStep("changeDriver")}>Change Driver</button>
         ) : (
-          <span className="muted">No driver is assigned to this vehicle.</span>
+          <span className="muted">{halted ? "The campaign is halted: the driver was released. Use Resume Campaign in the table." : "No driver is assigned to this vehicle."}</span>
         )}
       </div>
     </Modal>
