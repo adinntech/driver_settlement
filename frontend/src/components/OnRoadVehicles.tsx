@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
 import BulkPaymentModal from "@/components/BulkPaymentModal";
+import OnRoadActions from "@/components/OnRoadActions";
 import TableWrap from "@/components/ui/TableWrap";
 import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/Ui";
@@ -20,7 +21,7 @@ export interface OnRoadRow {
   finalSettlement?: { paymentNumber: string; status: string } | null;
   finalSettlements?: { paymentNumber: string; status: string; driverName: string | null }[];
   clearanceId: string; trackingVehicle: string; allotment: string; projectCode?: string | null; trackupNumber: string; pifNumber: string;
-  projectType: string | null; clientName: string | null; projectName: string | null; vehicleNo: string | null; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null;
+  projectType: string | null; clientName: string | null; toLocation?: string | null; projectName: string | null; vehicleNo: string | null; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null;
   campaignFromDate: string | null; campaignToDate: string | null; deliveredAt: string | null; deliveredBy: string | null;
   requestedVehicleType?: string | null;
   dailyPayments: { count: number; pending: number; rejected: number; lastPaidUpTo: string | null };
@@ -64,6 +65,9 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
   // Bulk Payment (RBP and RSA). Only rows on screen count as selected; changing page or filter clears the selection.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [paying, setPaying] = useState<OnRoadRow[] | null>(null);
+  // RBP only (the allotment routes are RBP routes): Vehicle Number -> Change Vehicle / Extend / Release, Driver -> Change Driver
+  const canAct = role !== "RSA";
+  const [acting, setActing] = useState<{ row: OnRoadRow; kind: "vehicle" | "driver" } | null>(null);
   const rows = list.data?.items ?? [];
   const selected = rows.filter((r) => picked.has(r.trackingVehicle));
   const allPicked = rows.length > 0 && selected.length === rows.length;
@@ -84,7 +88,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
       </div>
       {list.data && <p data-section="vehicles-in-use">Total Vehicles In Use: <strong>{list.data.vehiclesInUse}</strong></p>}
       <div className="card filters">
-        <input className="search-wide" placeholder="Search trackup no, PIF, client, vehicle no, driver" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); clear(); }} aria-label="Search on road vehicles" />
+        <input className="search-wide" placeholder="Search trackup no, PIF, client, location, vehicle no, driver" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); clear(); }} aria-label="Search on road vehicles" />
       </div>
       {list.loading && !list.data ? (
         <Skeleton rows={6} />
@@ -109,7 +113,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
                       ref={(el) => { if (el) el.indeterminate = selected.length > 0 && !allPicked; }}
                       onChange={() => setPicked(new Set(allPicked ? [] : rows.map((r) => r.trackingVehicle)))} />
                   </th>
-                  <th>Project Code</th><th>Trackup No</th><th>PIF No</th><th>Client</th><th>Vertical</th><th>Vehicle No</th><th>Driver</th><th>Campaign</th><th>Delivered</th><th>Daily Payments</th><th />
+                  <th>Project Code</th><th>Trackup No</th><th>PIF No</th><th>Client</th><th>To Location</th><th>Vertical</th><th>Vehicle No</th><th>Driver</th><th>Campaign</th><th>Delivered</th><th>Daily Payments</th><th />
                 </tr>
               </thead>
               <tbody>
@@ -120,9 +124,10 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
                     <td className="num">{r.trackupNumber}</td>
                     <td className="num">{r.pifNumber}{r.historical && <><br /><small className="muted">Historical</small></>}</td>
                     <td>{r.clientName ?? "—"}</td>
+                    <td data-col="to-location">{r.toLocation ?? "—"}</td>
                     <td><WorkspaceBadge type={r.projectType} /></td>
-                    <td className="num">{r.vehicleNo ?? "—"}{r.requestedVehicleType && <><br /><small className="muted">{r.requestedVehicleType}</small></>}</td>
-                    <td>{r.driverName ?? "—"}{r.driverNumber ? <small className="muted"> · {r.driverNumber}{r.oldDriverCode ? ` (Old: ${r.oldDriverCode})` : ""}</small> : null}</td>
+                    <td className="num">{canAct && r.vehicleNo ? <button type="button" className="link-btn" onClick={() => setActing({ row: r, kind: "vehicle" })} aria-label={`Vehicle actions for ${r.vehicleNo}`}>{r.vehicleNo}</button> : r.vehicleNo ?? "—"}{r.requestedVehicleType && <><br /><small className="muted">{r.requestedVehicleType}</small></>}</td>
+                    <td>{canAct && r.driverName ? <button type="button" className="link-btn" onClick={() => setActing({ row: r, kind: "driver" })} aria-label={`Driver actions for ${r.driverName}`}>{r.driverName}</button> : r.driverName ?? "—"}{r.driverNumber ? <small className="muted"> · {r.driverNumber}{r.oldDriverCode ? ` (Old: ${r.oldDriverCode})` : ""}</small> : null}</td>
                     <td>{r.campaignFromDate ? `${formatDate(r.campaignFromDate)} → ${formatDate(r.campaignToDate)}` : "—"}</td>
                     <td><div className="av-cell"><span>{formatDateTime(r.deliveredOn ?? r.deliveredAt)}</span>{r.deliveredBy && <small>by {r.deliveredBy}</small>}</div></td>
                     <td>{dailyPaymentText(r.dailyPayments)}{(r.finalSettlements ?? []).map((x, _, all) => <span key={x.paymentNumber}><br /><small className="muted">Final {x.paymentNumber}{all.length > 1 && x.driverName ? ` (${x.driverName})` : ""} · {STATUS_LABEL[x.status as SettlementStatus]}</small></span>)}</td>
@@ -146,6 +151,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
           )}
         </div>
       )}
+      {acting && <OnRoadActions row={acting.row} kind={acting.kind} onClose={() => setActing(null)} onDone={list.reload} />}
       {paying && (
         <BulkPaymentModal
           vehicles={paying}

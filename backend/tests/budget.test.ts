@@ -187,7 +187,7 @@ const login = async (role: string, u: string, p: string) =>
 const roadshow = {
   projectCode: "40000001", billingName: "Sapphire Foods (KFC)", stateCode: "33", numberOfVans: 2, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 2 }],
   startDate: day(0), endDate: day(1), reportingDate: day(0),
-  sundayHalt: "NO", paSystem: "YES", reportingLocations: ["Madurai", "Salem"],
+  sundayHalt: "NO", paSystem: "YES", reportingLocations: ["Madurai", "Salem"], vehicleLocations: ["Madurai", "Salem"],
 };
 const signage = {
   projectCode: "40000002", date: day(-3), client: "DALMIA", location: "RAMNAD",
@@ -204,6 +204,28 @@ test("roadshow contact number is stored as +91; invalid phone rejected by the AP
   assert.equal(bad.body.data, null);
 });
 
+test("vehicle-wise reporting location: saved per vehicle, and the budget's To field always follows it (Roadshow and Signage)", async () => {
+  const rsop = await login("RSOP", "RSOP", "pass2");
+  const rbp = await login("RBP", "RBP", "123123");
+  const r = (await call("/tracking", "POST", { projectType: "ROADSHOW", details: { ...roadshow, projectCode: "40000011", vehicleLocations: ["Madurai", "Salem"] } }, rsop)).body.data;
+  const s = (await call("/tracking", "POST", { projectType: "SIGNAGE", details: { ...signage, projectCode: "40000012", numberOfVehicles: 2, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 2 }], vehicleLocations: ["Chennai", "Hosur"] } }, rsop)).body.data;
+  assert.deepEqual(r.vehicles.map((v: any) => v.reportingLocation), ["Madurai", "Salem"]);
+  assert.deepEqual(s.vehicles.map((v: any) => v.reportingLocation), ["Chennai", "Hosur"]);
+  for (const [project, expected] of [[r, ["Madurai", "Salem"]], [s, ["Chennai", "Hosur"]]] as const) {
+    for (const [i, tv] of project.vehicles.entries()) {
+      const ctx = (await call(`/budgets/vehicle/${tv._id}`, "GET", undefined, rbp)).body.data.context;
+      assert.deepEqual([ctx.location, ctx.toLocation], [expected[i], expected[i]]);
+      // a To location typed (or copied from another vehicle) in the browser is replaced by this vehicle's own
+      const made = await call("/budgets", "POST", { ...valid, vehicleId: tv._id, toLocation: expected[1 - i] }, rbp);
+      assert.equal(made.status, 201);
+      assert.equal(made.body.data.budget.data.toLocation, expected[i]);
+      const edited = await call(`/budgets/${made.body.data.budget._id}`, "PUT", { ...valid, haltFood: 7, toLocation: "Elsewhere" }, rbp);
+      assert.equal(edited.status, 200);
+      assert.equal(edited.body.data.data.toLocation, expected[i]);
+    }
+  }
+});
+
 test("budget context keeps existing fields; adds jobSheet / PA system; reporting date roadshow-only", async () => {
   const rsop = await login("RSOP", "RSOP", "pass2");
   const rbp = await login("RBP", "RBP", "123123");
@@ -217,7 +239,8 @@ test("budget context keeps existing fields; adds jobSheet / PA system; reporting
   assert.equal(rc.context.campaignFrom, day(0));
   assert.equal(rc.context.campaignTo, day(1));
   assert.equal(rc.context.reportingDate, day(0));
-  assert.equal(rc.context.location, "Madurai, Salem");
+  assert.equal(rc.context.location, "Madurai"); // this vehicle's own reporting location (vehicle 1 of 2)
+  assert.equal(rc.context.toLocation, "Madurai");
   assert.equal(rc.context.paSystem, "YES");
   assert.equal(rc.context.jobSheetNumber, null);
 
@@ -348,7 +371,9 @@ test("v2 budget saved before other details existed: reads fine, editing other fi
   const rsop = await login("RSOP", "RSOP", "pass2");
   const rbp = await login("RBP", "RBP", "123123");
   const p = (await call("/tracking", "POST", { projectType: "SIGNAGE", details: signage }, rsop)).body.data;
-  const input = validateBudget(valid).data;
+  // the To field is the vehicle's own reporting location (the server sets it), so the old budget already holds it
+  const own = { ...valid, toLocation: p.vehicles[0].reportingLocation };
+  const input = validateBudget(own).data;
   const { otherDetails: _omit, ...preFeature } = input; // eslint-disable-line @typescript-eslint/no-unused-vars
   const b = await Budget.create({
     budgetNumber: "BUD-222222", vehicle: p.vehicles[0]._id, project: p._id, data: { ...preFeature, schemaVersion: 2 },
@@ -357,8 +382,8 @@ test("v2 budget saved before other details existed: reads fine, editing other fi
   await BudgetVersion.create({ budget: b._id, version: 1, data: { ...preFeature, schemaVersion: 2 }, total: b.total, changes: [], updatedBy: "RBP" });
   const read = (await call("/budgets/vehicle/" + p.vehicles[0]._id, "GET", undefined, rbp)).body.data.budget;
   assert.equal(read.data.otherDetails, undefined);
-  assert.equal((await call("/budgets/" + b._id, "PUT", valid, rbp)).status, 400); // nothing changed
-  assert.equal((await call("/budgets/" + b._id, "PUT", { ...valid, haltFood: 1 }, rbp)).status, 200);
+  assert.equal((await call("/budgets/" + b._id, "PUT", own, rbp)).status, 400); // nothing changed
+  assert.equal((await call("/budgets/" + b._id, "PUT", { ...own, haltFood: 1 }, rbp)).status, 200);
   const vs = (await call("/budgets/" + b._id + "/versions", "GET", undefined, rbp)).body.data;
   assert.deepEqual(vs[1].changes.map((x: any) => x.field), ["haltFood"]);
 });

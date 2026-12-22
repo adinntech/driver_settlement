@@ -11,6 +11,7 @@ import { recordEvent, statusOf } from "./budgetEvents.js";
 import { buildActivity } from "./budgetActivity.js";
 import { AppError } from "../utils/AppError.js";
 import { kmAllowanceOf } from "../utils/kmAllowance.js";
+import { vehicleLocationText } from "../utils/vehicleLocation.js";
 
 const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
 const validId = (id: string) => /^[a-f0-9]{24}$/i.test(id);
@@ -18,7 +19,7 @@ const validId = (id: string) => /^[a-f0-9]{24}$/i.test(id);
 /** Read-only context shown on the budget form, taken from the original RSOP entry. */
 export function buildContext(
   project: { projectType: string; clientName: string; details?: Record<string, any> },
-  vehicle: { trackupNumber: string; pifNumber: string; vehicleIndex: number; vehicleType?: string | null },
+  vehicle: { trackupNumber: string; pifNumber: string; vehicleIndex: number; vehicleType?: string | null; reportingLocation?: string | null },
 ) {
   const d = project.details ?? {};
   const roadshow = project.projectType === "ROADSHOW";
@@ -28,7 +29,9 @@ export function buildContext(
     jobSheetNumber: roadshow ? null : vehicle.trackupNumber,
     paSystem: roadshow ? (d.paSystem ?? null) : null,
     sundayHalt: roadshow ? d.sundayHalt === "YES" : false,
-    location: roadshow ? (d.reportingLocations ?? []).join(", ") : d.location,
+    // this vehicle's own reporting location (older vehicles: the project's, as before); toLocation is what the budget's To field must hold
+    location: vehicleLocationText(vehicle, project) ?? "",
+    toLocation: vehicle.reportingLocation?.trim() || null,
     campaignFrom: roadshow ? d.startDate : d.fromDate,
     campaignTo: roadshow ? d.endDate : d.toDate,
     reportingDate: roadshow ? d.reportingDate : null, // Roadshow only
@@ -127,6 +130,7 @@ export async function createBudget(vehicleId: string, input: unknown, username: 
   const { vehicle, project, context } = await contextFor(vehicleId);
   const v = validateBudget(input, { campaignFrom: context.campaignFrom, campaignTo: context.campaignTo });
   if (v.errors.length) throw new AppError(v.errors.join("; "), 400);
+  if (context.toLocation) v.data.toLocation = context.toLocation; // the vehicle's reporting location, never taken from the browser
   await verifyTollPlazas(v.data);
   const total = budgetTotal(v.data);
 
@@ -192,6 +196,7 @@ export async function updateBudget(budgetId: string, input: unknown, username: s
     previous: { onRoadDate: (existing.data as Record<string, unknown> | undefined)?.onRoadDate, completionDate: (existing.data as Record<string, unknown> | undefined)?.completionDate },
   });
   if (v.errors.length) throw new AppError(v.errors.join("; "), 400);
+  if (context.toLocation) v.data.toLocation = context.toLocation;
   await verifyTollPlazas(v.data);
 
   const changes = diffBudget(existing.data as Record<string, unknown>, v.data);

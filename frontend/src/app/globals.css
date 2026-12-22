@@ -2321,3 +2321,17 @@ button.stat, button.ds-kpi { font: inherit; text-align: left; color: inherit; wi
 .table.sticky-act th:last-child { z-index: 4; }
 .table.sticky-act tbody tr:hover td:last-child { background: #fcfcfd; }
 .table.sticky-act td:last-child:has(.btn) { width: 1%; white-space: nowrap; }
+
+/* ---- Customize Columns (TableWrap): hidden cells, the toggle button above the table and its checkbox list */
+[data-col-hidden] { display: none !important; }
+.tw-cols { position: relative; display: flex; justify-content: flex-start; margin: 0 0 8px; }
+.tw-cols-btn { display: inline-flex; align-items: center; gap: 6px; }
+.tw-cols-btn.active { border-color: var(--red); }
+.tw-cols-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; min-width: 230px; max-width: min(340px, 90vw); max-height: 60vh; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: 0 10px 30px rgba(16,24,40,.18); padding: 8px; }
+.tw-cols-head { display: flex; justify-content: space-between; gap: 6px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--border); }
+.tw-cols-menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.tw-cols-menu label { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: .875rem; }
+.tw-cols-menu label:hover { background: var(--surface-2); }
+.tw-cols-menu input:disabled + span { color: var(--muted); }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--red); text-decoration: underline; cursor: pointer; text-align: left; }
+.link-btn:hover { color: var(--red-dark); }

@@ -215,7 +215,7 @@ const mkBudget = (tv: any, projectId: string, state: Record<string, unknown>) =>
   proj = await perVehicleTrackups<any>(r.body.data);
   const rr = await call("/tracking", "POST", {
     projectType: "ROADSHOW",
-    details: { projectCode: "13000002", billingName: "KFC", stateCode: "33", startDate: d(0), endDate: d(6), reportingDate: d(2), sundayHalt: "NO", numberOfVans: 2, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 2 }], reportingLocations: ["Chennai", "Trichy"] },
+    details: { projectCode: "13000002", billingName: "KFC", stateCode: "33", startDate: d(0), endDate: d(6), reportingDate: d(2), sundayHalt: "NO", numberOfVans: 2, vehicleTypes: [{ code: "CENTRE_NO_ROOF", quantity: 2 }], reportingLocations: ["Chennai", "Trichy"], vehicleLocations: ["Chennai", "Trichy"] },
   }, t.rsop);
   assert.equal(rr.status, 201, JSON.stringify(rr.body));
   road = await perVehicleTrackups<any>(rr.body.data);
@@ -311,7 +311,7 @@ test("mapping: trackup gives its own PIF, PIF gives its own trackup (each vehicl
   const rs = await lk(`trackup=${road.vehicles[0].trackupNumber}`);
   assert.equal(rs.body.data.projectType, "ROADSHOW");
   assert.equal(rs.body.data.projectName, "KFC Roadshow");
-  assert.equal(rs.body.data.location, "Chennai, Trichy");
+  assert.equal(rs.body.data.location, "Chennai"); // vehicle 1 of 2: its own reporting location
   assert.equal(rs.body.data.startDate, d(0));
 });
 

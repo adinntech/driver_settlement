@@ -208,7 +208,7 @@ const roadshow = (r: RoadshowIn): Record<string, unknown> => {
   const inCampaign = (offset: number) => d(Math.min(r.end, Math.max(r.start, offset)));
   return {
     projectCode: seedProjectCode(`R:${r.client}`), billingName: r.client, stateCode: r.state, numberOfVans: r.vans, vehicleTypes: [{ code: "L_BOX_ROOF", quantity: r.vans }], innovationModel: r.innovation, sundayHalt: r.halt,
-    startDate: d(r.start), endDate: d(r.end), reportingDate: d(r.reporting), reportingLocations: r.locations, reportingPerson: r.person,
+    startDate: d(r.start), endDate: d(r.end), reportingDate: d(r.reporting), reportingLocations: r.locations, vehicleLocations: Array.from({ length: r.vans }, (_, i) => r.locations[i % r.locations.length]), reportingPerson: r.person,
     contactNumber: r.contact, email: r.email, address: r.address, kmAllotted: r.km, extraKmAllowed: "NO", timing: r.timing,
     paSystem: "YES", mike: "YES", tv: "NO", promoter: "YES", leaflet: "YES", otherElements: "As per approved creative, all required elements",
     artsFileDate: inCampaign(r.reporting - 20), printingDate: inCampaign(r.reporting - 14), fabricationDate: inCampaign(r.reporting - 9), vehicleDeliveryDate: inCampaign(r.reporting - 2),

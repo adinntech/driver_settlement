@@ -21,7 +21,7 @@ const { default: app } = await import("../src/app.js");
 const { connectDB } = await import("../src/db/connect.js");
 const { seedUsers } = await import("../src/services/auth.service.js");
 
-const COLUMNS = ["Project Code", "Trackup No", "PIF No", "Client", "Vertical", "Vehicle No", "Driver", "Campaign", "Delivered", "Daily Payments"];
+const COLUMNS = ["Project Code", "Trackup No", "PIF No", "Client", "To Location", "Vertical", "Vehicle No", "Driver", "Campaign", "Delivered", "Daily Payments"];
 let server: Server;
 let base = "";
 const tok: Record<string, string> = {};
@@ -41,7 +41,7 @@ async function excel(query = "", role = "RBP") {
 
 const id = () => new mongoose.Types.ObjectId();
 /** One delivered (or historical) project vehicle row, inserted directly. */
-async function row(n: number, o: { vehicle?: any; status?: string; availability?: string; type?: string } = {}) {
+async function row(n: number, o: { vehicle?: any; status?: string; availability?: string; type?: string; location?: string } = {}) {
   const db = mongoose.connection.db!;
   const [project, tv, allotment, driver] = [id(), id(), id(), id()];
   const vehicle = o.vehicle ?? id();
@@ -50,7 +50,7 @@ async function row(n: number, o: { vehicle?: any; status?: string; availability?
   const historical = o.status === "HISTORICAL";
   const common = { project, trackingVehicle: tv, vehicle, driver, trackupNumber: `JS-${n}`, pifNumber: pif, clientName: `Client ${n}`, vehicleNo: `TN01AB${1000 + n}`, driverName: `Driver ${n}`, driverNumber: `DR-${n}` };
   await db.collection("trackingprojects").insertOne({ _id: project, projectCode: String(10000000 + n), projectType: type, details: {} });
-  await db.collection("trackingvehicles").insertOne({ _id: tv, project, pifNumber: pif, trackupNumber: `JS-${n}` });
+  await db.collection("trackingvehicles").insertOne({ _id: tv, project, pifNumber: pif, trackupNumber: `JS-${n}`, ...(o.location ? { reportingLocation: o.location } : {}) });
   if (!o.vehicle) await db.collection("vehicles").insertOne({ _id: vehicle, vehicleNo: common.vehicleNo, availability: { status: o.availability ?? "IN_USE", project: { pifNumber: pif } } });
   await db.collection("vehicleallotments").insertOne({ _id: allotment, ...common, status: o.status ?? "ACTIVE", activeDriver: historical ? undefined : driver });
   if (historical) await db.collection("budgets").insertOne({ budgetNumber: `BUD-ONROAD-${n}`, vehicle: tv, approvedVersion: 1 });
@@ -83,7 +83,7 @@ test("empty result: headers only, count 0, same as the screen", async () => {
 
 test("all pages, filters, unique IN_USE vehicles, historical excluded, screen = file", async () => {
   let first: any;
-  for (let n = 1; n <= 28; n++) { const v = await row(n, { type: n <= 3 ? "ROADSHOW" : "SIGNAGE" }); first ??= v; }
+  for (let n = 1; n <= 28; n++) { const v = await row(n, { type: n <= 3 ? "ROADSHOW" : "SIGNAGE", location: n === 5 ? "Madurai" : n === 6 ? "Salem" : undefined }); first ??= v; }
   await row(29, { vehicle: first, status: "HISTORICAL" }); // the same vehicle on a second row: counted once
   await row(30, { availability: "AVAILABLE" }); // on road but not IN_USE
   await row(31, { status: "HISTORICAL" }); // historical only: listed, not counted
@@ -101,8 +101,12 @@ test("all pages, filters, unique IN_USE vehicles, historical excluded, screen = 
   assert.equal(x.ws.autoFilter && true, true);
   assert.deepEqual(x.ws.views.map((v: any) => [v.state, v.ySplit]), [["frozen", 3]]);
   const five = x.rows.find((r) => r[2] === "PIF-00005")!;
-  assert.deepEqual(five.slice(0, 7), ["10000005", "JS-5", "PIF-00005", "Client 5", "Signage", "TN01AB1005", "Driver 5 · DR-5"]);
+  assert.deepEqual(five.slice(0, 8), ["10000005", "JS-5", "PIF-00005", "Client 5", "Madurai", "Signage", "TN01AB1005", "Driver 5 · DR-5"]);
   assert.ok(x.rows.some((r) => r[2] === "PIF-00031 (Historical)"));
+  // each vehicle shows its own location; one without a saved location (older / historical) shows none, never another vehicle's
+  assert.equal(x.rows.find((r) => r[2] === "PIF-00006")![4], "Salem");
+  assert.equal(x.rows.find((r) => r[2] === "PIF-00031 (Historical)")![4], "—");
+  assert.deepEqual((await list("&q=Madurai")).items.map((i: any) => [i.pifNumber, i.toLocation]), [["PIF-00005", "Madurai"]]);
 
   for (const [query, count, inUse] of [["projectType=ROADSHOW", 3, 3], ["q=PIF-00030", 1, 0], ["q=PIF-00031", 1, 0], ["q=nothing", 0, 0]] as const) {
     const f = await excel(query);

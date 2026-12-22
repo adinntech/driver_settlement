@@ -9,6 +9,8 @@ import { Clearance, ClearanceEvent, REJECTION_REASONS, type ClearanceAction, typ
 import { Driver } from "../models/Driver.js";
 import { DriverAdvance } from "../models/DriverAdvance.js";
 import { TrackingProject } from "../models/TrackingProject.js";
+import { TrackingVehicle } from "../models/TrackingVehicle.js";
+import { vehicleLocationText } from "../utils/vehicleLocation.js";
 import { AllotmentEvent, VehicleAllotment } from "../models/VehicleAllotment.js";
 import { Vehicle, DOC_SECTIONS } from "../models/Vehicle.js";
 import { User } from "../models/User.js";
@@ -266,6 +268,7 @@ export async function clearanceDetail(id: string) {
   const c0 = await loadOne(id);
   await syncClearances({ trackingVehicle: c0.trackingVehicle }).catch(() => 0);
   const c: any = await Clearance.findById(id).lean();
+  const tv: any = await TrackingVehicle.findById(c.trackingVehicle).select("reportingLocation").lean();
   const [a, proj, budget, veh, drv, events, curAllot]: any[] = await Promise.all([
     VehicleAllotment.findById(c.allotment).lean(),
     TrackingProject.findById(c.project).lean(),
@@ -293,7 +296,7 @@ export async function clearanceDetail(id: string) {
       trackupNumber: c.trackupNumber, pifNumber: c.pifNumber, billNumber: c.billNumber ?? null, projectType: c.projectType ?? null, projectName: c.projectName ?? null, clientName: c.clientName ?? null,
       requestedVehicleType: a?.requestedVehicleType ?? null,
       projectFrom: (roadshow ? d.startDate : d.fromDate) ?? a?.projectStart ?? null, projectTo: (roadshow ? d.endDate : d.toDate) ?? a?.projectEnd ?? null,
-      location: roadshow ? (d.reportingLocations ?? []).join(", ") || null : d.location ?? null,
+      location: vehicleLocationText(tv, proj), // this vehicle's own reporting location
       approvedBudgetAmount: version?.total ?? budget?.total ?? null, budgetNumber: budget?.budgetNumber ?? null,
       rsomStatus: budgetOk ? "APPROVED" : budget?.approvalStatus ?? null, rsomApprovedVersion: budget?.approvedVersion ?? null, rsomApprovedBy: bEvent?.username ?? budget?.reviewedBy ?? null, rsomApprovedAt: bEvent?.createdAt ?? budget?.reviewedAt ?? null,
     },

@@ -18,6 +18,8 @@ export interface ValidationResult {
   vehicleCount: number;
   details: Obj;
   projectCode: string;
+  /** One reporting location per vehicle, in vehicle order (the project's details.reportingLocations / location are derived from it). */
+  vehicleLocations: string[] | null;
 }
 
 /** Campaign start date window: today back to this many days before today (future dates are not allowed). */
@@ -59,6 +61,7 @@ export function validateTracking(projectType: unknown, input: unknown, opts: Tra
   errors.push(...types.errors);
   details.vehicleTypes = types.items;
   if (projectType === "ROADSHOW") delete details.model;
+  delete details.vehicleLocations; // kept apart: it belongs to the vehicles, not to the project details
   delete details.jobSheetNumber; // system-issued (the vehicle's trackupNumber): never taken from the browser
   let clientName = "";
   // Project Code (both types): exactly 8 digits, kept as text so leading zeros survive.
@@ -154,5 +157,27 @@ export function validateTracking(projectType: unknown, input: unknown, opts: Tra
   } else {
     errors.push("Project type must be ROADSHOW or SIGNAGE");
   }
-  return { errors, clientName, vehicleCount: count, details, projectCode };
+  // Vehicle-wise reporting location: every vehicle keeps its own. Without a list the request must have one location for all.
+  let vehicleLocations: string[] | null = null;
+  if (projectType === "ROADSHOW" || projectType === "SIGNAGE") {
+    const road = projectType === "ROADSHOW";
+    const given = b.vehicleLocations;
+    if (given !== undefined && given !== null) {
+      if (!Array.isArray(given) || given.length !== count) errors.push("Give a reporting location for every vehicle");
+      else {
+        vehicleLocations = given.map((x) => str(x));
+        vehicleLocations.forEach((l, i) => {
+          if (!l) errors.push(`Vehicle ${i + 1}: reporting location is required`);
+          else if (l.length > 120) errors.push(`Vehicle ${i + 1}: reporting location is too long`);
+        });
+        const distinct = Array.from(new Set(vehicleLocations.filter(Boolean)));
+        if (distinct.length) { if (road) details.reportingLocations = distinct; else details.location = distinct.join(", "); }
+      }
+    } else if (Number.isInteger(count) && count >= 1) {
+      const one = road ? (Array.isArray(b.reportingLocations) && b.reportingLocations.length === 1 ? str(b.reportingLocations[0]) : "") : str(b.location);
+      if (one) vehicleLocations = Array<string>(count).fill(one);
+      else errors.push("Give a reporting location for every vehicle");
+    }
+  }
+  return { errors, clientName, vehicleCount: count, details, projectCode, vehicleLocations };
 }

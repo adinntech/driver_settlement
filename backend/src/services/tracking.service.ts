@@ -97,7 +97,7 @@ export async function createTracking(
       await allocatePif({
         exists: async (pifNumber) => !!(await TrackingVehicle.exists({ pifNumber }).setOptions({ withDeleted: true, allWorkspaces: true })),
         insert: async (pifNumber) => {
-          await TrackingVehicle.create({ project: project._id, vehicleIndex: i + 1, vehicleTypeCode: type.code, vehicleType: type.name, trackupNumber, pifNumber });
+          await TrackingVehicle.create({ project: project._id, vehicleIndex: i + 1, vehicleTypeCode: type.code, vehicleType: type.name, trackupNumber, pifNumber, reportingLocation: v.vehicleLocations?.[i] });
         },
       }, nextPifNumber);
     }

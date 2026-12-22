@@ -57,7 +57,7 @@ function project(p: number) {
         type: "ROADSHOW",
         details: {
           ...common, billingName: CLIENTS[p], stateCode: "33", numberOfVans: 5, startDate: d(from), endDate: d(14 + p), reportingDate: d(from), sundayHalt: "NO",
-          reportingLocations: [CITIES[p % 5], CITIES[(p + 1) % 5]], reportingPerson: "Mock Coordinator", contactNumber: "98400 00000", kmAllotted: "80 KM per day", extraKmAllowed: "NO", timing: "8 Hours",
+          reportingLocations: [CITIES[p % 5], CITIES[(p + 1) % 5]], vehicleLocations: [0, 1, 0, 1, 0].map((i) => CITIES[(p + i) % 5]), reportingPerson: "Mock Coordinator", contactNumber: "98400 00000", kmAllotted: "80 KM per day", extraKmAllowed: "NO", timing: "8 Hours",
         },
       }
     : {

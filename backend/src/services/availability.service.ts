@@ -3,6 +3,7 @@ import { asVertical } from "../utils/vertical.js";
 import { hasApprovedVersion } from "./budgetEvents.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { TrackingVehicle } from "../models/TrackingVehicle.js";
+import { vehicleLocationText } from "../utils/vehicleLocation.js";
 import { Vehicle, VehicleHistory } from "../models/Vehicle.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 import { Budget } from "../models/Budget.js";
@@ -92,7 +93,6 @@ export function availabilityHistory(prev: any, next: AvailabilityData): AvailRow
 
 // ---- project linking (read-only on RSOP / budget data) --------------------------------------------
 
-const arr = (v: unknown) => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : (x as any)?.name ?? (x as any)?.location ?? "")).filter(Boolean) : []);
 
 /** Shapes an RSOP project + one of its tracking vehicles (+ its approved budget) into the project block used by availability. */
 export function projectFromTracking(tv: any, proj: any, budget?: any) {
@@ -113,7 +113,7 @@ export function projectFromTracking(tv: any, proj: any, budget?: any) {
     pifNumber: tv.pifNumber as string,
     startDate: (road ? d.startDate : d.fromDate) ?? null,
     endDate: (road ? d.endDate : d.toDate) ?? null,
-    location: road ? arr(d.reportingLocations).join(", ") || null : d.location ?? null,
+    location: vehicleLocationText(tv, proj), // this vehicle's own reporting location
     remarks: null,
     billNumber: (d.billNumber ?? d.invoiceNumber ?? null) as string | null, // only when the tracking record carries one
     // RoadShow KM allotment shown with the project (read-only; the availability validators never store these)

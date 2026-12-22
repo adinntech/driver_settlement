@@ -135,6 +135,8 @@ export interface BudgetContext {
   paSystem: string | null;
   sundayHalt: boolean;
   location: string;
+  /** This vehicle's own reporting location: the budget's To field (absent / null on older vehicles that carry none). */
+  toLocation?: string | null;
   campaignFrom: string;
   campaignTo: string;
   reportingDate: string | null;

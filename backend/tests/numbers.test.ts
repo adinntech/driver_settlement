@@ -95,6 +95,7 @@ const roadshow = {
   reportingDate: "2027-10-22",
   sundayHalt: "NO",
   reportingLocations: ["Madurai", "Salem"],
+  vehicleLocations: ["Madurai", "Salem", "Madurai", "Salem", "Madurai", "Salem", "Madurai"],
   contactNumber: "75488 10034",
   email: "deluxshan@sapphirefoods.in",
 };

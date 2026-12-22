@@ -255,7 +255,10 @@ function BudgetForm({
   onCancel?: () => void;
 }) {
   const toast = useToast();
-  const [f, setF] = useState<Draft>(() => draftFromData(budget?.data, { campaignFrom: context.campaignFrom, campaignTo: context.campaignTo, sundayHalt: context.sundayHalt }));
+  const [f, setF] = useState<Draft>(() => {
+    const d = draftFromData(budget?.data, { campaignFrom: context.campaignFrom, campaignTo: context.campaignTo, sundayHalt: context.sundayHalt });
+    return context.toLocation ? { ...d, toLocation: context.toLocation } : d; // the To field is this vehicle's reporting location
+  });
   const [daysManual, setDaysManual] = useState(false);
   const [, setErrors] = useErrorState<string[]>([]);
   /** Which action the confirm dialog is for: SAVE keeps a draft, SUBMIT saves and sends the version to RSOM. */
@@ -313,7 +316,7 @@ function BudgetForm({
 
   const copySuggestion = () => {
     const { draft, keptDates } = applySuggestion(f, suggestion!.data, { campaignFrom: context.campaignFrom, campaignTo: context.campaignTo, sundayHalt: context.sundayHalt });
-    setF(draft);
+    setF(context.toLocation ? { ...draft, toLocation: context.toLocation } : draft); // never another vehicle's To location
     if (!keptDates) setDaysManual(false);
     setDateNote(keptDates ? "The source dates are outside this campaign period, so this form's dates and number of days were kept." : "");
     setJourney(draft.tolls.find((t) => t.plaza)?.plaza?.journey === "RETURN" ? "RETURN" : "SINGLE");
@@ -389,7 +392,7 @@ function BudgetForm({
       <div className="b-head">
         {context.jobSheetNumber && <div>JobSheet No: <strong>{context.jobSheetNumber}</strong></div>}
         {context.paSystem && <div>PA System: <strong>{context.paSystem === "YES" ? "Yes" : "No"}</strong></div>}
-        <div>Report Location: <strong>{context.location || "—"}</strong></div>
+        <div>Report Location: <strong data-section="report-location">{context.location || "—"}</strong></div>
       </div>
       <h3 className="sub">{budget ? `Edit budget (will save as V${budget.currentVersion + 1})` : "Budget"}</h3>
 
@@ -538,7 +541,7 @@ function BudgetForm({
             <input list="places" value={f.fromLocation} maxLength={120} onChange={(e) => set("fromLocation", e.target.value)} placeholder="Select or type" />
           </Row>
           <Row label="To" k="toLocation">
-            <input list="places" value={f.toLocation} maxLength={120} onChange={(e) => set("toLocation", e.target.value)} placeholder="Select or type" />
+            <input list="places" value={context.toLocation ?? f.toLocation} maxLength={120} readOnly={!!context.toLocation} title={context.toLocation ? "This vehicle's reporting location" : undefined} onChange={(e) => set("toLocation", e.target.value)} placeholder="Select or type" />
           </Row>
           <datalist id="places">
             {places.map((p) => (

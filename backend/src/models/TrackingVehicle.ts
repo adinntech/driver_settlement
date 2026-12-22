@@ -10,6 +10,8 @@ const vehicleSchema = new Schema(
     // requested vehicle type (absent on requests created before vehicle types existed)
     vehicleTypeCode: String,
     vehicleType: String,
+    // where THIS vehicle reports (absent on requests created before vehicle-wise locations; read through utils/vehicleLocation.ts)
+    reportingLocation: String,
     budgetStatus: { type: String, enum: ["PENDING", "CREATED"], default: "PENDING" },
   },
   { timestamps: true },

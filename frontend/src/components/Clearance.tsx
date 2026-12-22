@@ -99,9 +99,11 @@ export function ClearanceTable({ items, mode, hrefFor }: { items: ClearanceRow[]
                   <td>{c.deliveryStatus ? <span className={`badge badge-dl-${c.deliveryStatus.toLowerCase()}`}>{DELIVERY_LABEL[c.deliveryStatus]}</span> : "—"}</td>
                   <td>{formatDateTime(c.approvedAt)}</td>
                   <td>{formatDateTime(c.deliveredOn ?? c.deliveredAt)}</td>
-                  <td className="inline">
-                    <Link href={hrefFor(c._id)} className="btn btn-outline btn-sm">View</Link>
-                    {canShowDeliver(c) && <Link href={`/rbp/on-road/deliver?id=${c._id}`} className="btn btn-primary btn-sm">Deliver</Link>}
+                  <td>
+                    <div className="inline row-actions">
+                      <Link href={hrefFor(c._id)} className="btn btn-outline btn-sm">View</Link>
+                      {canShowDeliver(c) && <Link href={`/rbp/on-road/deliver?id=${c._id}`} className="btn btn-primary btn-sm">Deliver</Link>}
+                    </div>
                   </td>
                 </>
               )}

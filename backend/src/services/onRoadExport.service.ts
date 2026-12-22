@@ -33,6 +33,7 @@ const COLUMNS: { header: string; width: number; value: (r: any) => string }[] = 
   { header: "Trackup No", width: 16, value: (r) => r.trackupNumber ?? "—" },
   { header: "PIF No", width: 24, value: (r) => `${r.pifNumber}${r.historical ? " (Historical)" : ""}` },
   { header: "Client", width: 28, value: (r) => r.clientName ?? "—" },
+  { header: "To Location", width: 22, value: (r) => r.toLocation ?? "—" },
   { header: "Vertical", width: 12, value: (r) => verticalLabel(r.projectType) || "—" },
   { header: "Vehicle No", width: 26, value: (r) => `${r.vehicleNo ?? "—"}${r.requestedVehicleType ? ` (${r.requestedVehicleType})` : ""}` },
   { header: "Driver", width: 34, value: (r) => `${r.driverName ?? "—"}${r.driverNumber ? ` · ${r.driverNumber}${r.oldDriverCode ? ` (Old: ${r.oldDriverCode})` : ""}` : ""}` },

@@ -5,13 +5,18 @@ import { readFileSync } from "node:fs";
 // Both pages load their data through hooks, so their wiring is checked in the source.
 const read = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-test("a HISTORICAL row offers Change Vehicle, Change Driver and Release, never Extend or Assign Driver", () => {
+test("Vehicle Allotment offers only Allot Vehicle and Assign Driver; the four change actions live on On Road Vehicles", () => {
   const page = read("app/rbp/vehicles/allotment/page.tsx");
-  const block = page.slice(page.indexOf("{p.allotment?.historical ? ("), page.indexOf(") : p.allotment ? ("));
-  for (const kind of ['kind: "change"', 'kind: "changeDriver"', 'kind: "release"']) assert.ok(block.includes(kind), kind);
-  for (const kind of ['kind: "extend"', 'kind: "assignDriver"']) assert.ok(!block.includes(kind), kind);
-  // corrections exist only in data entry mode
-  assert.equal(block.split("{dataEntry.enabled && ").length - 1, 2);
+  for (const t of ["Change Vehicle", "Change Driver", ">Extend<", ">Release<", "ChangeModal", "ExtendModal", "ReleaseModal"]) assert.ok(!page.includes(t), t);
+  for (const kind of ['kind: "allot"', 'kind: "assignDriver"']) assert.ok(page.includes(kind), kind);
+  const onRoad = read("components/OnRoadActions.tsx");
+  for (const t of ["Change Vehicle", ">Extend<", "Release Vehicle", "Change Driver"]) assert.ok(onRoad.includes(t), t);
+  // a HISTORICAL record is never extended; corrections exist only in data entry mode
+  assert.ok(onRoad.includes("live && !historical && <button"));
+  assert.equal(onRoad.split("(!historical || dataEntry.enabled)").length - 1, 2);
+  // the vehicle number and driver name open it, for RBP only
+  const list = read("components/OnRoadVehicles.tsx");
+  assert.ok(list.includes('kind: "vehicle"') && list.includes('kind: "driver"') && list.includes('role !== "RSA"'));
 });
 
 test("a historical driver change does not edit the driver's bank details", () => {

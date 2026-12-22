@@ -6,6 +6,8 @@ import { CURRENT_ALLOTMENT } from "./allotment.core.js";
 import { SettlementPayment } from "../models/SettlementPayment.js";
 import { Vehicle } from "../models/Vehicle.js";
 import { TrackingProject } from "../models/TrackingProject.js";
+import { TrackingVehicle } from "../models/TrackingVehicle.js";
+import { vehicleLocation } from "../utils/vehicleLocation.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 
 /**
@@ -29,7 +31,9 @@ export async function listOnRoadVehicles(q: OnRoadQuery, all = false) {
   const and: any[] = [];
   if (q.q?.trim()) {
     const rx = new RegExp(esc(q.q.trim()), "i");
-    and.push({ $or: [{ trackupNumber: rx }, { pifNumber: rx }, { clientName: rx }, { vehicleNo: rx }, { driverName: rx }, { driverNumber: rx }, { projectName: rx }] });
+    and.push({ $or: [{ trackupNumber: rx }, { pifNumber: rx }, { clientName: rx }, { vehicleNo: rx }, { driverName: rx }, { driverNumber: rx }, { projectName: rx }, { "tv.reportingLocation": rx },
+      // older vehicles without a saved location: the Signage request's single location
+      { $and: [{ $or: [{ "tv.reportingLocation": { $exists: false } }, { "tv.reportingLocation": null }, { "tv.reportingLocation": "" }] }, { "proj.projectType": "SIGNAGE", "proj.details.location": rx }] }] });
   }
   if (q.projectType && ["ROADSHOW", "SIGNAGE"].includes(q.projectType)) and.push({ projectType: q.projectType });
   // the root hook of hideDeleted does not reach inside $unionWith
@@ -51,9 +55,12 @@ export async function listOnRoadVehicles(q: OnRoadQuery, all = false) {
     { $match: { "a.status": { $in: CURRENT_ALLOTMENT } } }, // still on road (or a historical entry): not released or replaced
     { $unionWith: { coll: VehicleAllotment.collection.name, pipeline: historical } },
     { $addFields: { historical: { $or: [{ $eq: ["$status", "HISTORICAL"] }, { $eq: ["$a.status", "HISTORICAL"] }] } } },
-    ...(and.length ? [{ $match: { $and: and } }] : []),
     { $lookup: { from: TrackingProject.collection.name, localField: "project", foreignField: "_id", as: "proj" } },
     { $unwind: { path: "$proj", preserveNullAndEmptyArrays: true } },
+    // the vehicle's own reporting location (older vehicles have none: read through vehicleLocation below)
+    { $lookup: { from: TrackingVehicle.collection.name, localField: "trackingVehicle", foreignField: "_id", pipeline: [{ $project: { reportingLocation: 1 } }], as: "tv" } },
+    { $addFields: { tv: { $arrayElemAt: ["$tv", 0] } } },
+    ...(and.length ? [{ $match: { $and: and } }] : []),
     {
       $lookup: {
         from: SettlementPayment.collection.name, let: { tv: "$trackingVehicle" },
@@ -90,7 +97,7 @@ export async function listOnRoadVehicles(q: OnRoadQuery, all = false) {
     return {
       clearanceId: String(x._id), historical: !!x.historical, finalSettlement: finalOf(x), finalSettlements: (x.final ?? []).map((p: any) => ({ paymentNumber: p.paymentNumber, status: p.status, driverName: p.driverName ?? null })), trackingVehicle: String(x.trackingVehicle), allotment: String(x.allotment),
       trackupNumber: x.trackupNumber, pifNumber: x.pifNumber, projectType: x.proj?.projectType ?? x.projectType ?? null,
-      clientName: x.clientName ?? x.proj?.clientName ?? null, projectName: x.projectName ?? null, vehicleNo: x.vehicleNo ?? null, requestedVehicleType: x.a?.requestedVehicleType ?? x.requestedVehicleType ?? null,
+      toLocation: vehicleLocation(x.tv, x.proj), clientName: x.clientName ?? x.proj?.clientName ?? null, projectName: x.projectName ?? null, vehicleNo: x.vehicleNo ?? null, requestedVehicleType: x.a?.requestedVehicleType ?? x.requestedVehicleType ?? null,
       driverNumber: x.driverNumber ?? null, driverName: x.driverName ?? null,
       campaignFromDate: (road(x) ? x.proj?.details?.startDate : x.proj?.details?.fromDate) ?? null,
       campaignToDate: (road(x) ? x.proj?.details?.endDate : x.proj?.details?.toDate) ?? null,
