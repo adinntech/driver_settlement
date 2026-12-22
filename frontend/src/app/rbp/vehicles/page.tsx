@@ -152,7 +152,7 @@ function Vehicles() {
         ) : (
           <>
             <TableWrap>
-              <table className="table">
+              <table className="table sticky-act">
                 <thead>
                   <tr>
                     <th>Vehicle No</th><th>Vertical</th><th>Make</th><th>Model</th><th>Type</th><th>Year</th><th>Current Running</th>

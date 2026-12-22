@@ -1,9 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { asVertical } from "../utils/vertical.js";
-import { isForeign, keepsForeignAllocation, ownProject } from "../utils/workspace.js";
+import { keepsForeignAllocation, ownProject } from "../utils/workspace.js";
 import { Vehicle, VehicleHistory, DOC_SECTIONS } from "../models/Vehicle.js";
-import { TrackingVehicle } from "../models/TrackingVehicle.js";
-import { VEHICLE_TYPE_NAMES, requiredVehicleType, vehicleTypeMismatch } from "../utils/vehicleTypes.js";
+import { VEHICLE_TYPE_NAMES } from "../utils/vehicleTypes.js";
 import {
   EXPIRING_DAYS, MAINTENANCE_DUE_DAYS, addDays, diffVehicle, docStatus, latestExpiry, todayYmd, validateVehicle,
   type Change, type DocStatus, type VehicleData,
@@ -21,7 +20,7 @@ const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const FIELDS: (keyof VehicleData)[] = [
-  "vehicleNo", "make", "model", "type", "yearOfManufacture", "purchaseDate", "currentRunning", "totalRunning",
+  "vehicleNo", "make", "model", "yearOfManufacture", "purchaseDate", "currentRunning", "totalRunning",
   "stepneyStatus", "batteryStatus", "oilTopUpOn", "greasePackingOn", "generalCheckUpOn",
   "fc", "insurance", "rtoPermission", "policePermission", "permit", "condition", "specification",
 ];
@@ -71,23 +70,6 @@ async function checkAvailability(input: unknown, draft: boolean, prev?: PrevAvai
   return r;
 }
 
-/**
- * "In Use" set on the vehicle itself is an allocation too: a newly linked project vehicle needs the same type, and the type of
- * an allocated vehicle cannot be changed away from it. An older allocation of another type can still be edited otherwise.
- */
-async function assertTypeFits(v: VehicleData, av: AvailabilityData | null | undefined, existing?: any) {
-  if (existing?.availability?.status === "IN_USE" && isForeign(existing.availability.project?.projectType) && v.type !== existing.type)
-    throw new AppError("This vehicle is in use in the other workspace; its type can be changed once it is released there", 409);
-  const pif = av?.status === "IN_USE" ? av.project?.pifNumber : null;
-  if (!pif) return;
-  const required = requiredVehicleType(await TrackingVehicle.findOne({ pifNumber: pif }).lean() as any);
-  const held = existing?.availability?.status === "IN_USE" && existing.availability.project?.pifNumber === pif;
-  if (held && existing.type !== required) return;
-  const why = vehicleTypeMismatch(v, required);
-  if (why) throw new AppError(why, 409);
-}
-
-/** Availability block as stored: the moment an issue was closed is kept. */
 const storedAvailability = (data: AvailabilityData, prev: any, on?: Date) => ({
   ...data,
   ...(prev?.status === "ISSUE" && data.status !== "ISSUE" ? { issueResolvedAt: on ?? new Date() } : prev?.issueResolvedAt ? { issueResolvedAt: prev.issueResolvedAt } : {}),
@@ -119,7 +101,6 @@ export async function createVehicle(input: any, username: string) {
   const errors = [...v.errors, ...av.errors];
   if (errors.length) throw new AppError(errors.join("; "), 400);
   await duplicateCheck(v.data.vehicleNo);
-  await assertTypeFits(v.data, av.data);
   const clash = av.data?.status === "IN_USE" ? await allocationConflict(av.data.project?.pifNumber) : null;
   if (clash) throw new AppError(clash, 409);
   const on = availabilityOn(input, av.data, undefined);
@@ -165,7 +146,6 @@ export async function updateVehicle(id: string, input: any, username: string) {
   if (av.data?.status === "IN_USE" && prevAv?.status === "IN_USE" && prevAv.project?.pifNumber && av.data.project?.pifNumber
     && prevAv.project.pifNumber !== av.data.project.pifNumber)
     throw new AppError(`Vehicle is already allocated to PIF ${prevAv.project.pifNumber} (${prevAv.project.trackupNumber}); release it (Available Now) before allocating another project`, 409);
-  await assertTypeFits(v.data, av.data, existing);
   const avRows = av.data ? availabilityHistory(existing.availability, av.data) : [];
   const clash = av.data?.status === "IN_USE" && avRows.length ? await allocationConflict(av.data.project?.pifNumber, id) : null;
   if (clash) throw new AppError(clash, 409);

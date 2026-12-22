@@ -9,7 +9,7 @@ import { PhoneInput } from "@/components/ui/Inputs";
 import { uploadAttachment } from "@/services/api";
 import { dataEntry } from "@/utils/dataEntry";
 import {
-  DRIVER_TYPE_OPTIONS, isLockedDetail, sanitizeDigits, sanitizeIfsc, sanitizeLicence, sanitizeName, sanitizeSalary, type DriverFormState,
+  DRIVER_TYPE_OPTIONS, isLockedDetail, sanitizeDigits, sanitizeIfsc, sanitizeLicence, sanitizeName, sanitizeOldCode, sanitizeSalary, type DriverFormState,
 } from "@/utils/driverForm";
 
 const Row = ({ label, req, children }: { label: string; req?: boolean; children: ReactNode }) => (
@@ -65,6 +65,9 @@ export default function DriverFormView({
           ) : (
             <strong className="drv-no" aria-label="Driver No">{driverNumber ?? (isEdit ? "—" : "Generated on save")}</strong>
           )}
+        </Row>
+        <Row label="Old Driver Code">
+          <input value={f.oldDriverCode} maxLength={30} autoComplete="off" placeholder="Optional" onChange={(e) => set("oldDriverCode", sanitizeOldCode(e.target.value))} aria-label="Old Driver Code" disabled={locked("oldDriverCode")} />
         </Row>
         <Row label="Name" req>
           <input value={f.driverName} maxLength={80} autoComplete="off" onChange={(e) => set("driverName", sanitizeName(e.target.value))} aria-label="Name" disabled={locked("driverName")} />

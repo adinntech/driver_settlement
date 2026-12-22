@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// A project vehicle only takes an available vehicle of exactly its type, whichever way it is allocated.
+// Vehicle type is no longer an onboarding field or an allotment rule: every available vehicle is offered, whatever type it carries (or none).
 process.env.MONGO_URI = "mongodb://127.0.0.1:27017/driver_settlement_test_vehicle_type";
 process.env.JWT_SECRET = "test-secret";
 process.env.STORAGE_TYPE = "local";
@@ -32,7 +32,7 @@ const payload = (type: string, over: object = {}) => ({
   currentRunning: 1, totalRunning: 2, fc: [], insurance: [], rtoPermission: [], policePermission: [], permit: [], availability: { status: "AVAILABLE", availableFromDate: d(-1), availableFromTime: "09:00" }, ...over,
 });
 const vehicle = (type: string, over: object = {}) => createVehicle(payload(type, over), "RBP") as Promise<any>;
-const found = async (pif?: string) => (await searchAvailableVehicles("", 25, new Date(), pif)).map((v) => v.vehicleNo).sort();
+const found = async () => (await searchAvailableVehicles("", 25, new Date())).map((v) => v.vehicleNo).sort();
 const allot = (v: any, tv: any) => allotVehicle({ pifNumber: tv.pifNumber, vehicleId: String(v._id), ...schedule }, "RBP") as Promise<any>;
 
 before(async () => {
@@ -53,43 +53,42 @@ after(async () => {
   await mongoose.disconnect();
 });
 
-test("every vehicle type can be saved; a final record needs one of them", async () => {
-  for (const type of VEHICLE_TYPE_NAMES) assert.equal((await vehicle(type)).type, type);
-  await assert.rejects(vehicle(""), /Type is required/);
-  await assert.rejects(vehicle("Dynamic"), /Type must be one of/);
+test("vehicle onboarding ignores any type sent and needs none", async () => {
+  const v: any = await createVehicle(payload("Innovation", { type: "Innovation" }), "RBP");
+  assert.equal(v.type, undefined, "a type sent by an older client is not stored");
+  const noType: any = payload(""); delete noType.type;
+  assert.ok((await createVehicle(noType, "RBP") as any)._id);
+  assert.ok(!VEHICLE_TYPE_NAMES.includes("")); // the list itself is still used by RSOP requests
   await Vehicle.deleteMany({});
 });
 
-test("only available vehicles of the exact type are offered and accepted", async (t) => {
+test("every available vehicle is offered and accepted whatever its type", async (t) => {
   dataEntry.enabled = false; // production rules: a vehicle in use is neither offered nor accepted (data entry mode enters it as HISTORICAL)
   t.after(() => { dataEntry.enabled = true; });
   const [a, b, c] = [await vehicle(WANT), await vehicle(WANT), await vehicle(WANT)];
   const other = await vehicle("L Model Box Roof");
   const legacy = await vehicle(WANT);
-  await Vehicle.collection.updateOne({ _id: legacy._id }, { $set: { type: "Dynamic" } }); // saved before this list
+  await Vehicle.collection.updateOne({ _id: legacy._id }, { $set: { type: "Dynamic" } }); // an older record with an unlisted type
+  const untyped = await vehicle(WANT);
+  await Vehicle.collection.updateOne({ _id: untyped._id }, { $unset: { type: "" } });
   const busy = await vehicle(WANT);
   await Vehicle.updateOne({ _id: busy._id }, { "availability.status": "ISSUE" });
-  const [one, two, three] = tvs;
+  const [one, two] = tvs;
 
-  assert.deepEqual(await found(one.pifNumber), [a.vehicleNo, b.vehicleNo, c.vehicleNo].sort());
-  assert.deepEqual(await found("PIF-99999"), [], "unknown project vehicle");
-  for (const wrong of [other, legacy]) await assert.rejects(allot(wrong, one), /needs "Centre Portion Without Roof"/);
+  const all = [a, b, c, other, legacy, untyped].map((v) => v.vehicleNo).sort();
+  assert.deepEqual(await found(), all, "all types, an unlisted type and no type; only the vehicle with an issue is left out");
   await assert.rejects(allot(busy, one), /Vehicle/);
   assert.equal(await VehicleAllotment.countDocuments({}), 0);
 
-  const first = await allot(a, one);
-  assert.deepEqual(await found(two.pifNumber), [b.vehicleNo, c.vehicleNo].sort(), "the allotted vehicle is gone");
-  await assert.rejects(allot(a, two), /Vehicle/);
-  await assert.rejects(changeVehicle(String(first._id), { vehicleId: String(other._id), reason: "Breakdown" }, "RBP"), /needs "Centre/);
-  assert.equal((await changeVehicle(String(first._id), { vehicleId: String(b._id), reason: "Breakdown" }, "RBP") as any).vehicleNo, b.vehicleNo);
+  const first = await allot(other, one); // a vehicle of another type is accepted
+  assert.deepEqual(await found(), all.filter((n) => n !== other.vehicleNo), "the allotted vehicle is gone");
+  await assert.rejects(allot(other, two), /Vehicle/);
+  assert.equal((await changeVehicle(String(first._id), { vehicleId: String(legacy._id), reason: "Breakdown" }, "RBP") as any).vehicleNo, legacy.vehicleNo);
 
-  // "In Use" set from Vehicle Management is checked the same way
+  // "In Use" set from Vehicle Management is no longer type-checked either
   const inUse = { status: "IN_USE", project: { pifNumber: two.pifNumber }, ...schedule };
   const same = (v: any, over: object) => ({ ...payload(v.type), vehicleNo: v.vehicleNo, ...over });
-  await assert.rejects(updateVehicle(String(other._id), same(other, { availability: inUse, eventDate: d(0), eventTime: "00:00" }), "RBP"), /needs "Centre/);
-  await assert.rejects(createVehicle(payload("Innovation", { availability: { ...inUse, project: { pifNumber: three.pifNumber } } }), "RBP"), /needs "Centre/);
   await updateVehicle(String(c._id), same(c, { availability: inUse, eventDate: d(0), eventTime: "00:00" }), "RBP");
-  await assert.rejects(updateVehicle(String(c._id), same(c, { type: "Innovation", availability: inUse, eventDate: d(0), eventTime: "00:00" }), "RBP"), /needs "Centre/);
 });
 
 test("TN58BH5459: an Active, Available Now vehicle is found by full or partial number and allotted, whatever available-from was typed (data entry mode)", async () => {
@@ -101,11 +100,10 @@ test("TN58BH5459: an Active, Available Now vehicle is found by full or partial n
   await Vehicle.updateOne({ _id: inactive._id }, { status: "INACTIVE" });
   const busy = await vehicle(WANT, { vehicleNo: "TN58BH5462", ...from });
   await Vehicle.updateOne({ _id: busy._id }, { "availability.status": "IN_USE" });
-  const pif = tvs[2].pifNumber;
-  const search = async (q: string) => (await searchAvailableVehicles(q, 8, new Date(), pif)).map((x) => x.vehicleNo);
-  // data entry mode also offers a vehicle live elsewhere (entered as a HISTORICAL allotment); inactive and wrong-type ones stay out
+  const search = async (q: string) => (await searchAvailableVehicles(q, 8, new Date())).map((x) => x.vehicleNo);
+  // data entry mode also offers a vehicle live elsewhere (entered as a HISTORICAL allotment); inactive ones stay out
   for (const q of ["TN58BH5459", "tn 58 bh-5459", "5459"]) assert.deepEqual(await search(q), ["TN58BH5459"], q);
-  for (const q of ["58BH", ""]) assert.deepEqual(await search(q), ["TN58BH5459", "TN58BH5462"], q);
+  for (const q of ["58BH", ""]) assert.deepEqual(await search(q), ["TN58BH5459", "TN58BH5460", "TN58BH5462"], q);
 
   dataEntry.enabled = false; // production mode still waits for the available-from moment
   try {

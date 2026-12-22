@@ -73,7 +73,7 @@ export function ClearanceTable({ items, mode, hrefFor }: { items: ClearanceRow[]
   const cols = mode === "RSA" ? RSA_COLUMNS : RBP_COLUMNS;
   return (
     <TableWrap>
-      <table className="table rsa-hist" data-section="clearance-table">
+      <table className="table rsa-hist sticky-act" data-section="clearance-table">
         <thead><tr>{cols.map((c) => <th key={c}>{c === "Actions" ? <span className="sr-only">{c}</span> : c}</th>)}</tr></thead>
         <tbody>
           {items.map((c) => (

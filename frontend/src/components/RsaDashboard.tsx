@@ -47,7 +47,7 @@ export function RsaFilters({ f, onChange, onClear }: { f: RsaFilterState; onChan
 export function RsaProjectTable({ items, actionLabel = "Payment Entry" }: { items: RsaProjectRow[]; actionLabel?: string }) {
   return (
     <TableWrap>
-      <table className="table rsa-list">
+      <table className="table rsa-list sticky-act">
         <thead><tr>{RSA_COLUMNS.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
         <tbody>
           {items.map((r) => (

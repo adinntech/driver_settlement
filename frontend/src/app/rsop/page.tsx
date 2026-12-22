@@ -146,7 +146,7 @@ function Dashboard() {
           <EmptyState title="No tracking requests found" hint="Create your first request or adjust the filters." />
         ) : (
           <TableWrap>
-            <table className="table pc-table">
+            <table className="table pc-table sticky-act">
               <thead>
                 <tr>
                   <th><span className="sr-only">Expand</span></th>

@@ -63,7 +63,7 @@ function Allotment() {
         ) : (
           <>
             <TableWrap>
-              <table className="table">
+              <table className="table sticky-act">
                 <thead>
                   <tr>
                     <th>Client / Billing</th><th>Vertical</th><th>Project Code</th><th>Trackup No</th><th>PIF No</th><th>Project</th><th>Location</th><th>Period</th>

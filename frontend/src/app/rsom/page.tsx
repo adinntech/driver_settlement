@@ -124,7 +124,7 @@ function Dashboard() {
         ) : (
           <>
             <TableWrap>
-              <table className="table">
+              <table className="table sticky-act">
                 <thead>
                   <tr>
                     <th>Project Code</th><th>Trackup Number</th><th>PIF</th><th>Vertical</th><th>Client / Billing</th><th>Vehicle</th>

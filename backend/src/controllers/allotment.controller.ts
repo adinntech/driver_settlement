@@ -31,7 +31,7 @@ export const projects = wrap(async (req, res) => {
 });
 
 export const vehicles = wrap(async (req, res) => {
-  const data = await searchAvailableVehicles(q(req.query.q) ?? "", n(req.query.limit), new Date(), q(req.query.pif));
+  const data = await searchAvailableVehicles(q(req.query.q) ?? "", n(req.query.limit), new Date());
   res.status(200).json(sendResponse(true, "Available vehicles fetched successfully", data));
 });
 

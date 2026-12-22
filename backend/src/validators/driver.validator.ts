@@ -12,6 +12,7 @@ const NAME = /^\p{L}[\p{L} .'-]*$/u;
 
 export interface DriverData {
   driverName: string;
+  oldDriverCode: string | null; // optional; upper case, spaces removed
   driverType: DriverType | null; // null only when allowed to be blank (see validateDriver)
   address: string | null;
   mobileNumber: string | null;
@@ -53,6 +54,17 @@ export function validateDriver(input: unknown, mayBeBlank: readonly ("driverType
   else {
     driverName = text("driverName", "Driver name", 80);
     if (driverName && (driverName.length < 2 || !NAME.test(driverName))) errors.push("Driver name may contain letters, spaces, dots, apostrophes and hyphens only");
+  }
+
+  let oldDriverCode: string | null = null;
+  if (!blank(b.oldDriverCode)) {
+    if (typeof b.oldDriverCode !== "string") errors.push("Old Driver Code is invalid");
+    else {
+      const t = b.oldDriverCode.replace(/\s+/g, "").toUpperCase();
+      if (t.length > 30) errors.push("Old Driver Code is too long (max 30)");
+      else if (!SAFE_TEXT.test(t)) errors.push("Old Driver Code contains invalid characters");
+      else oldDriverCode = t;
+    }
   }
 
   let driverType: DriverType | null = null;
@@ -121,7 +133,7 @@ export function validateDriver(input: unknown, mayBeBlank: readonly ("driverType
   return {
     errors,
     data: {
-      driverName, driverType, address, mobileNumber, mobileDigits: mobileNumber ? mobileNumber.replace(/\D/g, "").slice(2) : null, accountName, accountNumber, ifscCode,
+      driverName, oldDriverCode, driverType, address, mobileNumber, mobileDigits: mobileNumber ? mobileNumber.replace(/\D/g, "").slice(2) : null, accountName, accountNumber, ifscCode,
       bankName, licenceNumber, licenceKey, licenceType, licenceExpiryDate, attachment, salary, ...(status ? { status } : {}),
     },
   };

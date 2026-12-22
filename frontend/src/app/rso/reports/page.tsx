@@ -140,7 +140,7 @@ function Report({ def }: { def: (typeof REPORTS)[number] }) {
       {r.loading ? <Skeleton rows={6} /> : r.error ? <ErrorState message={r.error} onRetry={r.reload} /> : !rows.length ? <EmptyState title="No records" hint="Change the filters or check back after approvals." /> : (
         <>
           <TableWrap>
-            <table className="table ds-table">
+            <table className={`table ds-table${def.kind === "driver-salary" ? " sticky-act" : ""}`}>
               <thead>
                 <tr>
                   {def.cols.map((c) => (

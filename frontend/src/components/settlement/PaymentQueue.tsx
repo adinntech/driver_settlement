@@ -173,7 +173,7 @@ export function PaymentQueue({ mode, defaultCategory = "", toolbar, reloadKey = 
               </div>
             )}
             <TableWrap className={list.refreshing ? " is-refreshing" : ""} aria-busy={list.refreshing}>
-              <table className="table ds-table">
+              <table className="table ds-table sticky-act">
                 <thead>
                   <tr>
                     {bulk && (

@@ -101,7 +101,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
             </div>
           )}
           <TableWrap>
-            <table className="table" data-section="on-road-vehicles">
+            <table className="table sticky-act" data-section="on-road-vehicles">
               <thead>
                 <tr>
                   <th>
