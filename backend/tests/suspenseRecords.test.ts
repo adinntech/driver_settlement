@@ -172,6 +172,15 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
   assert.deepEqual(a, b);
   assert.deepEqual([b.rows, b.total, b.saved], [c.suspense.rows, due, due]);
   for (const role of ["RSA", "RSO"]) assert.equal((await call(role, "GET", `/settlements/${id}/suspense-pdf`)).status, 200);
+  // the salary statement carries these same records as its page 2 (the suspense PDF's own layout), and stays one page when there are none
+  const pages = async (url: string) => (Buffer.from(await (await call("RSO", "GET", url)).arrayBuffer()).toString("latin1").match(/\/Type \/Page\b/g) ?? []).length;
+  const original = await SettlementPayment.collection.findOne({ _id: new mongoose.Types.ObjectId(id) });
+  await SettlementPayment.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { status: "APPROVED" } });
+  const [statement, suspenseOnly] = [await pages(`/settlements/${id}/salary-pdf`), await pages(`/settlements/${id}/suspense-pdf`)];
+  assert.equal(statement, 1 + suspenseOnly, "salary page(s) plus the suspense PDF's pages");
+  await SettlementPayment.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { driver: new mongoose.Types.ObjectId() } }); // a settlement whose driver has no records
+  assert.equal(await pages(`/settlements/${id}/salary-pdf`), 1, "no empty second page");
+  await SettlementPayment.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { driver: original!.driver } });
 
   const excel = await call("RSA", "GET", `/settlements/${id}/suspense-excel`);
   assert.equal(excel.status, 200);

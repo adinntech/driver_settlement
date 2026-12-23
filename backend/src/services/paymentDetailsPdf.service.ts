@@ -68,6 +68,13 @@ export function renderPaymentDetails(head: DetailHead, groups: DetailGroup[]): P
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((res) => doc.on("end", () => res(Buffer.concat(chunks))));
+  drawPaymentDetails(doc, head, groups);
+  doc.end();
+  return done;
+}
+
+/** The Payment Details layout drawn onto `doc`'s current page (the caller creates, adds pages to and ends the document). */
+function drawPaymentDetails(doc: PDFKit.PDFDocument, head: DetailHead, groups: DetailGroup[]) {
   const font = (bold = false) => doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(9).fillColor("#000");
 
   font(true).text("Payment Details", LEFT, 24, { width: WIDTH, align: "center" });
@@ -113,8 +120,19 @@ export function renderPaymentDetails(head: DetailHead, groups: DetailGroup[]): P
   }
   font(true).text("Total Payment Amount :", 300, y + 8, { width: 170, align: "right" });
   doc.text(money(groups.reduce((s, g) => s + g.paise, 0)), 475, y + 8, { width: 97, align: "right" });
-  doc.end();
-  return done;
+}
+
+/**
+ * Salary statement, page 2: this saved settlement's suspense records, the same data and layout as its "Suspense Records → Download PDF"
+ * (ofSettlement + the Payment Details renderer). Starts a new page on `doc`; draws nothing, and adds no page, when there are no records.
+ */
+export async function appendSettlementSuspense(doc: PDFKit.PDFDocument, id: string): Promise<boolean> {
+  const { p, groups } = await ofSettlement(id);
+  if (!groups.length) return false;
+  await addOldDriverCodes(p);
+  doc.addPage();
+  drawPaymentDetails(doc, settlementHead(p), groups);
+  return true;
 }
 
 /** The one lookup: records of this driver on this project vehicle only (any allotment of it), each payment once. */

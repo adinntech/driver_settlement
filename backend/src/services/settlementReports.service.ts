@@ -13,6 +13,7 @@ import { addProjectCodes } from "../middleware/projectCodes.js";
 import { asVertical, verticalLabel } from "../utils/vertical.js";
 import { dailyReasonLines, isHighlightedExpense, savedDeductionLines } from "../utils/settlement.js";
 import { CATEGORY_LABEL, ensureDseNumber } from "./settlement.service.js";
+import { appendSettlementSuspense } from "./paymentDetailsPdf.service.js";
 import { budgetComparisonFor, budgetLines, budgetStatusLabel } from "./settlementBudget.service.js";
 
 /** Reports (RSO), the RSA accounts export and the individual driver salary PDF. All read the saved records only. */
@@ -501,6 +502,7 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
     txt(fit(String(bank[i]).toUpperCase(), bc[i + 1] - bc[i] - 4, true), bc[i], by + 18, { bold: true, w: bc[i + 1] - bc[i], align: "center" });
   });
 
+  await appendSettlementSuspense(doc, id); // page 2, only when the settlement has suspense records
   doc.end();
   const safe = `${p.driverNumber ?? "driver"}-DSE-${dseNo}`.replace(/[^A-Za-z0-9-]+/g, "_");
   return { name: `driver-salary-${safe}.pdf`, buffer: await done };
