@@ -180,7 +180,7 @@ test("the eligible total reduces Net once, is the server's figure, and RSA / RSO
   assert.equal(statement, 1 + suspenseOnly, "salary page(s) plus the suspense PDF's pages");
   await SettlementPayment.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { driver: new mongoose.Types.ObjectId() } }); // a settlement whose driver has no records
   assert.equal(await pages(`/settlements/${id}/salary-pdf`), 1, "no empty second page");
-  await SettlementPayment.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { driver: original!.driver } });
+  await SettlementPayment.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { driver: original!.driver, status: original!.status } }); // back to how the test found it
 
   const excel = await call("RSA", "GET", `/settlements/${id}/suspense-excel`);
   assert.equal(excel.status, 200);
