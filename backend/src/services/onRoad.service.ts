@@ -17,24 +17,36 @@ import { VehicleAllotment } from "../models/VehicleAllotment.js";
  * past records that are never cleared or delivered, and this is where their payments are entered and seen. Read-only: daily payments are entered
  * through the existing settlement endpoints, with their existing permissions and rules.
  */
-export interface OnRoadQuery { q?: string; projectType?: string; page?: number; limit?: number }
+export interface OnRoadQuery { q?: string; projectType?: string; project?: string; vehicleNo?: string; driver?: string; location?: string; from?: string; to?: string }
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Of the live (not historical) rows' vehicles: how many are actually IN_USE. A vehicle is counted once. */
 const vehiclesInUse = (ids: unknown[]): Promise<number> => Vehicle.countDocuments({ _id: { $in: ids }, "availability.status": "IN_USE" });
 
-/** `all` (the Excel export) returns every matching record instead of one page. */
-export async function listOnRoadVehicles(q: OnRoadQuery, all = false) {
-  const limit = Math.min(Math.max(q.limit ?? 25, 1), 100);
-  const page = Math.max(q.page ?? 1, 1);
+/**
+ * Every matching vehicle, never a page (the list and the Excel export alike). Vehicles whose Final Settlement has been created for the current
+ * driver are left out of `items` (they are in Final Settlement), but still count in `vehiclesInUse`; `finalSettled` says how many are hidden.
+ */
+export async function listOnRoadVehicles(q: OnRoadQuery) {
   const and: any[] = [];
+  // a vehicle's location: its own reporting location, else (older vehicles) the Signage request's single location
+  const location = (rx: RegExp) => ({ $or: [{ "tv.reportingLocation": rx },
+    { $and: [{ $or: [{ "tv.reportingLocation": { $exists: false } }, { "tv.reportingLocation": null }, { "tv.reportingLocation": "" }] }, { "proj.projectType": "SIGNAGE", "proj.details.location": rx }] }] });
+  const rxOf = (v?: string) => (v?.trim() ? new RegExp(esc(v.trim()), "i") : null);
   if (q.q?.trim()) {
     const rx = new RegExp(esc(q.q.trim()), "i");
-    and.push({ $or: [{ trackupNumber: rx }, { pifNumber: rx }, { clientName: rx }, { vehicleNo: rx }, { driverName: rx }, { driverNumber: rx }, { projectName: rx }, { "tv.reportingLocation": rx },
-      // older vehicles without a saved location: the Signage request's single location
-      { $and: [{ $or: [{ "tv.reportingLocation": { $exists: false } }, { "tv.reportingLocation": null }, { "tv.reportingLocation": "" }] }, { "proj.projectType": "SIGNAGE", "proj.details.location": rx }] }] });
+    and.push({ $or: [{ trackupNumber: rx }, { pifNumber: rx }, { clientName: rx }, { vehicleNo: rx }, { driverName: rx }, { driverNumber: rx }, { projectName: rx }, location(rx)] });
   }
+  const [project, vehicle, driver, loc] = [rxOf(q.project), rxOf(q.vehicleNo), rxOf(q.driver), rxOf(q.location)];
+  if (project) and.push({ $or: [{ "proj.projectCode": project }, { projectName: project }, { clientName: project }] });
+  if (vehicle) and.push({ vehicleNo: vehicle });
+  if (driver) and.push({ $or: [{ driverName: driver }, { driverNumber: driver }] });
+  if (loc) and.push(location(loc));
+  // campaign dates overlapping [from, to]
+  if (q.from && YMD.test(q.from)) and.push({ campTo: { $gte: q.from } });
+  if (q.to && YMD.test(q.to)) and.push({ campFrom: { $lte: q.to } });
   if (q.projectType && ["ROADSHOW", "SIGNAGE"].includes(q.projectType)) and.push({ projectType: q.projectType });
   // the root hook of hideDeleted does not reach inside $unionWith
   const hidden = await hiddenProjectIds();
@@ -60,6 +72,10 @@ export async function listOnRoadVehicles(q: OnRoadQuery, all = false) {
     // the vehicle's own reporting location (older vehicles have none: read through vehicleLocation below)
     { $lookup: { from: TrackingVehicle.collection.name, localField: "trackingVehicle", foreignField: "_id", pipeline: [{ $project: { reportingLocation: 1 } }], as: "tv" } },
     { $addFields: { tv: { $arrayElemAt: ["$tv", 0] } } },
+    { $addFields: {
+      campFrom: { $cond: [{ $eq: ["$proj.projectType", "ROADSHOW"] }, "$proj.details.startDate", "$proj.details.fromDate"] },
+      campTo: { $cond: [{ $eq: ["$proj.projectType", "ROADSHOW"] }, "$proj.details.endDate", "$proj.details.toDate"] },
+    } },
     ...(and.length ? [{ $match: { $and: and } }] : []),
     {
       $lookup: {
@@ -78,18 +94,22 @@ export async function listOnRoadVehicles(q: OnRoadQuery, all = false) {
         as: "final",
       },
     },
+    {
+      $lookup: {
+        from: SettlementPayment.collection.name, let: { tv: "$trackingVehicle", d: "$driver" },
+        pipeline: [{ $match: { $expr: { $and: [{ $eq: ["$trackingVehicle", "$$tv"] }, { $eq: ["$category", "FINAL"] }, { $eq: ["$driver", "$$d"] }] } } }, { $limit: 1 }, { $project: { _id: 1 } }],
+        as: "mine",
+      },
+    },
+    { $addFields: { settled: { $gt: [{ $size: "$mine" }, 0] } } },
     { $addFields: { deliveredSort: { $ifNull: ["$deliveredOn", "$deliveredAt"] } } },
     { $sort: { deliveredSort: -1, _id: -1 } },
   ];
-  const paged = { $facet: {
-    items: [{ $skip: (page - 1) * limit }, { $limit: limit }], total: [{ $count: "n" }],
-    live: [{ $match: { historical: false } }, { $group: { _id: "$vehicle" } }],
-  } };
-  // not faceted for the export: a $facet result is one document, limited to 16 MB
-  const [r]: any[] = all ? [null] : await Clearance.aggregate([...pipeline, paged]);
-  const docs: any[] = all ? await Clearance.aggregate(pipeline) : r?.items ?? [];
-  const live = all ? docs.filter((x) => !x.historical).map((x) => x.vehicle) : (r?.live ?? []).map((x: any) => x._id);
-  const vehiclesInUseCount = await vehiclesInUse(live);
+  // not faceted: a $facet result is one document, limited to 16 MB
+  const rows: any[] = await Clearance.aggregate(pipeline);
+  // Total Vehicles In Use counts every matching live vehicle, the final-settled ones too
+  const vehiclesInUseCount = await vehiclesInUse(rows.filter((x) => !x.historical).map((x) => x.vehicle));
+  const docs = rows.filter((x) => !x.settled);
   const road = (x: any) => x.proj?.projectType === "ROADSHOW";
   const finalOf = (x: any) => (x.final?.[0] ? { paymentNumber: x.final[0].paymentNumber, status: x.final[0].status } : null);
   const items = docs.map((x: any) => {
@@ -105,5 +125,5 @@ export async function listOnRoadVehicles(q: OnRoadQuery, all = false) {
       dailyPayments: { count: pay?.count ?? 0, pending: pay?.pending ?? 0, rejected: pay?.rejected ?? 0, lastPaidUpTo: pay?.lastTo ?? null },
     };
   });
-  return { items, total: all ? items.length : r?.total?.[0]?.n ?? 0, page, limit, vehiclesInUse: vehiclesInUseCount };
+  return { items, total: items.length, finalSettled: rows.length - docs.length, vehiclesInUse: vehiclesInUseCount };
 }

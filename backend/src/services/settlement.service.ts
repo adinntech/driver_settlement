@@ -143,7 +143,7 @@ export async function settlementContext(tvId: string, driverId?: string) {
     SettlementPayment.findOne({ category: "FINAL", trackingVehicle: tvId, driver: ctx._raw.driver }).sort({ submittedAt: -1 }).select("paymentNumber status").lean(),
     RsaPayment.find({ trackingVehicle: tvId }).select("paymentNumber entryOn entryDateTime totalPayable cashInHand dieselEntries").sort({ entryDateTime: -1 }).limit(100).lean(),
     suspenseFor(tvId, ctx._raw.driver, camp.fromDate),
-    carryContext(tvId, ctx._raw.driver),
+    carryContext(tvId, ctx._raw.driver, undefined, period?.from ?? camp.fromDate),
     // shown only (never calculated from): every final settlement of this vehicle, and a historical record's earlier drivers
     SettlementPayment.find({ trackingVehicle: tvId, $or: [{ category: "FINAL" }, { category: "DAILY", driver: { $ne: ctx._raw.driver }, status: { $ne: "REJECTED" } }] })
       .select("paymentNumber category status fromDate amount driver driverName completion data.cashInHand").sort({ fromDate: 1 }).lean(),
@@ -197,12 +197,12 @@ export async function settlementContext(tvId: string, driverId?: string) {
 }
 
 /** What the Final Settlement form needs about carry forward: the amounts waiting for this driver, and this vehicle's own state. */
-async function carryContext(tvId: string, driver: string, exceptId?: string) {
+async function carryContext(tvId: string, driver: string, exceptId?: string, before?: string | null) {
   const [carriedSources, historicalSource, mark, closing]: any[] = await Promise.all([
-    openSources(driver, exceptId),
+    openSources(driver, exceptId, before),
     isHistoricalSource(tvId, driver),
     SuspenseCarryForward.findOne({ trackingVehicle: tvId, driver, status: "ACTIVE" }).lean(),
-    openClosingSources(driver, exceptId),
+    openClosingSources(driver, exceptId, before),
   ]);
   return {
     historicalSource,
@@ -519,18 +519,18 @@ async function applyDriverChange(data: any, input: unknown, driverId: string, ex
  * The Suspense Amount is the server's: the eligible Daily Payments (and advances) of this driver on this project vehicle, now.
  * The figure the form was built on must equal it, so a settlement can neither leave suspense out nor be saved on stale records.
  */
-async function applySuspense(built: { data: any; amount: number }, input: unknown, trackingVehicle: string, driver: string, campaignFrom: string | null, exceptId?: string) {
+async function applySuspense(built: { data: any; amount: number }, input: unknown, trackingVehicle: string, driver: string, campaignFrom: string | null, exceptId?: string, before: string | null = campaignFrom) {
   const { data } = built;
   const { total, advances } = await suspenseFor(trackingVehicle, driver, campaignFrom);
   const split = !!data.driverPeriod; // after a driver change, suspense above the salary is carried to the driver's next settlement
   if (Math.round(data.suspenseAmount * 100) !== Math.round(total * 100))
     throw new AppError(`The Suspense Amount for this driver and vehicle is now ${total}; reload the form`, 409);
-  const [sources, historical] = await Promise.all([openSources(driver, exceptId), isHistoricalSource(trackingVehicle, driver)]);
+  const [sources, historical] = await Promise.all([openSources(driver, exceptId, before), isHistoricalSource(trackingVehicle, driver)]);
   const waiting = sources.reduce((s, x) => s + Math.round(x.amount * 100), 0);
   if (Math.round(Number((input as any)?.carriedAvailable ?? 0) * 100) !== waiting)
     throw new AppError(`The carried forward suspense for this driver is now ${waiting / 100}; reload the form`, 409);
   // the driver's pending closing balance (earlier negative nets, less what was already adjusted): offered here and taken once, up to what is left
-  const closing = await openClosingSources(driver, exceptId);
+  const closing = await openClosingSources(driver, exceptId, before);
   if (Math.round(Number((input as any)?.closingAvailable ?? 0) * 100) !== Math.round(closing.total * 100))
     throw new AppError(`The pending closing balance for this driver is now ${closing.total}; reload the form`, 409);
   settleSuspense(data, { split, historical, sources, advanceIds: advances.map((a) => a.advance) });
@@ -586,7 +586,7 @@ export async function submitSettlement(category: PaymentCategory, tvId: string, 
       if (dup) throw new AppError(`A final settlement (${dup.paymentNumber}, ${dup.status.toLowerCase()}) already exists for this driver on this vehicle${dup.status === "REJECTED" ? "; correct and resubmit it" : ""}`, 409);
       await applyDriverChange(built.data, input, refs.driver);
       await assertReferencesComplete(tvId, refs.driver);
-      await applySuspense(built, input, tvId, refs.driver, camp.fromDate);
+      await applySuspense(built, input, tvId, refs.driver, camp.fromDate, undefined, period?.from ?? camp.fromDate);
     }
     return inTxn(async (session) => {
       const [doc]: any[] = await SettlementPayment.create([{
@@ -638,7 +638,7 @@ export async function resubmitSettlement(id: string, input: unknown, username: s
     else {
       await assertReferencesComplete(String(p.trackingVehicle), String(p.driver));
       await applyDriverChange(built.data, input, String(p.driver), id, p.data?.deductions?.previousSalary);
-      await applySuspense(built, input, String(p.trackingVehicle), String(p.driver), camp.fromDate, id);
+      await applySuspense(built, input, String(p.trackingVehicle), String(p.driver), camp.fromDate, id, period?.from ?? camp.fromDate);
     }
     return inTxn(async (session) => {
       const u: any = await SettlementPayment.findOneAndUpdate(
@@ -739,7 +739,7 @@ export async function finalEditContext(id: string, user: { role: RoleKey }) {
     suspenseFor(tvId, driver, camp.fromDate),
     pendingDriverChange(driver, id),
     SettlementPayment.find({ trackingVehicle: tvId, driver, category: "DAILY", status: { $ne: "REJECTED" } }).select("paymentNumber status fromDate toDate amount data.salaryAdvance data.dieselTotal data.foodAmount").sort({ fromDate: 1 }).lean(),
-    carryContext(tvId, driver, id),
+    carryContext(tvId, driver, id, period?.from ?? camp.fromDate),
   ]);
   return {
     payment: await getSettlement(id),
@@ -775,7 +775,7 @@ export async function editFinalSettlement(id: string, input: unknown, user: { us
   const built = buildFinal({ ...b, idempotencyKey: `edit-${id}-${p.version + 1}` }, camp, p.trackupNumber, await driverPeriod(String(p.trackingVehicle), String(p.driver), camp));
   await withLock(payLock("FINAL", String(p.trackingVehicle), String(p.driver)), async () => {
     await applyDriverChange(built.data, input, String(p.driver), id, p.data?.deductions?.previousSalary);
-    await applySuspense(built, input, String(p.trackingVehicle), String(p.driver), camp.fromDate, id);
+    await applySuspense(built, input, String(p.trackingVehicle), String(p.driver), camp.fromDate, id, (await driverPeriod(String(p.trackingVehicle), String(p.driver), camp))?.from ?? camp.fromDate);
     const same = (d: any) => JSON.parse(JSON.stringify({ ...d, advanceIds: undefined }));
     if (isDeepStrictEqual(same(built.data), same(p.data))) throw new AppError("No changes to save", 400);
     await inTxn(async (session) => {

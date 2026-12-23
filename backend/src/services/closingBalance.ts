@@ -3,7 +3,7 @@ import { SettlementPayment } from "../models/SettlementPayment.js";
 
 const paise = (rupees: unknown) => Math.round(Number(rupees ?? 0) * 100);
 
-export interface ClosingSource { sourceId: string; reference: string; pifNumber: string; vehicleNo: string | null; amount: number; workspace?: string }
+export interface ClosingSource { sourceId: string; reference: string; fromDate?: string | null; toDate?: string | null; pifNumber: string; vehicleNo: string | null; amount: number; workspace?: string }
 
 /**
  * A driver's pending closing balance is what their saved (not rejected) Final Settlements with a negative Net Amount leave unpaid: |net|
@@ -20,12 +20,20 @@ async function adjustedByOthers(driver: string, ids: string[], exceptId?: string
   return out;
 }
 
-export async function openClosingSources(driver: string, exceptId?: string): Promise<{ sources: ClosingSource[]; total: number }> {
-  const finals: any[] = await SettlementPayment.find({ driver, category: "FINAL", status: { $ne: "REJECTED" }, amount: { $lt: 0 }, ...(exceptId ? { _id: { $ne: exceptId } } : {}) })
-    .select("paymentNumber pifNumber vehicleNo projectType amount createdAt").sort({ createdAt: 1 }).setOptions({ withDeleted: true }).lean();
+/**
+ * `before` is the first day of the settlement that would recover the balance (its earning period, YYYY-MM-DD). Only settlements whose earning
+ * period ended before it are offered, oldest earning period first: a later period's negative balance is never taken from an earlier one,
+ * whatever the creation, submission or edit times say. Without `before` every open balance is listed (reporting only).
+ */
+export async function openClosingSources(driver: string, exceptId?: string, before?: string | null): Promise<{ sources: ClosingSource[]; total: number }> {
+  const rows: any[] = await SettlementPayment.find({ driver, category: "FINAL", status: { $ne: "REJECTED" }, amount: { $lt: 0 }, ...(exceptId ? { _id: { $ne: exceptId } } : {}) })
+    .select("paymentNumber pifNumber vehicleNo projectType amount createdAt fromDate toDate").setOptions({ withDeleted: true }).lean();
+  const finals = rows
+    .filter((f) => !before || !f.toDate || f.toDate < before)
+    .sort((a, b) => String(a.fromDate ?? "").localeCompare(String(b.fromDate ?? "")) || String(a.toDate ?? "").localeCompare(String(b.toDate ?? "")) || new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   const taken = await adjustedByOthers(driver, finals.map((f) => String(f._id)), exceptId);
   const sources = finals
-    .map((f) => ({ sourceId: String(f._id), reference: f.paymentNumber as string, pifNumber: f.pifNumber ?? "", vehicleNo: f.vehicleNo ?? null, workspace: f.projectType as string, amount: (-paise(f.amount) - (taken.get(String(f._id)) ?? 0)) / 100 }))
+    .map((f) => ({ sourceId: String(f._id), reference: f.paymentNumber as string, fromDate: (f.fromDate ?? null) as string | null, toDate: (f.toDate ?? null) as string | null, pifNumber: f.pifNumber ?? "", vehicleNo: f.vehicleNo ?? null, workspace: f.projectType as string, amount: (-paise(f.amount) - (taken.get(String(f._id)) ?? 0)) / 100 }))
     .filter((s) => s.amount > 0);
   return { sources, total: sources.reduce((s, x) => s + paise(x.amount), 0) / 100 };
 }

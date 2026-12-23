@@ -282,6 +282,8 @@ test("pending closing balance end to end: save negative, adjust partly, then ful
   await reset();
   const [, , d1, d2, d3] = vehicles;
   assert.ok(d3, "needs three live vehicles");
+  // a negative balance is recovered only by a later earning period: d1 < d2 < d3
+  for (const [tv, m] of [[d1, "01"], [d2, "02"], [d3, "03"]]) await campaign(`2026-${m}-01`, `2026-${m}-28`, tv);
   const neg = await saved(d1, 500, 1000); // gross 500 - deductions 1,000 = -500 (no blocking error)
   assert.deepEqual([neg.data.netAmount, neg.amount, neg.data.suspenseExcess], [-500, -500, undefined]);
   assert.equal((await context(d2)).closing.total, 500); // positive, from the saved settlement
@@ -307,6 +309,22 @@ test("pending closing balance end to end: save negative, adjust partly, then ful
   const re = await ok("RSA", "POST", `/settlements/${part._id}/resubmit`, await finalBody(d2, 300));
   assert.deepEqual([re.data.previousClosing.total, re.data.netAmount], [300, 0]);
   assert.equal(await SettlementPayment.countDocuments({ driver, "data.previousClosing.sources.0": { $exists: true } }), 2);
+});
+
+test("a negative balance of a later period is never deducted from an earlier settlement, even one saved afterwards", async () => {
+  await reset();
+  const [, , early, late, future] = vehicles;
+  await campaign("2026-12-04", "2026-12-06", early);
+  await campaign("2026-12-08", "2026-12-12", late);
+  await campaign("2026-12-14", "2026-12-18", future);
+  const neg = await saved(late, 500, 635); // -135, saved first
+  assert.equal(neg.data.netAmount, -135);
+  assert.equal((await context(early)).closing.total, 0);
+  const earlier = await saved(early, 541); // saved afterwards: untouched
+  assert.deepEqual([earlier.data.previousClosing, earlier.amount], [undefined, 541]);
+  const next = await context(future);
+  assert.deepEqual([next.closing.total, next.closing.sources[0].reference], [135, neg.paymentNumber]);
+  assert.equal((await saved(future, 1000)).data.previousClosing.total, 135);
 });
 
 const setWorkspace = async (tv: string, projectType: "SIGNAGE" | "ROADSHOW") => {
@@ -336,6 +354,7 @@ test("both workspaces share one ledger: carry forward, closing balance and advan
 
     // a negative Signage settlement is owed in Roadshow too, and once taken there it is settled everywhere
     await reset();
+    await campaign("2026-02-01", "2026-02-28", roadshow);
     const owing = await saved(signage, 1000, 1500);
     assert.equal(owing.data.closingBalance, -500);
     const closing = (await context(roadshow)).closing;

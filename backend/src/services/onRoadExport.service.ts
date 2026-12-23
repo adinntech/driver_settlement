@@ -44,7 +44,7 @@ const COLUMNS: { header: string; width: number; value: (r: any) => string }[] = 
 
 /** Every record matching the filters, with the same Total Vehicles In Use as the screen. */
 export async function onRoadWorkbook(q: OnRoadQuery): Promise<{ name: string; buffer: Buffer }> {
-  const data = await listOnRoadVehicles(q, true);
+  const data = await listOnRoadVehicles(q);
   await addOldDriverCodes(data.items);
   await addProjectCodes(data.items);
   const wb = new ExcelJS.Workbook();

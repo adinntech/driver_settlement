@@ -476,8 +476,7 @@ test("historical allotments can be paid and settled, with data entry mode ON and
       assert.equal(again.status, 409, "one final settlement only");
       const shown = (await call(`/settlements/projects/${tv}`, "GET", undefined, t)).body.data.previousPayments;
       assert.deepEqual(shown.map((p: any) => p.source).sort(), ["DAILY", "DAILY", "FINAL"]);
-      const [after] = await road();
-      assert.deepEqual([after.dailyPayments.count, after.finalSettlement.paymentNumber], [2, final.body.data.paymentNumber]);
+      assert.deepEqual(await road(), [], "a final-settled vehicle leaves On Road Vehicles (it stays in Final Settlement)");
       assert.deepEqual([await veh(v._id), await drv(dr._id), await alt(live._id), await alt(h._id)], before);
     } finally {
       dataEntry.enabled = true;

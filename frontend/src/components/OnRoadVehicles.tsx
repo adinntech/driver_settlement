@@ -5,6 +5,8 @@ import { useState } from "react";
 import AppShell from "@/components/AppShell";
 import BulkPaymentModal from "@/components/BulkPaymentModal";
 import OnRoadActions from "@/components/OnRoadActions";
+import DateInput from "@/components/ui/DateInput";
+import Select from "@/components/ui/Select";
 import TableWrap from "@/components/ui/TableWrap";
 import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/Ui";
@@ -14,6 +16,8 @@ import { useToast } from "@/context/ToastContext";
 import { downloadFile } from "@/services/api";
 import { formatDate, formatDateTime } from "@/utils/format";
 import { STATUS_LABEL, dailyPaymentHref, paymentsBase, type SettlementStatus } from "@/utils/settlement";
+
+const NO_FILTERS = { q: "", project: "", vehicleNo: "", driver: "", location: "", projectType: "", from: "", to: "" };
 
 export interface OnRoadRow {
   deliveredOn?: string | null;
@@ -42,17 +46,19 @@ export function dailyPaymentText(p: OnRoadRow["dailyPayments"]): string {
  * Payments start here and open the existing payment form (same workflow, permissions and approval by RSOM).
  */
 export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
-  const [q, setQ] = useState("");
-  const [page, setPage] = useState(1);
-  const dq = useDebounce(q, 300);
-  const qs = new URLSearchParams({ page: String(page), limit: "25", ...(dq.trim() ? { q: dq.trim() } : {}) });
-  const list = useApi<{ items: OnRoadRow[]; total: number; page: number; limit: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`);
+  const [f, setF] = useState(NO_FILTERS);
+  const df = useDebounce(f, 300);
+  // every filter works together with the search; the list is never paged
+  const filterParams = (x: typeof f) => new URLSearchParams(Object.entries(x).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]));
+  const qs = filterParams(df);
+  const list = useApi<{ items: OnRoadRow[]; total: number; finalSettled: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`);
+  const setFilter = (k: keyof typeof f, v: string) => { setF((x) => ({ ...x, [k]: v })); clear(); };
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
   const exportExcel = async () => {
     setExporting(true);
     // the same filters as the list, without its page: the file holds every matching record
-    const filters = new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}) });
+    const filters = filterParams(f);
     try {
       await downloadFile(`/settlements/on-road/export?${filters}`, "On-Road-Vehicles.xlsx");
     } catch (e) {
@@ -61,7 +67,6 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
       setExporting(false);
     }
   };
-  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.limit)) : 1;
   // Bulk Payment (RBP and RSA). Only rows on screen count as selected; changing page or filter clears the selection.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [paying, setPaying] = useState<OnRoadRow[] | null>(null);
@@ -86,16 +91,31 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
           <button type="button" className="btn btn-primary" disabled={exporting} aria-busy={exporting} onClick={exportExcel}>{exporting ? "Preparing…" : "Export Excel"}</button>
         </div>
       </div>
-      {list.data && <p data-section="vehicles-in-use">Total Vehicles In Use: <strong>{list.data.vehiclesInUse}</strong></p>}
-      <div className="card filters">
-        <input className="search-wide" placeholder="Search trackup no, PIF, client, location, vehicle no, driver" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); clear(); }} aria-label="Search on road vehicles" />
+      {list.data && (
+        <p data-section="vehicles-in-use">
+          Total Vehicles In Use: <strong>{list.data.vehiclesInUse}</strong> · Showing <strong>{list.data.total}</strong> vehicle{list.data.total === 1 ? "" : "s"}
+          {list.data.finalSettled > 0 && <span className="muted"> ({list.data.finalSettled} final-settled hidden; see Final Settlement)</span>}
+        </p>
+      )}
+      <div className="filters-vehicle rsa-filters" data-section="on-road-filters">
+        <input className="search-wide" placeholder="Search trackup no, PIF, client, location, vehicle no, driver" value={f.q} onChange={(e) => setFilter("q", e.target.value)} aria-label="Search on road vehicles" />
+        <input aria-label="Project filter" placeholder="Project code / name" value={f.project} onChange={(e) => setFilter("project", e.target.value)} />
+        <input aria-label="Vehicle number filter" placeholder="Vehicle no" value={f.vehicleNo} onChange={(e) => setFilter("vehicleNo", e.target.value)} />
+        <input aria-label="Driver filter" placeholder="Driver name / number" value={f.driver} onChange={(e) => setFilter("driver", e.target.value)} />
+        <input aria-label="Location filter" placeholder="Location" value={f.location} onChange={(e) => setFilter("location", e.target.value)} />
+        <Select value={f.projectType} aria-label="Vertical filter" onChange={(e) => setFilter("projectType", e.target.value)}>
+          <option value="">All verticals</option><option value="SIGNAGE">Signage</option><option value="ROADSHOW">Roadshow</option>
+        </Select>
+        <label className="rsa-range">Campaign from<DateInput value={f.from} aria-label="Campaign date from" onChange={(e) => setFilter("from", e.target.value)} /></label>
+        <label className="rsa-range">to<DateInput value={f.to} min={f.from || undefined} aria-label="Campaign date to" onChange={(e) => setFilter("to", e.target.value)} /></label>
+        <button type="button" className="btn btn-outline" onClick={() => { setF(NO_FILTERS); clear(); }} disabled={!Object.values(f).some((v) => v)}>Clear Filters</button>
       </div>
       {list.loading && !list.data ? (
         <Skeleton rows={6} />
       ) : list.error || !list.data ? (
         <ErrorState message={list.error ?? "Could not load on road vehicles"} onRetry={list.reload} />
       ) : list.data.items.length === 0 ? (
-        <EmptyState title="No vehicles on road" hint="A vehicle appears here once RSA has approved it and it has been delivered in Vehicle Deliver." />
+        <EmptyState title="No vehicles on road" hint="A vehicle appears here once RSA has approved it and it has been delivered in Vehicle Deliver. Vehicles with a Final Settlement are in the Final Settlement section." />
       ) : (
         <div className="card">
           {selected.length > 0 && (
@@ -142,13 +162,6 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
               </tbody>
             </table>
           </TableWrap>
-          {pages > 1 && (
-            <div className="pager">
-              <button className="btn btn-outline btn-sm" disabled={page <= 1} onClick={() => { setPage((p) => p - 1); clear(); }}>Previous</button>
-              <span className="muted">Page {page} of {pages} · {list.data.total} vehicles</span>
-              <button className="btn btn-outline btn-sm" disabled={page >= pages} onClick={() => { setPage((p) => p + 1); clear(); }}>Next</button>
-            </div>
-          )}
         </div>
       )}
       {acting && <OnRoadActions row={acting.row} kind={acting.kind} onClose={() => setActing(null)} onDone={list.reload} />}

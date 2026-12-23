@@ -611,11 +611,10 @@ test("On Road Vehicles regression: list never uses a payment id; vehicles with a
     }
     assert.deepEqual((await onRoad(token, "?q=%25.*%5B")).body.data.items, []); // regex characters are escaped
     assert.equal((await onRoad(token, "?projectType=NOPE")).status, 200); // an unknown type is ignored, not an error
-    // pagination
+    // no pagination: limit / page are ignored and every matching vehicle is returned
+    const all = (await onRoad(token, "")).body.data;
     const p1 = (await onRoad(token, "?limit=1&page=1")).body.data;
-    const p2 = (await onRoad(token, "?limit=1&page=2")).body.data;
-    assert.equal(p1.items.length, 1);
-    assert.notEqual(p1.items[0].trackingVehicle, p2.items[0]?.trackingVehicle);
+    assert.deepEqual([p1.items.length, p1.total], [all.items.length, all.total]);
   }
   // invalid / missing ids give precise errors on their own routes; the list itself never needs one
   assert.equal((await call("/settlements/projects/not-an-id", "GET", undefined, t.rbp)).status, 400);

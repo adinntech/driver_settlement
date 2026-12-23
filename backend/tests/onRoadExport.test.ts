@@ -88,8 +88,8 @@ test("all pages, filters, unique IN_USE vehicles, historical excluded, screen = 
   await row(30, { availability: "AVAILABLE" }); // on road but not IN_USE
   await row(31, { status: "HISTORICAL" }); // historical only: listed, not counted
   const page = await list();
-  assert.deepEqual([page.total, page.items.length, page.vehiclesInUse], [31, 25, 28]);
-  assert.equal((await list("&page=2")).vehiclesInUse, 28);
+  assert.deepEqual([page.total, page.items.length, page.vehiclesInUse], [31, 31, 28]); // every record on one page, however many
+  assert.equal((await list("&page=2&limit=5")).items.length, 31); // paging parameters are ignored
 
   for (const role of ["RBP", "RSA"]) {
     const x = await excel("", role);
@@ -118,4 +118,35 @@ test("all pages, filters, unique IN_USE vehicles, historical excluded, screen = 
 test("only RBP and RSA may export", async () => {
   for (const role of ["RSOM", "RSO", "RSOP"]) assert.equal((await get(role, "/settlements/on-road/export")).status, 403, role);
   assert.equal((await fetch(`${base}/settlements/on-road/export`)).status, 401);
+});
+
+test("combined filters + search, and final-settled vehicles are hidden but still counted", async () => {
+  const before = await list();
+  const db = mongoose.connection.db!;
+  const tvOf = async (pif: string) => (await db.collection("trackingvehicles").findOne({ pifNumber: pif }))!;
+  const clr: any = await db.collection("clearances").findOne({ pifNumber: "PIF-00010" });
+  const roadshow: any = await db.collection("clearances").findOne({ pifNumber: "PIF-00002" });
+  await db.collection("trackingprojects").updateOne({ _id: roadshow.project }, { $set: { "details.startDate": "2026-03-01", "details.endDate": "2026-03-10" } });
+  await db.collection("trackingprojects").updateOne({ _id: clr.project }, { $set: { "details.fromDate": "2026-05-01", "details.toDate": "2026-05-10" } });
+  const pifs = async (q: string) => (await list(`&${q}`)).items.map((i: any) => i.pifNumber).sort();
+  assert.deepEqual(await pifs("driver=Driver%202&projectType=ROADSHOW"), ["PIF-00002"]);
+  assert.deepEqual(await pifs("vehicleNo=1010"), ["PIF-00010"]);
+  assert.deepEqual(await pifs("project=10000010"), ["PIF-00010"]);
+  assert.deepEqual(await pifs("from=2026-03-05&to=2026-03-06"), ["PIF-00002"]);
+  assert.deepEqual(await pifs("from=2026-05-11"), []);
+  assert.deepEqual(await pifs("location=Madurai&q=PIF-00005"), ["PIF-00005"]);
+  assert.deepEqual(await pifs("location=Madurai&q=PIF-00006"), []); // filters and search both apply
+
+  // a final settlement for the current driver hides the vehicle from the table, nothing is deleted, and the in-use count is unchanged
+  const tv = await tvOf("PIF-00010");
+  await db.collection("settlementpayments").insertOne({ category: "FINAL", status: "PENDING", trackingVehicle: tv._id, driver: clr.driver, paymentNumber: "DSE-HIDE-1", idempotencyKey: "hide-1", submittedAt: new Date() });
+  const after = await list();
+  assert.deepEqual([after.total, after.finalSettled, after.vehiclesInUse], [before.total - 1, 1, before.vehiclesInUse]);
+  assert.ok(!after.items.some((i: any) => i.pifNumber === "PIF-00010"));
+  assert.equal(await db.collection("clearances").countDocuments({ pifNumber: "PIF-00010" }), 1);
+  // a final of another (replaced) driver on the same vehicle does not hide it
+  await db.collection("settlementpayments").insertOne({ category: "FINAL", status: "PENDING", trackingVehicle: (await tvOf("PIF-00011"))._id, driver: id(), paymentNumber: "DSE-HIDE-2", idempotencyKey: "hide-2", submittedAt: new Date() });
+  assert.ok((await list()).items.some((i: any) => i.pifNumber === "PIF-00011"));
+  // the export agrees with the screen
+  assert.equal((await excel()).rows.length, after.total);
 });

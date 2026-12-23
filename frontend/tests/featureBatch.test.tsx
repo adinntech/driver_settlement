@@ -128,10 +128,10 @@ test("On Road Vehicles: per-role tab and the existing daily payment form (return
 
 test("On Road Vehicles regression: the page loads the list endpoint (no payment id) and each row links by its own project vehicle", () => {
   const page = src("components/OnRoadVehicles.tsx");
-  assert.ok(page.includes("useApi<{ items: OnRoadRow[]; total: number; page: number; limit: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`)"));
+  assert.ok(page.includes("useApi<{ items: OnRoadRow[]; total: number; finalSettled: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`)"));
   assert.ok(!/settlements\/\$\{[^}]*(_id|paymentId|id)\}/.test(page), "never fetches /settlements/:id");
   assert.ok(page.includes("dailyPaymentHref(role, r.trackingVehicle)"));
-  assert.ok(page.includes("q: dq.trim()")); // the search is sent to the server
+  assert.ok(page.includes("filterParams(df)") && !page.includes("Previous")); // search and filters go to the server; no pager
   // the daily form reads the project vehicle (tv) from the link and returns to On Road Vehicles
   assert.ok(src("components/settlement/PaymentForms.tsx").includes('useSearchParams().get("from") === "on-road"'));
 });

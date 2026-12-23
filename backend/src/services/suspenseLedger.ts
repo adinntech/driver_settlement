@@ -60,7 +60,7 @@ export interface CarrySource {
 }
 
 /** The open sources of a driver, oldest first, with what is still outstanding on each. */
-export async function openSources(driver: string, exceptId?: string): Promise<CarrySource[]> {
+export async function openSources(driver: string, exceptId?: string, before?: string | null): Promise<CarrySource[]> {
   const [finals, marks, claims]: any[] = await Promise.all([
     SettlementPayment.find({ driver, category: "FINAL", status: { $ne: "REJECTED" }, "data.suspenseExcess": { $gt: 0 }, ...(exceptId ? { _id: { $ne: exceptId } } : {}) }).lean(),
     SuspenseCarryForward.find({ driver, status: "ACTIVE" }).lean(),
@@ -68,7 +68,7 @@ export async function openSources(driver: string, exceptId?: string): Promise<Ca
   ]);
   const types = await workspacesOf([...finals, ...marks].map((x: any) => x.project));
   const all = [
-    ...finals.map((p: any) => ({ at: p.createdAt, sourceType: "FINAL" as const, reference: p.paymentNumber as string, p, total: p.data.suspenseExcess })),
+    ...finals.filter((p: any) => !before || !p.toDate || p.toDate < before).map((p: any) => ({ at: p.fromDate ? startOf(p.fromDate) : p.createdAt, sourceType: "FINAL" as const, reference: p.paymentNumber as string, p, total: p.data.suspenseExcess })),
     ...marks.map((m: any) => ({ at: m.markedAt, sourceType: "CARRY_FORWARD" as const, reference: `Carry Forward ${m.pifNumber}`, p: m, total: m.amount })),
   ].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
   return all.map(({ sourceType, reference, p, total }) => ({

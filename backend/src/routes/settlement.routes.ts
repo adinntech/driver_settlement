@@ -59,10 +59,10 @@ router.get("/projects", ENTRY, wrap(async (req, res) => {
 }));
 // On Road Vehicles tab (RBP + RSA): delivered vehicles still on road; daily payments open the existing entry form below.
 router.get("/on-road", ENTRY, wrap(async (req, res) => {
-  ok(res, "On road vehicles fetched", await listOnRoadVehicles({ q: q(req.query.q), projectType: q(req.query.projectType), page: n(req.query.page), limit: n(req.query.limit) }));
+  ok(res, "On road vehicles fetched", await listOnRoadVehicles({ q: q(req.query.q), projectType: q(req.query.projectType), project: q(req.query.project), vehicleNo: q(req.query.vehicleNo), driver: q(req.query.driver), location: q(req.query.location), from: q(req.query.from), to: q(req.query.to) }));
 }));
 router.get("/on-road/export", ENTRY, wrap(async (req, res) => {
-  sendFile(res, await onRoadWorkbook({ q: q(req.query.q), projectType: q(req.query.projectType) }));
+  sendFile(res, await onRoadWorkbook({ q: q(req.query.q), projectType: q(req.query.projectType), project: q(req.query.project), vehicleNo: q(req.query.vehicleNo), driver: q(req.query.driver), location: q(req.query.location), from: q(req.query.from), to: q(req.query.to) }));
 }));
 router.get("/projects/:tvId", ENTRY, wrap(async (req, res) => void ok(res, "Project fetched", await settlementContext(String(req.params.tvId), q(req.query.driver)))));
 // Previous Data (historical suspense): RBP and RSA read; only RSA writes.
