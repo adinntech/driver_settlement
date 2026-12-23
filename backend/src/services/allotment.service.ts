@@ -9,7 +9,7 @@ import {
   allocatability, istNowAt, istParts, joinAt, validateAvailability, type AvailabilityData,
 } from "../validators/availability.validator.js";
 import { validateAllot, validateChange, validateRelease, validateSchedule, type Schedule } from "../validators/allotment.validator.js";
-import { allocationConflict, availabilityHistory, projectFromTracking, resolveApprovedProject, searchApprovedProjects } from "./availability.service.js";
+import { allocationConflict, availabilityHistory, projectFromTracking, resolveApprovedProject, searchApprovedProjects, type ApprovedProjectFilters } from "./availability.service.js";
 import { CURRENT_ALLOTMENT, dateToIst, holdsDriver, istToDate, logAllotment } from "./allotment.core.js";
 import { approvedBudget } from "./budgetEvents.js";
 import {
@@ -117,8 +117,8 @@ export async function searchAvailableVehicles(q: string, limit = 10, now = new D
 }
 
 /** Approved projects (one row per project vehicle = its own PIF) with their current allotment, if any. */
-export async function listAllotmentProjects(q: string, page = 1, limit = 10, projectType?: string) {
-  const base = await searchApprovedProjects(q, page, limit, projectType);
+export async function listAllotmentProjects(q: string, page = 1, limit = 10, projectType?: string, more: ApprovedProjectFilters = {}) {
+  const base = await searchApprovedProjects(q, page, limit, projectType, more);
   const items = base.items as any[];
   if (!items.length) return base;
   const [budgets, projects, allots]: any[][] = await Promise.all([

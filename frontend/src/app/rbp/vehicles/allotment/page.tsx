@@ -25,13 +25,19 @@ export default function AllotmentPage() {
   );
 }
 
+const NO_FILTERS = { q: "", projectCode: "", client: "", location: "", projectType: "", allotted: "" };
+
 function Allotment() {
-  const [q, setQ] = useState("");
+  const [f, setF] = useState(NO_FILTERS);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [action, setAction] = useState<Action>(null);
-  const dq = useDebounce(q);
-  const list = useApi<Page>(`/vehicle-allotments/projects?q=${encodeURIComponent(dq.trim())}&page=${page}&limit=${limit}`);
+  const df = useDebounce(f);
+  // the search and every filter work together, on the server
+  const qs = new URLSearchParams({ ...Object.fromEntries(Object.entries(df).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)), page: String(page), limit: String(limit) });
+  const list = useApi<Page>(`/vehicle-allotments/projects?${qs}`);
+  const set = (k: keyof typeof f, v: string) => { setF((x) => ({ ...x, [k]: v })); setPage(1); };
+  const active = Object.values(f).some((v) => v);
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / limit)) : 1;
   const done = () => { setAction(null); list.reload(); };
 
@@ -47,9 +53,18 @@ function Allotment() {
 
       <div className="card">
         <div className="filters-vehicle">
-          <input className="search-wide" placeholder="Search client, project, trackup no, PIF no, job sheet, roadshow / signage" value={q}
-            onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search approved projects" />
-          {q && <button className="btn btn-ghost" onClick={() => { setQ(""); setPage(1); }}>Clear Filters</button>}
+          <input className="search-wide" placeholder="Search client, project, trackup no, PIF no, job sheet, roadshow / signage" value={f.q}
+            onChange={(e) => set("q", e.target.value)} aria-label="Search approved projects" />
+          <input placeholder="Project code" value={f.projectCode} onChange={(e) => set("projectCode", e.target.value)} aria-label="Project code filter" />
+          <input placeholder="Client" value={f.client} onChange={(e) => set("client", e.target.value)} aria-label="Client filter" />
+          <input placeholder="Location" value={f.location} onChange={(e) => set("location", e.target.value)} aria-label="Location filter" />
+          <Select value={f.projectType} onChange={(e) => set("projectType", e.target.value)} aria-label="Vertical filter">
+            <option value="">All verticals</option><option value="SIGNAGE">Signage</option><option value="ROADSHOW">Roadshow</option>
+          </Select>
+          <Select value={f.allotted} onChange={(e) => set("allotted", e.target.value)} aria-label="Allotment filter">
+            <option value="">All allotments</option><option value="NO">Not allotted</option><option value="YES">Allotted</option>
+          </Select>
+          <button type="button" className="btn btn-outline" disabled={!active} onClick={() => { setF(NO_FILTERS); setPage(1); }}>Clear Filters</button>
         </div>
         <p className="av-note-strong">Only projects whose latest budget is approved by RSOM are listed.</p>
 
@@ -58,7 +73,7 @@ function Allotment() {
         ) : list.error ? (
           <ErrorState message={list.error} onRetry={list.reload} />
         ) : !list.data || list.data.items.length === 0 ? (
-          <EmptyState title={q ? "No approved project matches" : "No approved projects yet"} hint={q ? "Try clearing the search." : "A project appears here once RSOM approves its budget."} />
+          <EmptyState title={active ? "No approved project matches" : "No approved projects yet"} hint={active ? "Try clearing the filters." : "A project appears here once RSOM approves its budget."} />
         ) : (
           <>
             <TableWrap>

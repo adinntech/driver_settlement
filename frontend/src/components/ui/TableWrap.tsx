@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
+import type React from "react";
 
 interface ColInfo { label: string; essential: boolean }
 
@@ -32,6 +33,73 @@ function applyHidden(table: HTMLTableElement, count: number, hidden: Set<number>
   }
 }
 
+// ---- sorting: every plain table (one header row, no server-side sort buttons) sorts its own rows on screen
+type Kind = "date" | "num" | "text";
+type Key = { kind: Kind; v: number | string } | null;
+const DATE = /^(\d{2})[-/](\d{2})[-/](\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?)?/;
+const ISO = /^(\d{4})-(\d{2})-(\d{2})/;
+/** The value a cell sorts by: a date (DD-MM-YYYY [time], as shown), a number (amounts, counts) or its text. Empty cells sort last. */
+function keyOf(cell: HTMLTableCellElement | undefined): Key {
+  const t = (cell?.textContent ?? "").replace(/\s+/g, " ").trim();
+  if (!t || /^[—–-]+$/.test(t)) return null;
+  let m = DATE.exec(t);
+  if (m) {
+    let h = Number(m[4] ?? 0);
+    if (m[6]) h = (h % 12) + (/p/i.test(m[6]) ? 12 : 0);
+    return { kind: "date", v: Date.UTC(+m[3], +m[2] - 1, +m[1], h, Number(m[5] ?? 0)) };
+  }
+  if ((m = ISO.exec(t))) return { kind: "date", v: Date.UTC(+m[1], +m[2] - 1, +m[3]) };
+  const n = t.replace(/^(₹|rs\.?|inr)\s*/i, "").replace(/,/g, "");
+  if (/^-?\d+(\.\d+)?$/.test(n)) return { kind: "num", v: Number(n) };
+  return { kind: "text", v: t };
+}
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const compare = (a: Key, b: Key) => {
+  if (!a || !b) return a ? -1 : b ? 1 : 0;
+  if (a.kind !== "text" && a.kind === b.kind) return (a.v as number) - (b.v as number);
+  return collator.compare(String(a.v), String(b.v));
+};
+/** Text first sorts A to Z; dates newest first; numbers highest first. */
+const firstDir = (k: Kind): 1 | -1 => (k === "text" ? 1 : -1);
+
+/** The outer table's sortable header cells (index = column), or null when the table is not sortable here. */
+function sortableHeads(table: HTMLTableElement): (HTMLTableCellElement | null)[] | null {
+  const rows = table.tHead?.rows;
+  if (!rows || rows.length !== 1 || table.hasAttribute("data-no-sort")) return null;
+  const ths = Array.from(rows[0].cells);
+  if (ths.some((th) => th.colSpan > 1) || table.tHead!.querySelector(".ds-sort")) return null; // merged headers, or sorted by the server
+  // only headers with visible text (an "Expand" / "Actions" label for screen readers alone is not a column to sort)
+  const visible = (th: HTMLElement) => Array.from(th.childNodes).map((n) => (n instanceof HTMLElement && n.classList.contains("sr-only") ? "" : n.textContent ?? "")).join("").trim();
+  return ths.map((th) => (visible(th) && !th.querySelector("input, button, select") ? th : null));
+}
+
+/** A data row and the detail rows under it (expanded rows, colspan notes) move together. */
+function rowGroups(body: HTMLTableSectionElement, count: number): HTMLTableRowElement[][] {
+  const groups: HTMLTableRowElement[][] = [];
+  for (const tr of Array.from(body.rows)) {
+    if (tr.cells.length === count || !groups.length) groups.push([tr]);
+    else groups[groups.length - 1].push(tr);
+  }
+  return groups;
+}
+
+function applySort(table: HTMLTableElement, col: number, dir: 1 | -1) {
+  for (const body of Array.from(table.tBodies)) {
+    const count = table.tHead!.rows[0].cells.length;
+    const groups = rowGroups(body, count).filter((g) => g[0].cells.length === count);
+    if (groups.length < 2) continue;
+    const keyed = groups.map((g, i) => ({ g, i, k: keyOf(g[0].cells[col]) }));
+    const cmp = (a: typeof keyed[number], b: typeof keyed[number]) => {
+      if (!a.k || !b.k) return compare(a.k, b.k); // empty last in both directions
+      return compare(a.k, b.k) * dir || a.i - b.i;
+    };
+    // nothing to move: no mutation, so the observer does not loop
+    if (keyed.every((x, i) => i === 0 || cmp(keyed[i - 1], x) <= 0)) continue;
+    const sorted = [...keyed].sort(cmp);
+    for (const { g } of sorted) for (const tr of g) body.appendChild(tr);
+  }
+}
+
 /**
  * Scroll container for every data table. Wide tables scroll sideways inside it (styled scrollbar) and get left / right arrow
  * buttons that appear only when there is more to see in that direction. Tall tables scroll inside it too, so the header row
@@ -46,6 +114,40 @@ export default function TableWrap({ className, children, ...rest }: HTMLAttribut
   const wrapRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const storeKey = useRef("");
+  const sortRef = useRef<{ key: string; col: number; dir: 1 | -1 } | null>(null);
+
+  /** Marks the sortable headers (icon via CSS) and keeps the chosen order when rows change (new page, filter, reload). */
+  const decorate = useCallback(() => {
+    const table = ref.current?.querySelector("table");
+    const heads = table && sortableHeads(table);
+    if (!table || !heads) return;
+    const layout = heads.map((h) => h?.textContent?.trim() ?? "").join("|");
+    if (sortRef.current && sortRef.current.key !== layout) sortRef.current = null; // another column layout: start unsorted
+    const cur = sortRef.current;
+    heads.forEach((th, i) => {
+      if (!th) return;
+      const dir = cur?.col === i ? (cur.dir === 1 ? "ascending" : "descending") : "none";
+      if (th.getAttribute("aria-sort") !== dir) th.setAttribute("aria-sort", dir);
+      if (!th.hasAttribute("data-sortable")) { th.setAttribute("data-sortable", ""); th.tabIndex = 0; th.title = "Sort"; }
+    });
+    if (cur) applySort(table, cur.col, cur.dir);
+  }, []);
+
+  const sortClick = (e: React.MouseEvent | React.KeyboardEvent) => {
+    if ("key" in e && e.key !== "Enter" && e.key !== " ") return;
+    const th = (e.target as HTMLElement).closest("th[data-sortable]") as HTMLTableCellElement | null;
+    const table = ref.current?.querySelector("table");
+    if (!th || !table || th.closest("table") !== table) return;
+    e.preventDefault();
+    const heads = sortableHeads(table);
+    if (!heads) return;
+    const col = heads.indexOf(th);
+    const layout = heads.map((h) => h?.textContent?.trim() ?? "").join("|");
+    const cur = sortRef.current;
+    const first = firstDir(Array.from(table.tBodies).flatMap((b) => Array.from(b.rows)).map((tr) => keyOf(tr.cells[col])).find(Boolean)?.kind ?? "text");
+    sortRef.current = { key: layout, col, dir: cur?.col === col && cur.key === layout ? (cur.dir === 1 ? -1 : 1) : first };
+    decorate();
+  };
 
   const update = useCallback(() => {
     const el = ref.current;
@@ -88,11 +190,12 @@ export default function TableWrap({ className, children, ...rest }: HTMLAttribut
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
-    sync();
-    const mo = new MutationObserver(sync);
+    const run = () => { sync(); decorate(); };
+    run();
+    const mo = new MutationObserver(run);
     mo.observe(root, { childList: true, subtree: true });
     return () => mo.disconnect();
-  }, [sync]);
+  }, [sync, decorate]);
 
   useEffect(() => {
     const root = ref.current;
@@ -157,7 +260,7 @@ export default function TableWrap({ className, children, ...rest }: HTMLAttribut
       <button type="button" className="tw-arrow tw-left" aria-label="Scroll table left" tabIndex={edge.left ? 0 : -1} aria-hidden={!edge.left} onClick={() => scroll(-1)}>
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
-      <div ref={ref} className={`table-wrap${className ? ` ${className}` : ""}`} {...rest}>
+      <div ref={ref} className={`table-wrap${className ? ` ${className}` : ""}`} {...rest} onClick={(e) => { sortClick(e); rest.onClick?.(e); }} onKeyDown={(e) => { sortClick(e); rest.onKeyDown?.(e); }}>
         {children}
       </div>
       <button type="button" className="tw-arrow tw-right" aria-label="Scroll table right" tabIndex={edge.right ? 0 : -1} aria-hidden={!edge.right} onClick={() => scroll(1)}>

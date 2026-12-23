@@ -7,7 +7,7 @@ import { vehicleLocationText } from "../utils/vehicleLocation.js";
 import { Vehicle, VehicleHistory } from "../models/Vehicle.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 import { Budget } from "../models/Budget.js";
-import { releaseActiveAllotments } from "./allotment.core.js";
+import { CURRENT_ALLOTMENT, releaseActiveAllotments } from "./allotment.core.js";
 import { istNowAt, joinLabel, type AvailabilityData } from "../validators/availability.validator.js";
 import { addDays, diffVehicle, type Change } from "../validators/vehicle.validator.js";
 import { kmAllowanceOf } from "../utils/kmAllowance.js";
@@ -206,7 +206,9 @@ async function toChoices(budgets: any[]) {
  * Budgets RSOM has never approved do not appear.
  * Searches trackup (the Job Sheet No), PIF, client / billing name and project type (roadshow / signage).
  */
-export async function searchApprovedProjects(q: string, page = 1, limit = 10, projectType?: string) {
+export interface ApprovedProjectFilters { projectCode?: string; client?: string; location?: string; allotted?: string }
+
+export async function searchApprovedProjects(q: string, page = 1, limit = 10, projectType?: string, more: ApprovedProjectFilters = {}) {
   const lim = Math.min(Math.max(limit, 1), 50);
   const pg = Math.max(page, 1);
   const term = q.trim();
@@ -220,7 +222,27 @@ export async function searchApprovedProjects(q: string, page = 1, limit = 10, pr
     ]);
     filter.$or = [{ vehicle: { $in: tvIds } }, { project: { $in: pIds } }];
   }
-  if (asVertical(projectType)) filter.$and = [{ project: { $in: await TrackingProject.find({ projectType }).distinct("_id") } }];
+  const and: any[] = [];
+  if (asVertical(projectType)) and.push({ project: { $in: await TrackingProject.find({ projectType }).distinct("_id") } });
+  const rxOf = (v?: string) => (v?.trim() ? new RegExp(esc(v.trim()), "i") : null);
+  const [code, client, loc] = [rxOf(more.projectCode), rxOf(more.client), rxOf(more.location)];
+  if (code) and.push({ project: { $in: await TrackingProject.find({ projectCode: code }).distinct("_id") } });
+  if (client) and.push({ project: { $in: await TrackingProject.find({ clientName: client }).distinct("_id") } });
+  // as shown: the vehicle's own reporting location, else (older vehicles) the project's location(s)
+  if (loc) {
+    const [tvIds, pIds] = await Promise.all([
+      TrackingVehicle.find({ reportingLocation: loc }).distinct("_id"),
+      TrackingProject.find({ $or: [{ projectType: "SIGNAGE", "details.location": loc },
+        { projectType: "ROADSHOW", $or: [{ "details.reportingLocations": loc }, { "details.reportingLocations.location": loc }, { "details.reportingLocations.name": loc }] }] }).distinct("_id"),
+    ]);
+    const bare = await TrackingVehicle.find({ project: { $in: pIds }, $or: [{ reportingLocation: { $exists: false } }, { reportingLocation: null }, { reportingLocation: "" }] }).distinct("_id");
+    and.push({ vehicle: { $in: [...tvIds, ...bare] } });
+  }
+  if (more.allotted === "YES" || more.allotted === "NO") {
+    const held = await VehicleAllotment.find({ status: { $in: CURRENT_ALLOTMENT } }).distinct("trackingVehicle");
+    and.push({ vehicle: more.allotted === "YES" ? { $in: held } : { $nin: held } });
+  }
+  if (and.length) filter.$and = and;
   const [rows, total] = await Promise.all([
     Budget.find(filter).sort({ updatedAt: -1, _id: -1 }).skip((pg - 1) * lim).limit(lim).lean(),
     Budget.countDocuments(filter),

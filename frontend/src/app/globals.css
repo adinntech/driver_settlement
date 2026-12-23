@@ -1426,10 +1426,10 @@ legend { padding: 0 6px; font-size: 0.8125rem; font-weight: 650; color: var(--mu
 .modal .tw > .table-wrap { max-height: 60vh; }
 @media (max-width: 640px) { .tw-arrow { width: 30px; height: 30px; margin-top: -15px; } .tw-left { left: -6px; } .tw-right { right: -6px; } }
 
-/* ---- filter bars: stay visible while scrolling the page; all filters + Clear on one row on desktop */
+/* ---- filter bars: stay visible while scrolling the page; one row on desktop when they fit, wrapping (never cut off) when they do not */
 .filters, .filters-vehicle, .filters-rsom, .rsa-filters, .drv-filters, .ds-toolbar { position: sticky; top: 64px; z-index: 8; box-shadow: 0 4px 10px -8px rgba(16,24,40,.25); }
 @media (min-width: 1200px) {
-  .filters, .filters-vehicle, .filters-rsom, .rsa-filters, .drv-filters, .ds-toolbar { flex-wrap: nowrap !important; }
+  .filters, .filters-vehicle, .filters-rsom, .rsa-filters, .drv-filters, .ds-toolbar { flex-wrap: wrap !important; }
   .filters > input, .filters-vehicle > input, .filters-rsom > input, .rsa-filters > input, .drv-filters > input, .search-wide, .ds-search { flex: 1 1 160px !important; min-width: 140px !important; }
   .filters > .ui-select, .filters-vehicle > .ui-select, .filters-rsom > .ui-select, .rsa-filters > .ui-select, .drv-filters > .ui-select, .ds-toolbar > .ui-select { flex: 0 1 160px; width: 160px; min-width: 120px; }
   .rsa-range .ui-date, .ds-range .ui-date, .filters label .ui-date, .filters-vehicle label .ui-date, .filters-rsom label .ui-date, .filters > .ui-date, .ds-toolbar > .ui-date { width: 148px; min-width: 132px; }
@@ -2425,3 +2425,12 @@ table[data-section="on-road-vehicles"] td small.oc-sub { display: block; margin-
 .oc-pill-warn { background: var(--warn-soft); color: var(--warn); border-color: #f5d9a8; }
 .onroad-kv .wide { grid-column: 1 / -1; }
 @media (max-width: 640px) { .hform-2 { grid-template-columns: 1fr; } }
+/* sortable table headers (TableWrap): click or Enter to sort; the icon shows the current order */
+.table th[data-sortable] { cursor: pointer; user-select: none; }
+/* a list of codes in one cell (e.g. several Trackup Numbers) wraps instead of running into the next column */
+.table td .num.num-list { display: inline; white-space: normal; }
+.table th[data-sortable]:hover { color: var(--ink); }
+.table th[data-sortable]:focus-visible { outline: 2px solid var(--primary, #d92d20); outline-offset: -2px; }
+.table th[data-sortable]::after { content: "\2195"; display: inline-block; margin-left: 6px; font-size: 0.8em; opacity: .4; }
+.table th[data-sortable][aria-sort="ascending"]::after { content: "\25B2"; opacity: 1; }
+.table th[data-sortable][aria-sort="descending"]::after { content: "\25BC"; opacity: 1; }

@@ -54,7 +54,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
   const filterParams = (x: typeof f) => new URLSearchParams(Object.entries(x).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]));
   const qs = filterParams(df);
   const list = useApi<{ items: OnRoadRow[]; total: number; finalSettled: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`);
-  const setFilter = (k: keyof typeof f, v: string) => { setF((x) => ({ ...x, [k]: v })); clear(); };
+  const setFilter = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
   const exportExcel = async () => {
@@ -69,18 +69,24 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
       setExporting(false);
     }
   };
-  // Bulk Payment (RBP and RSA). Only rows on screen count as selected; changing page or filter clears the selection.
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // Bulk Payment (RBP and RSA). The selection is kept by project vehicle id across searches and filters: changing or clearing a
+  // filter never unselects anything; only unchecking, Clear Selection or a submitted payment does.
+  const [picked, setPicked] = useState<Map<string, OnRoadRow>>(new Map());
   const [paying, setPaying] = useState<OnRoadRow[] | null>(null);
   // RBP only (the allotment routes are RBP routes): Vehicle Number -> Change Vehicle / Extend / Release, Driver -> Change Driver
   const canAct = role !== "RSA";
   const [acting, setActing] = useState<{ row: OnRoadRow; kind: "vehicle" | "driver" } | null>(null);
   const [haltFor, setHaltFor] = useState<{ row: OnRoadRow; mode: "halt" | "resume" } | null>(null);
   const rows = list.data?.items ?? [];
-  const selected = rows.filter((r) => picked.has(r.trackingVehicle));
-  const allPicked = rows.length > 0 && selected.length === rows.length;
-  const clear = () => setPicked(new Set());
-  const toggle = (tv: string) => setPicked((s) => { const next = new Set(s); if (!next.delete(tv)) next.add(tv); return next; });
+  // every selected vehicle, with the latest row data where it is on screen
+  const fresh = new Map(rows.map((r) => [r.trackingVehicle, r]));
+  const selected = [...picked.keys()].map((tv) => fresh.get(tv) ?? picked.get(tv)!);
+  const shownPicked = rows.filter((r) => picked.has(r.trackingVehicle)).length;
+  const allPicked = rows.length > 0 && shownPicked === rows.length;
+  const clear = () => setPicked(new Map());
+  const toggle = (r: OnRoadRow) => setPicked((s) => { const next = new Map(s); if (!next.delete(r.trackingVehicle)) next.set(r.trackingVehicle, r); return next; });
+  // Select All adds every vehicle of the current filter; when all of them are selected it removes only those
+  const toggleAll = () => setPicked((s) => { const next = new Map(s); for (const r of rows) if (allPicked) next.delete(r.trackingVehicle); else next.set(r.trackingVehicle, r); return next; });
 
   return (
     <AppShell role={role}>
@@ -111,8 +117,15 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
         </Select>
         <label className="rsa-range">Campaign from<DateInput value={f.from} aria-label="Campaign date from" onChange={(e) => setFilter("from", e.target.value)} /></label>
         <label className="rsa-range">to<DateInput value={f.to} min={f.from || undefined} aria-label="Campaign date to" onChange={(e) => setFilter("to", e.target.value)} /></label>
-        <button type="button" className="btn btn-outline" onClick={() => { setF(NO_FILTERS); clear(); }} disabled={!Object.values(f).some((v) => v)}>Clear Filters</button>
+        <button type="button" className="btn btn-outline" onClick={() => setF(NO_FILTERS)} disabled={!Object.values(f).some((v) => v)}>Clear Filters</button>
       </div>
+      {selected.length > 0 && (
+        <div className="inline ds-gap" data-section="bulk-selection">
+          <span><strong>{selected.length}</strong> vehicle{selected.length > 1 ? "s" : ""} selected{selected.length > shownPicked ? ` (${selected.length - shownPicked} not in the current filter)` : ""}</span>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setPaying(selected)}>Bulk Payment</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={clear}>Clear Selection</button>
+        </div>
+      )}
       {list.loading && !list.data ? (
         <Skeleton rows={6} />
       ) : list.error || !list.data ? (
@@ -121,20 +134,14 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
         <EmptyState title="No vehicles on road" hint="A vehicle appears here once RSA has approved it and it has been delivered in Vehicle Deliver. Vehicles with a Final Settlement are in the Final Settlement section." />
       ) : (
         <div className="card">
-          {selected.length > 0 && (
-            <div className="inline ds-gap">
-              <span>{selected.length} vehicle{selected.length > 1 ? "s" : ""} selected</span>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => setPaying(selected)}>Bulk Payment</button>
-            </div>
-          )}
           <TableWrap>
             <table className="table sticky-act" data-section="on-road-vehicles">
               <thead>
                 <tr>
                   <th>
                     <input type="checkbox" aria-label="Select all vehicles" checked={allPicked}
-                      ref={(el) => { if (el) el.indeterminate = selected.length > 0 && !allPicked; }}
-                      onChange={() => setPicked(new Set(allPicked ? [] : rows.map((r) => r.trackingVehicle)))} />
+                      ref={(el) => { if (el) el.indeterminate = shownPicked > 0 && !allPicked; }}
+                      onChange={toggleAll} />
                   </th>
                   <th>Project Code</th><th>Trackup No</th><th>PIF No</th><th>Client</th><th>To Location</th><th>Vertical</th><th>Vehicle No</th><th>Driver</th><th>Campaign</th><th>Delivered</th><th>Daily Payments</th><th />
                 </tr>
@@ -142,7 +149,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
               <tbody>
                 {list.data.items.map((r) => (
                   <tr key={r.clearanceId} className={r.campaignState === "HALTED" ? "row-halted" : undefined}>
-                    <td><input type="checkbox" aria-label={`Select PIF ${r.pifNumber}`} checked={picked.has(r.trackingVehicle)} onChange={() => toggle(r.trackingVehicle)} /></td>
+                    <td><input type="checkbox" aria-label={`Select PIF ${r.pifNumber}`} checked={picked.has(r.trackingVehicle)} onChange={() => toggle(r)} /></td>
                     <td className="num">{r.projectCode || "—"}</td>
                     <td className="num">{r.trackupNumber}</td>
                     <td className="num">{r.pifNumber}{r.historical && <><br /><small className="muted">Historical</small></>}</td>
@@ -178,7 +185,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
           vehicles={paying}
           onClose={(submitted) => {
             setPaying(null);
-            setPicked((s) => new Set([...s].filter((tv) => !submitted.includes(tv))));
+            setPicked((s) => new Map([...s].filter(([tv]) => !submitted.includes(tv))));
             list.reload();
           }}
         />

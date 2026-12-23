@@ -226,7 +226,7 @@ function GroupRows({ g, open, onToggle, onView, onDelete }: { g: ProjectGroup; o
           </button>
         </td>
         <td>{g.projectCode ? <span className="num"><strong>{g.projectCode}</strong><CopyButton value={g.projectCode} label="Project Code" /></span> : <span className="muted" title="Created before Project Codes were introduced">—</span>}</td>
-        <td>{trackups ? <span className="num">{trackups}</span> : <span className="muted">—</span>}</td>
+        <td className="cell-text">{trackups ? <span className="num num-list">{trackups.split(", ").map((t, i, all) => <span key={t} className="ds-nowrap">{t}{i < all.length - 1 ? ", " : ""}</span>)}</span> : <span className="muted">—</span>}</td>
         <td>{g.clientName}</td>
         <td className="ds-nowrap">{formatDate(g.startDate)}<br /><small className="muted">to {formatDate(g.endDate)}</small></td>
         <td><strong>{g.vehicleCount}</strong>{g.requests.length > 1 && <><br /><small className="muted">{g.requests.length} requests</small></>}</td>

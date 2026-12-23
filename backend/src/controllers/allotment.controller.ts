@@ -27,7 +27,9 @@ const submitClearance = async (a: unknown) => {
 };
 
 export const projects = wrap(async (req, res) => {
-  const data = await listAllotmentProjects(q(req.query.q) ?? "", n(req.query.page), n(req.query.limit), q(req.query.projectType));
+  const data = await listAllotmentProjects(q(req.query.q) ?? "", n(req.query.page), n(req.query.limit), q(req.query.projectType), {
+    projectCode: q(req.query.projectCode), client: q(req.query.client), location: q(req.query.location), allotted: q(req.query.allotted),
+  });
   res.status(200).json(sendResponse(true, "Approved projects fetched successfully", data));
 });
 
