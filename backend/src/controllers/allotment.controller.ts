@@ -5,6 +5,7 @@ import {
 } from "../services/allotment.service.js";
 import { assignDriver, changeDriver, getDriverBank, lookupAvailableDriver, searchAvailableDrivers, updateDriverBank } from "../services/allotmentDriver.service.js";
 import { syncClearances } from "../services/clearance.service.js";
+import { campaignView, haltCampaign, resumeCampaign } from "../services/campaignHalt.service.js";
 import { sendResponse } from "../utils/sendResponse.js";
 import { businessAt } from "../utils/businessDate.js";
 
@@ -67,6 +68,21 @@ export const changeDrv = wrap(async (req, res) => {
   const data = await changeDriver(String(req.params.id), req.body ?? {}, req.user!.username, undefined, businessAt(req.body, "Driver change"));
   await submitClearance(data);
   res.status(200).json(sendResponse(true, "Driver changed successfully", data));
+});
+
+export const campaign = wrap(async (req, res) => {
+  res.status(200).json(sendResponse(true, "Campaign status fetched successfully", await campaignView(String(req.params.id))));
+});
+
+export const halt = wrap(async (req, res) => {
+  const data = await haltCampaign(String(req.params.id), req.body ?? {}, req.user!.username);
+  res.status(200).json(sendResponse(true, "Campaign halted", data));
+});
+
+export const resume = wrap(async (req, res) => {
+  const data = await resumeCampaign(String(req.params.id), req.body ?? {}, req.user!.username);
+  if (req.body?.option === "NEW") await submitClearance({ trackingVehicle: data.trackingVehicle }); // a new driver goes through RSA clearance, as in Change Driver
+  res.status(200).json(sendResponse(true, "Campaign resumed", data));
 });
 
 export const list = wrap(async (req, res) => {

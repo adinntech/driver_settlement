@@ -377,6 +377,7 @@ export async function changeVehicle(id: string, input: unknown, username: string
   if (!old) throw new AppError("Allotment not found", 404);
   const historical = old.status === "HISTORICAL" && dataEntry.enabled; // data entry mode only
   if (old.status !== "ACTIVE" && !historical) throw new AppError("Only an active allotment can be changed", 409);
+  if (old.campaignState === "HALTED") throw new AppError("This campaign is halted: resume it before changing the vehicle", 409);
   if (String(old.vehicle) === d.vehicleId) throw new AppError("Choose a different vehicle as the replacement", 400);
   if (historical) return changeHistoricalVehicle(old, d, username, when);
 

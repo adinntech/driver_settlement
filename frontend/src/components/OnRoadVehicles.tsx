@@ -7,6 +7,7 @@ import BulkPaymentModal from "@/components/BulkPaymentModal";
 import OnRoadActions from "@/components/OnRoadActions";
 import DateInput from "@/components/ui/DateInput";
 import Select from "@/components/ui/Select";
+import { CampaignBadge, HaltModal, ResumeModal } from "@/components/CampaignHalt";
 import TableWrap from "@/components/ui/TableWrap";
 import WorkspaceBadge from "@/components/ui/WorkspaceBadge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/Ui";
@@ -22,6 +23,7 @@ const NO_FILTERS = { q: "", project: "", vehicleNo: "", driver: "", location: ""
 export interface OnRoadRow {
   deliveredOn?: string | null;
   historical?: boolean; // a Historical allotment: never delivered
+  campaignState?: "ACTIVE" | "HALTED"; // Campaign Halt & Resume
   finalSettlement?: { paymentNumber: string; status: string } | null;
   finalSettlements?: { paymentNumber: string; status: string; driverName: string | null }[];
   clearanceId: string; trackingVehicle: string; allotment: string; projectCode?: string | null; trackupNumber: string; pifNumber: string;
@@ -73,6 +75,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
   // RBP only (the allotment routes are RBP routes): Vehicle Number -> Change Vehicle / Extend / Release, Driver -> Change Driver
   const canAct = role !== "RSA";
   const [acting, setActing] = useState<{ row: OnRoadRow; kind: "vehicle" | "driver" } | null>(null);
+  const [haltFor, setHaltFor] = useState<{ row: OnRoadRow; mode: "halt" | "resume" } | null>(null);
   const rows = list.data?.items ?? [];
   const selected = rows.filter((r) => picked.has(r.trackingVehicle));
   const allPicked = rows.length > 0 && selected.length === rows.length;
@@ -138,7 +141,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
               </thead>
               <tbody>
                 {list.data.items.map((r) => (
-                  <tr key={r.clearanceId}>
+                  <tr key={r.clearanceId} className={r.campaignState === "HALTED" ? "row-halted" : undefined}>
                     <td><input type="checkbox" aria-label={`Select PIF ${r.pifNumber}`} checked={picked.has(r.trackingVehicle)} onChange={() => toggle(r.trackingVehicle)} /></td>
                     <td className="num">{r.projectCode || "—"}</td>
                     <td className="num">{r.trackupNumber}</td>
@@ -146,15 +149,18 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
                     <td>{r.clientName ?? "—"}</td>
                     <td data-col="to-location">{r.toLocation ?? "—"}</td>
                     <td><WorkspaceBadge type={r.projectType} /></td>
-                    <td className="num">{canAct && r.vehicleNo ? <button type="button" className="link-btn" onClick={() => setActing({ row: r, kind: "vehicle" })} aria-label={`Vehicle actions for ${r.vehicleNo}`}>{r.vehicleNo}</button> : r.vehicleNo ?? "—"}{r.requestedVehicleType && <><br /><small className="muted">{r.requestedVehicleType}</small></>}</td>
-                    <td>{canAct && r.driverName ? <button type="button" className="link-btn" onClick={() => setActing({ row: r, kind: "driver" })} aria-label={`Driver actions for ${r.driverName}`}>{r.driverName}</button> : r.driverName ?? "—"}{r.driverNumber ? <small className="muted"> · {r.driverNumber}{r.oldDriverCode ? ` (Old: ${r.oldDriverCode})` : ""}</small> : null}</td>
-                    <td>{r.campaignFromDate ? `${formatDate(r.campaignFromDate)} → ${formatDate(r.campaignToDate)}` : "—"}</td>
+                    <td className="num">{canAct && r.vehicleNo ? <button type="button" className="link-btn" onClick={() => setActing({ row: r, kind: "vehicle" })} aria-label={`Vehicle actions for ${r.vehicleNo}`}>{r.vehicleNo}</button> : r.vehicleNo ?? "—"}{r.campaignState === "HALTED" && <><br /><CampaignBadge state="HALTED" /></>}{r.requestedVehicleType && <><br /><small className="muted">{r.requestedVehicleType}</small></>}</td>
+                    <td>{canAct && r.driverName ? <button type="button" className="link-btn" onClick={() => setActing({ row: r, kind: "driver" })} aria-label={`Driver actions for ${r.driverName}`}>{r.driverName}</button> : r.driverName ?? "—"}{r.driverNumber ? <small className="muted oc-sub">{r.driverNumber}{r.oldDriverCode ? ` (Old: ${r.oldDriverCode})` : ""}</small> : null}</td>
+                    <td>{r.campaignFromDate ? <div className="oc-range"><span>{formatDate(r.campaignFromDate)}</span><span className="muted">→ {formatDate(r.campaignToDate)}</span></div> : "—"}</td>
                     <td><div className="av-cell"><span>{formatDateTime(r.deliveredOn ?? r.deliveredAt)}</span>{r.deliveredBy && <small>by {r.deliveredBy}</small>}</div></td>
-                    <td>{dailyPaymentText(r.dailyPayments)}{(r.finalSettlements ?? []).map((x, _, all) => <span key={x.paymentNumber}><br /><small className="muted">Final {x.paymentNumber}{all.length > 1 && x.driverName ? ` (${x.driverName})` : ""} · {STATUS_LABEL[x.status as SettlementStatus]}</small></span>)}</td>
+                    <td className="oc-pay">{dailyPaymentText(r.dailyPayments)}{(r.finalSettlements ?? []).map((x, _, all) => <span key={x.paymentNumber}><br /><small className="muted">Final {x.paymentNumber}{all.length > 1 && x.driverName ? ` (${x.driverName})` : ""} · {STATUS_LABEL[x.status as SettlementStatus]}</small></span>)}</td>
                     <td>
-                      <div className="inline row-actions">
+                      <div className="inline row-actions onroad-act">
                         {!r.finalSettlement && <Link href={dailyPaymentHref(role, r.trackingVehicle)} className="btn btn-primary btn-sm">+ Daily Vehicle Payment</Link>}
                         {r.historical && !r.finalSettlement && <Link href={`${paymentsBase(role)}/final?tv=${r.trackingVehicle}`} className="btn btn-outline btn-sm">Final Settlement</Link>}
+                        {canAct && !r.historical && !r.finalSettlement && (r.campaignState === "HALTED"
+                          ? <button type="button" className="btn btn-outline btn-sm btn-resume" onClick={() => setHaltFor({ row: r, mode: "resume" })} aria-label={`Resume campaign of ${r.vehicleNo}`}>Resume Campaign</button>
+                          : <button type="button" className="btn btn-outline btn-sm btn-halt" onClick={() => setHaltFor({ row: r, mode: "halt" })} aria-label={`Halt campaign of ${r.vehicleNo}`}>Halt</button>)}
                       </div>
                     </td>
                   </tr>
@@ -164,6 +170,8 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
           </TableWrap>
         </div>
       )}
+      {haltFor?.mode === "halt" && <HaltModal row={haltFor.row} onClose={() => setHaltFor(null)} onDone={() => { setHaltFor(null); list.reload(); }} />}
+      {haltFor?.mode === "resume" && <ResumeModal row={haltFor.row} onClose={() => setHaltFor(null)} onDone={() => { setHaltFor(null); list.reload(); }} />}
       {acting && <OnRoadActions row={acting.row} kind={acting.kind} onClose={() => setActing(null)} onDone={list.reload} />}
       {paying && (
         <BulkPaymentModal

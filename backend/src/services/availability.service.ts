@@ -278,6 +278,11 @@ export async function releaseDueVehicles(now = new Date(), batch = 500): Promise
   let skipped = 0;
   for (const v of due) {
     const a = v.availability;
+    // a halted campaign holds its vehicle until it is resumed (or released by hand)
+    if (await VehicleAllotment.exists({ vehicle: v._id, status: "ACTIVE", campaignState: "HALTED" })) {
+      skipped++;
+      continue;
+    }
     const byEndDate = !a.nextAvailableAt;
     // another active allotment of this vehicle (a different project vehicle) means it is still assigned: never release it here
     if (byEndDate && (await VehicleAllotment.exists({ vehicle: v._id, status: "ACTIVE", pifNumber: { $ne: a.project?.pifNumber ?? null } }))) {

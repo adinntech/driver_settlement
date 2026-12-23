@@ -115,7 +115,7 @@ export async function listOnRoadVehicles(q: OnRoadQuery) {
   const items = docs.map((x: any) => {
     const pay = x.pay?.[0];
     return {
-      clearanceId: String(x._id), historical: !!x.historical, finalSettlement: finalOf(x), finalSettlements: (x.final ?? []).map((p: any) => ({ paymentNumber: p.paymentNumber, status: p.status, driverName: p.driverName ?? null })), trackingVehicle: String(x.trackingVehicle), allotment: String(x.allotment),
+      clearanceId: String(x._id), historical: !!x.historical, campaignState: (x.a?.campaignState ?? x.campaignState ?? "ACTIVE") as "ACTIVE" | "HALTED", finalSettlement: finalOf(x), finalSettlements: (x.final ?? []).map((p: any) => ({ paymentNumber: p.paymentNumber, status: p.status, driverName: p.driverName ?? null })), trackingVehicle: String(x.trackingVehicle), allotment: String(x.allotment),
       trackupNumber: x.trackupNumber, pifNumber: x.pifNumber, projectType: x.proj?.projectType ?? x.projectType ?? null,
       toLocation: vehicleLocation(x.tv, x.proj), clientName: x.clientName ?? x.proj?.clientName ?? null, projectName: x.projectName ?? null, vehicleNo: x.vehicleNo ?? null, requestedVehicleType: x.a?.requestedVehicleType ?? x.requestedVehicleType ?? null,
       driverNumber: x.driverNumber ?? null, driverName: x.driverName ?? null,

@@ -136,7 +136,7 @@ export const restoreDriver = (driverId: unknown, revision: number, prev: any, us
   Driver.updateOne({ _id: driverId, "availability.revision": revision }, { $set: { availability: { ...prev, revision: revision + 1, lastStatusUpdatedBy: username, lastStatusUpdatedAt: new Date() } } });
 
 /** Driver history rows for a driver availability move caused by an allotment (always append-only). */
-const driverRows = (prev: any, next: any, driver: unknown, username: string, reason: string) =>
+export const driverRows = (prev: any, next: any, driver: unknown, username: string, reason: string) =>
   driverAvailabilityHistory(prev, next).map((r) => ({ ...r, driver, username, reason }));
 
 /**
@@ -303,6 +303,7 @@ export async function assignDriver(allotmentId: string, input: unknown, username
   const a: any = await VehicleAllotment.findById(allotmentId).lean();
   if (!a) throw new AppError("Allotment not found", 404);
   if (a.status !== "ACTIVE") throw new AppError("A driver can only be assigned to an active allotment", 409);
+  if (a.campaignState === "HALTED") throw new AppError("This campaign is halted: use Resume Campaign to continue with the same or a new driver", 409);
   if (a.activeDriver) throw new AppError(`Driver ${a.driverNumber} is already assigned to this allotment; use Change Driver`, 409);
   const d: any = await Driver.findById(v.data.driverId).lean();
   const why = driverUnavailableReason(d, now);
@@ -337,7 +338,8 @@ export async function assignDriver(allotmentId: string, input: unknown, username
  * Change Driver: the replacement is taken first (atomic), then the allotment switches to it (guarded on the current driver), then the
  * previous driver is released. A failure before the switch restores the replacement and leaves the existing assignment untouched.
  */
-export async function changeDriver(allotmentId: string, input: unknown, username: string, now = new Date(), on?: Date) {
+/** `fromHalt`: Resume Campaign with a new driver. The halted allotment holds no driver, so the original driver is the one replaced (already released at the halt). */
+export async function changeDriver(allotmentId: string, input: unknown, username: string, now = new Date(), on?: Date, fromHalt = false) {
   const when = on ?? now; // business date & time of the change
   if (!validId(allotmentId)) throw new AppError("Invalid allotment id", 400);
   const v = validateChangeDriver(input);
@@ -346,8 +348,11 @@ export async function changeDriver(allotmentId: string, input: unknown, username
   if (!a) throw new AppError("Allotment not found", 404);
   if (a.status === "HISTORICAL" && dataEntry.enabled) return changeHistoricalDriver(a, v.data, username, when); // data entry mode only
   if (a.status !== "ACTIVE") throw new AppError("The driver of a closed allotment cannot be changed", 409);
-  if (!a.activeDriver) throw new AppError("No driver is assigned to this allotment; use Assign Driver", 409);
-  if (String(a.activeDriver) === v.data.driverId) throw new AppError("Choose a different driver as the replacement", 400);
+  const halted = a.campaignState === "HALTED";
+  if (halted && !fromHalt) throw new AppError("This campaign is halted: use Resume Campaign to continue with the same or a new driver", 409);
+  if (fromHalt && !halted) throw new AppError("This campaign is not halted", 409);
+  if (!a.activeDriver && !halted) throw new AppError("No driver is assigned to this allotment; use Assign Driver", 409);
+  if (String(a.activeDriver ?? a.driver) === v.data.driverId) throw new AppError("Choose a different driver as the replacement", 400);
   const d: any = await Driver.findById(v.data.driverId).lean();
   const why = driverUnavailableReason(d, now);
   if (why) throw new AppError(why, d ? 409 : 404);
@@ -358,8 +363,8 @@ export async function changeDriver(allotmentId: string, input: unknown, username
   let upd: any;
   try {
     upd = await VehicleAllotment.findOneAndUpdate(
-      { _id: a._id, status: "ACTIVE", activeDriver: a.activeDriver },
-      { $set: driverFields(d, username, when), $unset: { driverReleasedAt: 1 } }, { returnDocument: "after" },
+      halted ? { _id: a._id, status: "ACTIVE", campaignState: "HALTED", activeDriver: { $exists: false } } : { _id: a._id, status: "ACTIVE", activeDriver: a.activeDriver },
+      { $set: { ...driverFields(d, username, when), ...(halted ? { campaignState: "ACTIVE" } : {}) }, $unset: { driverReleasedAt: 1 } }, { returnDocument: "after" },
     ).lean();
   } catch (e) {
     await restoreDriver(d._id, reserved.availability.revision, d.availability, username);
@@ -372,10 +377,10 @@ export async function changeDriver(allotmentId: string, input: unknown, username
   }
   const reason = `Replaced by ${d.driverNumber}: ${v.data.reason}${v.data.travelAmountDeduction > 0 ? ` (travel amount deduction ${v.data.travelAmountDeduction})` : ""}`;
   const [oldBank, newBank]: any[] = await Promise.all([
-    Driver.findById(a.activeDriver).select("accountName bankName accountNumber ifscCode").lean(),
+    Driver.findById(a.activeDriver ?? a.driver).select("accountName bankName accountNumber ifscCode").lean(),
     Driver.findById(d._id).select("accountName bankName accountNumber ifscCode").lean(), // includes any edit made in the dialog
   ]);
-  await releaseDriverNow(a.activeDriver, a._id, { username, reason, at: when, auto: false }); // the previous driver is Available Now again
+  if (a.activeDriver) await releaseDriverNow(a.activeDriver, a._id, { username, reason, at: when, auto: false }); // the previous driver is Available Now again
   await logAllotment(a._id, "DRIVER_CHANGED", username, {
     from: eventDriver(a), to: eventDriver(d), vehicleNo: a.vehicleNo, reason: v.data.reason, remarks: v.data.remarks, attachments: v.data.attachments, changedAt: when,
     travelAmountDeduction: v.data.travelAmountDeduction, completedDay: v.data.completedDay ?? true, fromBank: bankSnapshot(oldBank), toBank: bankSnapshot(newBank),

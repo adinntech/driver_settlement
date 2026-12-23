@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { allot, assign, change, changeDrv, driverBank, driverLookup, drivers, saveDriverBank, extend, list, one, projects, release, vehicles } from "../controllers/allotment.controller.js";
+import { allot, assign, campaign, halt, resume, change, changeDrv, driverBank, driverLookup, drivers, saveDriverBank, extend, list, one, projects, release, vehicles } from "../controllers/allotment.controller.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 
 // Vehicle Allotment: RBP only. (Attachments are uploaded through the existing POST /api/vehicles/attachments.)
@@ -17,6 +17,9 @@ router.post("/:id/change-vehicle", change);
 router.put("/:id/drivers/:driverId/bank", saveDriverBank);
 router.post("/:id/assign-driver", assign);
 router.post("/:id/change-driver", changeDrv);
+router.get("/:id/campaign", campaign);
+router.post("/:id/halt", halt);
+router.post("/:id/resume", resume);
 router.put("/:id/schedule", extend);
 router.post("/:id/release", release);
 
