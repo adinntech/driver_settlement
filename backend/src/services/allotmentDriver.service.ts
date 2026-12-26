@@ -97,11 +97,12 @@ interface AllotmentLike {
 }
 
 /**
- * The driver's To date: the allotment's next-available day; when that optional moment is not set, the expected release day,
- * then the project end date, then the allotment day itself.
+ * The driver's To date: the allotment's next-available day; when that optional moment is not set, the project end date, then the
+ * allotment day itself. Same rule as the vehicle's automatic release (the expected release day is not used), so a driver is never
+ * released while the vehicle is still on road.
  */
-export function driverEndDate(a: Pick<AllotmentLike, "nextAvailableAt" | "expectedReleaseAt" | "projectEnd" | "allottedAt">): string {
-  return dateToIst(a.nextAvailableAt ?? null)?.date ?? dateToIst(a.expectedReleaseAt ?? null)?.date ?? (a.projectEnd || dateToIst(a.allottedAt)!.date);
+export function driverEndDate(a: Pick<AllotmentLike, "nextAvailableAt" | "projectEnd" | "allottedAt">): string {
+  return dateToIst(a.nextAvailableAt ?? null)?.date ?? (a.projectEnd || dateToIst(a.allottedAt)!.date);
 }
 
 /** "In Use – Another Project" for the driver: From = allotment day, To = the day the allotment ends (IST). The driver scheduler releases after To. */

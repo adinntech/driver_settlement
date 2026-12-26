@@ -229,6 +229,9 @@ export async function campaignView(allotmentId: string, now = new Date()) {
       tl.push({ at: iso(e.createdAt), type: "HALTED", title: `Campaign halted from ${d.haltDate}`, detail: `${d.reason}${d.expectedResumeDate ? ` · expected resume ${d.expectedResumeDate}` : ""}${d.remarks ? ` · ${d.remarks}` : ""} (${d.reference})`, by: e.username });
     } else if (e.action === "DRIVER_RELEASED" && /^Campaign halted/.test(d.reason ?? "")) {
       tl.push({ at: iso(e.createdAt), type: "RELEASED", title: "Driver released", detail: `${d.driverNumber ?? ""} ${d.driverName ?? ""}`.trim() + " is available for other projects", by: e.username });
+    } else if (e.action === "DRIVER_RELEASED") {
+      // any other release (automatic or with the vehicle): the vehicle may still be on road without a driver
+      tl.push({ at: iso(e.createdAt), type: "RELEASED", title: e.username === "SYSTEM" ? "Driver released automatically" : "Driver released", detail: `${`${d.driverNumber ?? ""} ${d.driverName ?? ""}`.trim()}${d.reason ? ` · ${d.reason}` : ""}` || null, by: e.username });
     } else if (e.action === "CAMPAIGN_RESUMED") {
       tl.push({ at: iso(e.createdAt), type: "RESUMED", title: `Campaign resumed on ${d.resumeDate}`, detail: `${d.haltDays} halted day(s) · ${d.option === "SAME" ? "same driver" : "new driver"}: ${d.to?.driverName ?? "—"} (${d.reference})`, by: e.username });
       if (d.salary) tl.push({ at: iso(e.createdAt), type: "SALARY", title: d.salary.included ? "Salary included for halted days" : "Salary excluded for halted days", detail: `${d.salary.fromDate ?? "—"} to ${d.salary.toDate ?? "—"} (${d.salary.days} day(s)) · ${d.salary.reason ?? ""} (${d.salary.reference})`, by: e.username });

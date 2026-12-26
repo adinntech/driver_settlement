@@ -125,6 +125,17 @@ export async function releaseDueDrivers(now = new Date(), batch = 500): Promise<
   for (const d of due) {
     const a = d.availability;
     const end: string = a.project.endDate;
+    if (a.project?.allotment) {
+      // drivers assigned before the To-date rule matched the vehicle's may carry an earlier To date: while the allotment is still
+      // active and its own end is not due, move the driver's To date to it instead of releasing a driver whose vehicle is on road
+      const live: any = await VehicleAllotment.findOne({ _id: a.project.allotment, status: "ACTIVE", activeDriver: d._id }).lean();
+      const { driverEndDate, syncDriverSchedule } = await import("./allotmentDriver.service.js");
+      if (live && driverEndDate(live) >= today) {
+        await syncDriverSchedule(live, "SYSTEM", now);
+        skipped++;
+        continue;
+      }
+    }
     const next: DriverAvailabilityData = { status: "AVAILABLE", availableFromDate: nextDay(end), availableFromTime: "00:00", project: null, notAvailable: null };
     const updated: any = await Driver.findOneAndUpdate(
       { _id: d._id, "availability.status": "IN_USE", "availability.project.endDate": end, "availability.revision": a.revision ?? null },

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChangeDriverModal, ChangeModal, ExtendModal, ReleaseModal } from "@/components/AllotmentModals";
+import { AssignDriverModal, ChangeDriverModal, ChangeModal, ExtendModal, ReleaseModal } from "@/components/AllotmentModals";
 import { ErrorState, Modal, Skeleton } from "@/components/ui/Ui";
 import { useApi } from "@/hooks/useApi";
 import type { AllotmentDetailData, AllotmentProject } from "@/types/domain";
@@ -11,7 +11,7 @@ import { formatDate } from "@/utils/format";
 import type { OnRoadRow } from "@/components/OnRoadVehicles";
 import { CampaignBadge, CampaignTimeline, type CampaignView } from "@/components/CampaignHalt";
 
-type Step = "menu" | "change" | "extend" | "release" | "changeDriver";
+type Step = "menu" | "change" | "extend" | "release" | "changeDriver" | "assignDriver";
 
 const KV = ({ k, v }: { k: string; v: React.ReactNode }) => (
   <div><dt>{k}</dt><dd>{v === null || v === undefined || v === "" ? "—" : v}</dd></div>
@@ -67,6 +67,9 @@ export default function OnRoadActions({ row, kind, onClose, onDone }: { row: OnR
   if (step === "change") return <ChangeModal project={project} onClose={back} onDone={done} />;
   if (step === "extend") return <ExtendModal project={project} onClose={back} onDone={done} />;
   if (step === "release") return <ReleaseModal project={project} onClose={back} onDone={done} />;
+  if (step === "assignDriver" && !driver && !historical) {
+    return <AssignDriverModal target={{ _id: a._id, vehicleNo: a.vehicleNo, trackupNumber: project.trackupNumber, pifNumber: project.pifNumber, projectName: project.projectName }} onClose={back} onDone={done} />;
+  }
   if (step === "changeDriver" && driver) {
     return (
       <ChangeDriverModal target={{ _id: a._id, vehicleNo: a.vehicleNo, trackupNumber: project.trackupNumber, pifNumber: project.pifNumber, projectName: project.projectName, historical }}
@@ -135,8 +138,15 @@ export default function OnRoadActions({ row, kind, onClose, onDone }: { row: OnR
           </>
         ) : driver ? (
           live && !halted && (!historical || dataEntry.enabled) && <button type="button" className="btn btn-outline" onClick={() => setStep("changeDriver")}>Change Driver</button>
+        ) : halted ? (
+          <span className="muted">The campaign is halted: the driver was released. Use Resume Campaign in the table.</span>
+        ) : live && !historical ? (
+          <>
+            <span className="muted">No driver is assigned to this vehicle.</span>
+            <button type="button" className="btn btn-outline" onClick={() => setStep("assignDriver")}>Assign Driver</button>
+          </>
         ) : (
-          <span className="muted">{halted ? "The campaign is halted: the driver was released. Use Resume Campaign in the table." : "No driver is assigned to this vehicle."}</span>
+          <span className="muted">No driver is assigned to this vehicle.</span>
         )}
       </div>
     </Modal>
