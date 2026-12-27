@@ -28,6 +28,13 @@ test("a historical driver change does not edit the driver's bank details", () =>
   assert.ok(read("components/AllotmentModals.tsx").includes("{d && !target.historical && <DriverBankSection"));
 });
 
+test("a rejected allocation offers Change Vehicle and Change Driver on its own page", () => {
+  const actions = read("components/ClearanceActions.tsx");
+  for (const t of [">Change Vehicle<", '"Change Driver" : "Assign Driver"', "<CorrectAllotment"]) assert.ok(actions.includes(t), t);
+  const forms = read("components/CorrectAllotment.tsx");
+  for (const t of ["<ChangeModal", "<ChangeDriverModal", "<AssignDriverModal"]) assert.ok(forms.includes(t), t);
+});
+
 // Every table with a Trackup column has Project Code immediately before it.
 const TABLES: [string, number][] = [
   ["app/rsop/page.tsx", 3], ["app/rsop/new/page.tsx", 1], ["app/rsom/page.tsx", 1], ["app/rbp/vehicles/page.tsx", 1], ["app/rbp/vehicles/allotment/page.tsx", 1],

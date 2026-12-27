@@ -423,6 +423,25 @@ test("rejected allocation stays visible; replacing the driver does not touch the
   assert.equal((await notes(rbpUser, "CLEARANCE_APPROVED")).filter((x) => x.meta.version === 2 && x.meta.trackupNumber === B.trackupNumber).length, 1);
 });
 
+test("the vehicle of a rejected allocation can be changed; the driver stays and the resubmission carries the new vehicle", async () => {
+  const tv = sig.vehicles[9];
+  await mkBudget(tv, sig);
+  const drv = await mkDriver("Rejected Vehicle Driver");
+  const al = await allotTo(tv, drv);
+  await syncClearances();
+  const cid = String((await clr(tv))._id);
+  const rj = await rsa(`/${cid}/reject`, "POST", { reason: "Other", remarks: "Wrong vehicle" });
+  assert.equal(rj.status, 200, JSON.stringify(rj.body));
+  const repl = await mkVehicle();
+  const ch = await call(`/vehicle-allotments/${al.allotment._id}/change-vehicle`, "POST", { vehicleId: repl._id, reason: "Rejected by RSA" }, (await T()).rbp);
+  assert.equal(ch.status, 200, JSON.stringify(ch.body));
+  const v = (await rbp(`/${cid}`)).body.data;
+  assert.deepEqual([v.status, v.vehicleNo, v.current.vehicleNo, v.current.hasDriver, v.canResubmit], ["REJECTED", al.vehicle.vehicleNo, repl.vehicleNo, true, true]);
+  const rs = await rbp(`/${cid}/resubmit`, "POST", {});
+  assert.equal(rs.status, 200, JSON.stringify(rs.body));
+  assert.deepEqual([rs.body.data.status, rs.body.data.version, rs.body.data.vehicleNo, rs.body.data.driverName], ["YET_TO_APPROVE", 2, repl.vehicleNo, "Rejected Vehicle Driver"]);
+});
+
 test("resubmit is refused for non-rejected / unknown / inactive allocations; an approved allocation changed later opens a new version", async () => {
   const approvedCid = String((await clr(sig.vehicles[6]))._id);
   assert.equal((await rbp(`/${approvedCid}/resubmit`, "POST", {})).status, 409);
