@@ -19,6 +19,11 @@ test("Vehicle Allotment offers only Allot Vehicle and Assign Driver; the four ch
   assert.ok(list.includes('kind: "vehicle"') && list.includes('kind: "driver"') && list.includes('role !== "RSA"'));
 });
 
+test("the On Road popup keeps a historical record's driver, so Change Driver is offered", () => {
+  // the server reports active: false for it, as a historical record holds no driver
+  assert.ok(read("components/OnRoadActions.tsx").includes('d.driver && (d.driver.active || a.status === "HISTORICAL") ?'));
+});
+
 test("a historical driver change does not edit the driver's bank details", () => {
   assert.ok(read("components/AllotmentModals.tsx").includes("{d && !target.historical && <DriverBankSection"));
 });
