@@ -22,7 +22,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 );
 
 /** The allotment as the existing Vehicle / Driver modals expect it (they were written for the Vehicle Allotment list row). */
-function toProject(row: OnRoadRow, d: AllotmentDetailData): AllotmentProject {
+export function toProject(row: Pick<OnRoadRow, "trackingVehicle" | "projectCode">, d: AllotmentDetailData): AllotmentProject {
   const a = d.allotment;
   return {
     trackingProject: "", trackingVehicle: row.trackingVehicle, budget: null, budgetVersion: null,
