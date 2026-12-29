@@ -19,8 +19,20 @@ test("Vehicle Allotment offers only Allot Vehicle and Assign Driver; the four ch
   assert.ok(list.includes('kind: "vehicle"') && list.includes('kind: "driver"') && list.includes('role !== "RSA"'));
 });
 
+test("the On Road popup keeps a historical record's driver, so Change Driver is offered", () => {
+  // the server reports active: false for it, as a historical record holds no driver
+  assert.ok(read("components/OnRoadActions.tsx").includes('d.driver && (d.driver.active || a.status === "HISTORICAL") ?'));
+});
+
 test("a historical driver change does not edit the driver's bank details", () => {
   assert.ok(read("components/AllotmentModals.tsx").includes("{d && !target.historical && <DriverBankSection"));
+});
+
+test("a rejected allocation offers Change Vehicle and Change Driver on its own page", () => {
+  const actions = read("components/ClearanceActions.tsx");
+  for (const t of [">Change Vehicle<", '"Change Driver" : "Assign Driver"', "<CorrectAllotment"]) assert.ok(actions.includes(t), t);
+  const forms = read("components/CorrectAllotment.tsx");
+  for (const t of ["<ChangeModal", "<ChangeDriverModal", "<AssignDriverModal"]) assert.ok(forms.includes(t), t);
 });
 
 // Every table with a Trackup column has Project Code immediately before it.

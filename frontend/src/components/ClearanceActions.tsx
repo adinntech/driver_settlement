@@ -10,6 +10,7 @@ import type { Attachment } from "@/types/domain";
 import { REJECTION_REASONS, MAX_REMARKS, financialLabel, outstandingText, validateRejection, type ClearanceDetail } from "@/utils/clearance";
 import { formatInr } from "@/utils/format";
 import { useActionDate } from "@/components/ui/ActionDate";
+import CorrectAllotment, { type CorrectionKind } from "@/components/CorrectAllotment";
 
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong");
 
@@ -116,10 +117,11 @@ function RejectDialog({ d, onClose, onDone }: { d: ClearanceDetail; onClose: () 
   );
 }
 
-/** RBP: view the rejection, jump to the existing change driver / vehicle screens, then resubmit as a new version. */
+/** RBP: change the vehicle / driver of a rejected allocation here (the existing allotment forms), then resubmit as a new version. */
 export function RbpActions({ d, onDone }: { d: ClearanceDetail; onDone: () => void }) {
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
+  const [correct, setCorrect] = useState<CorrectionKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [, setError] = useErrorState<string | null>(null);
   const when = useActionDate("Resubmission");
@@ -142,13 +144,23 @@ export function RbpActions({ d, onDone }: { d: ClearanceDetail; onDone: () => vo
   return (
     <section className="card cl-section" data-section="corrective-actions">
       <h3>Corrective Actions</h3>
-      <p className="muted">Change the driver or vehicle in Vehicle Management → Allotment if needed, then resubmit. The rejected version stays in the history.</p>
+      <p className="muted">Change the vehicle or driver if needed, then resubmit. The rejected version stays in the history.</p>
       {d.changedSinceSubmission && d.current && <div className="cl-flag warn">The allocation was changed after the rejection: now {d.current.vehicleNo} · {d.current.driverNumber} {d.current.driverName}.</div>}
       {!d.allocationActive && <div className="cl-flag bad" role="alert">No active vehicle and driver allocation exists; allot a vehicle and driver before resubmitting.</div>}
       <div className="actions-row">
-        <Link className="btn btn-outline" href="/rbp/vehicles/allotment">Change Driver / Vehicle</Link>
+        {d.current ? (
+          <>
+            <button type="button" className="btn btn-outline" onClick={() => setCorrect("vehicle")}>Change Vehicle</button>
+            <button type="button" className="btn btn-outline" onClick={() => setCorrect("driver")}>{d.current.hasDriver ? "Change Driver" : "Assign Driver"}</button>
+          </>
+        ) : (
+          <Link className="btn btn-outline" href="/rbp/vehicles/allotment">Allot Vehicle</Link>
+        )}
         <button className="btn btn-primary" disabled={!d.canResubmit} onClick={() => setConfirm(true)}>Resubmit for RSA Approval</button>
       </div>
+      {correct && d.current && (
+        <CorrectAllotment kind={correct} allotmentId={d.current.allotmentId} projectCode={d.projectCode} onClose={() => setCorrect(null)} onDone={() => { setCorrect(null); onDone(); }} />
+      )}
       {confirm && (
         <Modal title="Resubmit for RSA Approval" onClose={() => setConfirm(false)}>
           <p className="muted">Resubmit {d.trackupNumber} ({d.pifNumber}) with the vehicle and driver currently allotted. A new version is created and RSA is notified. Approved budget: {formatInr(d.project.approvedBudgetAmount)}.</p>

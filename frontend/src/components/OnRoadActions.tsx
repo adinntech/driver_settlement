@@ -22,7 +22,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 );
 
 /** The allotment as the existing Vehicle / Driver modals expect it (they were written for the Vehicle Allotment list row). */
-function toProject(row: OnRoadRow, d: AllotmentDetailData): AllotmentProject {
+export function toProject(row: Pick<OnRoadRow, "trackingVehicle" | "projectCode">, d: AllotmentDetailData): AllotmentProject {
   const a = d.allotment;
   return {
     trackingProject: "", trackingVehicle: row.trackingVehicle, budget: null, budgetVersion: null,
@@ -32,7 +32,8 @@ function toProject(row: OnRoadRow, d: AllotmentDetailData): AllotmentProject {
     allotment: {
       _id: a._id, vehicleId: a.vehicle, vehicleNo: a.vehicleNo, allottedAt: a.allottedAt, expectedReleaseAt: a.expectedReleaseAt ?? null, nextAvailableAt: a.nextAvailableAt, remarks: a.remarks ?? null,
       historical: a.status === "HISTORICAL",
-      driver: d.driver && d.driver.active ? { driverId: d.driver.driverId, driverNumber: d.driver.driverNumber, oldDriverCode: d.driver.oldDriverCode, driverName: d.driver.driverName, driverType: d.driver.driverType, mobileNumber: d.driver.mobileNumber, assignedAt: d.driver.assignedAt } : null,
+      // a historical record only records its driver (it never holds one, so `active` is false)
+      driver: d.driver && (d.driver.active || a.status === "HISTORICAL") ? { driverId: d.driver.driverId, driverNumber: d.driver.driverNumber, oldDriverCode: d.driver.oldDriverCode, driverName: d.driver.driverName, driverType: d.driver.driverType, mobileNumber: d.driver.mobileNumber, assignedAt: d.driver.assignedAt } : null,
     },
   };
 }
