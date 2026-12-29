@@ -12,6 +12,7 @@ import { useApi } from "@/hooks/useApi";
 import { useDebounce } from "@/hooks/useDebounce";
 import type { AllotmentProject } from "@/types/domain";
 import { fmtInstant, projectPeriod } from "@/utils/allotment";
+import { dataEntry } from "@/utils/dataEntry";
 import { formatDate, formatInr } from "@/utils/format";
 
 interface Page { items: AllotmentProject[]; total: number; page: number; limit: number }
@@ -116,7 +117,7 @@ function Allotment() {
                         <div className="inline row-actions">
                           {p.allotment ? (
                             // the vehicle and driver change, extend and release actions are on the On Road Vehicles page
-                            !p.allotment.historical && !p.allotment.driver && <button className="btn btn-outline btn-sm" onClick={() => setAction({ kind: "assignDriver", project: p })}>Assign Driver</button>
+                            (!p.allotment.historical || dataEntry.enabled) && !p.allotment.driver && <button className="btn btn-outline btn-sm" onClick={() => setAction({ kind: "assignDriver", project: p })}>Assign Driver</button>
                           ) : (
                             <button className="btn btn-primary btn-sm" onClick={() => setAction({ kind: "allot", project: p })}>Allot Vehicle</button>
                           )}
@@ -146,7 +147,7 @@ function Allotment() {
 
       {action?.kind === "allot" && <AllotModal project={action.project} onClose={() => setAction(null)} onDone={done} />}
       {action?.kind === "assignDriver" && action.project.allotment && (
-        <AssignDriverModal target={{ _id: action.project.allotment._id, vehicleNo: action.project.allotment.vehicleNo, trackupNumber: action.project.trackupNumber, pifNumber: action.project.pifNumber, projectName: action.project.projectName }} onClose={() => setAction(null)} onDone={done} />
+        <AssignDriverModal target={{ _id: action.project.allotment._id, vehicleNo: action.project.allotment.vehicleNo, trackupNumber: action.project.trackupNumber, pifNumber: action.project.pifNumber, projectName: action.project.projectName, historical: action.project.allotment.historical }} onClose={() => setAction(null)} onDone={done} />
       )}
     </>
   );

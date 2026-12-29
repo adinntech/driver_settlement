@@ -303,6 +303,7 @@ export async function assignDriver(allotmentId: string, input: unknown, username
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
   const a: any = await VehicleAllotment.findById(allotmentId).lean();
   if (!a) throw new AppError("Allotment not found", 404);
+  if (a.status === "HISTORICAL" && dataEntry.enabled) return assignHistoricalDriver(a, v.data, username, when); // data entry mode only
   if (a.status !== "ACTIVE") throw new AppError("A driver can only be assigned to an active allotment", 409);
   if (a.campaignState === "HALTED") throw new AppError("This campaign is halted: use Resume Campaign to continue with the same or a new driver", 409);
   if (a.activeDriver) throw new AppError(`Driver ${a.driverNumber} is already assigned to this allotment; use Change Driver`, 409);
@@ -388,6 +389,25 @@ export async function changeDriver(allotmentId: string, input: unknown, username
   });
   const rows = driverRows(d.availability, driverInUseBlock(a, a._id), d._id, username, `Assigned as replacement for ${a.driverNumber} on vehicle ${a.vehicleNo}: ${v.data.reason}`);
   if (rows.length) await DriverHistory.insertMany(rows);
+  return withUrls(upd);
+}
+
+/** Records the driver of a HISTORICAL allotment entered without one. Like changeHistoricalDriver, only this record changes. */
+async function assignHistoricalDriver(a: any, c: { driverId: string; remarks: string | null }, username: string, when: Date) {
+  if (a.driver) throw new AppError(`Driver ${a.driverNumber} is already assigned to this allotment; use Change Driver`, 409);
+  const d: any = await Driver.findById(c.driverId).lean();
+  if (!d) throw new AppError("Driver not found", 404);
+  if (!d.driverNumber) throw new AppError(`${d.driverName} has no Driver Code; enter it in Driver Management first`, 409);
+  if (d.status !== "ACTIVE") throw new AppError(`Driver ${d.driverNumber} is ${String(d.status).toLowerCase()}; only active drivers can be assigned`, 409);
+
+  const { activeDriver: _hold, ...record } = driverFields(d, username, when); // eslint-disable-line @typescript-eslint/no-unused-vars
+  const upd: any = await VehicleAllotment.findOneAndUpdate(
+    { _id: a._id, status: "HISTORICAL", driver: null }, { $set: record }, { returnDocument: "after" }, // null also matches a missing driver
+  ).lean();
+  if (!upd) throw new AppError("This allotment was just changed by someone else; refresh and retry", 409);
+  await logAllotment(a._id, "DRIVER_ASSIGNED", username, {
+    ...eventDriver(d), vehicleNo: a.vehicleNo, trackupNumber: a.trackupNumber, assignedAt: when, remarks: c.remarks, later: true, bank: bankSnapshot(d), historical: true,
+  });
   return withUrls(upd);
 }
 

@@ -484,4 +484,30 @@ test("historical allotments can be paid and settled, with data entry mode ON and
   }
 });
 
+test("ON: a driver can be assigned later to a historical allotment entered without one; nothing live changes", async () => {
+  const t = await rbp();
+  const v = await mkVehicle();
+  const dr = await mkDriver();
+  const live = await inUse(v._id, dr._id);
+  const h = (await allot(v._id, null, PAST)).body.data;
+  assert.equal((await alt(h._id)).status, "HISTORICAL");
+  const before = [await veh(v._id), await drv(dr._id), await alt(live._id)];
+  const assign = (driverId: string) => call(`/vehicle-allotments/${h._id}/assign-driver`, "POST", { driverId, eventDate: "2024-03-10", eventTime: "09:00" }, t);
+  dataEntry.enabled = false;
+  try {
+    assert.equal((await assign(dr._id)).status, 409); // production mode: historical records are closed
+  } finally {
+    dataEntry.enabled = true;
+  }
+  const r = await assign(dr._id); // the driver is live elsewhere
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const after = await alt(h._id);
+  assert.deepEqual([after.status, String(after.driver), after.activeDriver], ["HISTORICAL", dr._id, undefined]);
+  assert.equal(after.driverAssignedAt.toISOString(), at("2024-03-10", "09:00").toISOString());
+  assert.deepEqual([await veh(v._id), await drv(dr._id), await alt(live._id)], before);
+  assert.equal((await events(h._id)).filter((e) => e.action === "DRIVER_ASSIGNED").length, 1);
+  assert.ok(await mongoose.connection.collection("clearances").findOne({ trackingVehicle: after.trackingVehicle }), "sent to RSA clearance");
+  assert.equal((await assign((await mkDriver())._id)).status, 409); // already has one: Change Driver
+});
+
 test.after(async () => { await new Promise((r) => server.close(r)); await mongoose.disconnect(); });

@@ -346,7 +346,7 @@ export function AssignDriverModal({ target, onClose, onDone }: { target: DriverT
           <KV k="Driver Type" v={DRIVER_TYPE_TEXT[d.driverType] ?? d.driverType} />
           <KV k="Mobile Number" v={d.mobileNumber} />
         </dl>
-        <p className="muted">{d.driverNumber} becomes In Use – Another Project on this project. The vehicle allotment itself is not changed.</p>
+        <p className="muted">{target.historical ? `${d.driverNumber} is recorded on this past project only. The driver's current availability is not changed.` : `${d.driverNumber} becomes In Use – Another Project on this project. The vehicle allotment itself is not changed.`}</p>
         <div className="actions-row">
           <button className="btn btn-outline" onClick={() => setConfirm(false)} disabled={busy}>Back</button>
           <button className="btn btn-primary" onClick={submit} disabled={busy}>{busy ? "Assigning…" : "Confirm Assignment"}</button>
@@ -357,9 +357,9 @@ export function AssignDriverModal({ target, onClose, onDone }: { target: DriverT
     <Modal title={`Assign Driver · ${target.vehicleNo}`} onClose={onClose}>
       <Field label="Vehicle"><input value={target.vehicleNo} readOnly aria-label="Vehicle" /></Field>
       <Field label="Project"><input value={[target.trackupNumber, target.pifNumber, target.projectName].filter(Boolean).join(" · ")} readOnly aria-label="Project" /></Field>
-      <h4 className="sub">Driver (Available Now only)</h4>
+      <h4 className="sub">{target.historical ? "Driver" : "Driver (Available Now only)"}</h4>
       <DriverPicker pick={pick} onChange={(p) => { setPick(p); setEditingBank(false); }} />
-      {d && <DriverBankSection key={d._id} driverId={d._id} allotmentId={target._id} onEditingChange={setEditingBank} />}
+      {d && !target.historical && <DriverBankSection key={d._id} driverId={d._id} allotmentId={target._id} onEditingChange={setEditingBank} />}
       {when.field}
       <div className="actions-row">
         <button className="btn btn-outline" onClick={onClose}>Cancel</button>
