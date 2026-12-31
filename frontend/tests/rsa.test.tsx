@@ -46,7 +46,7 @@ test("RSA is the fourth login: own home, own sidebar; the other three logins are
   assert.equal(homeFor("RSOM"), "/rsom");
   assert.equal(homeFor("NOPE"), "/login");
   assert.deepEqual(NAV.RSOM, [{ href: "/rsom", label: "Budget Approvals" }, { href: "/rsom/payments", label: "Daily Payment Approvals" }]);
-  assert.deepEqual(NAV.RBP.map((n) => n.label), ["Projects & Budgets", "Vehicle Management", "Driver Management", "Vehicle Deliver", "On Road Vehicles", "Driver Payments"]); // payments appended
+  assert.deepEqual(NAV.RBP.map((n) => n.label), ["Projects & Budgets", "Vehicle Management", "Driver Management", "Vehicle Deliver", "On Road Vehicles", "Driver Payments", "Reports", "Monitoring"]); // payments, reports and monitoring appended
   assert.deepEqual(NAV.RSOP.map((n) => n.label), ["Dashboard", "New Tracking Request"]);
   assert.ok(!NAV.RSA.some((n) => n.href.startsWith("/rbp") || n.href.startsWith("/rsop") || n.href.startsWith("/rsom"))); // no entry into other roles' pages
 });
@@ -197,7 +197,7 @@ const pay = (i: number, over: Partial<RsaPaymentRow> = {}): RsaPaymentRow => ({
 
 test("payment history: reference columns plus number, entry time, user and status; latest first; empty values are dashes", () => {
   const html = renderToStaticMarkup(<PaymentHistoryTable items={[pay(3), pay(2, { mode: "—" }), pay(1, { cashInHand: true, mode: "Cash in Hand" })]} total={3} page={1} limit={20} onPage={noop} />);
-  for (const h of ["<th>Date</th>", "<th>Payment No</th>", "<th>Amount</th>", "<th>Mode</th>", "<th>Mode of Payment</th>", "<th>Cheque/DD No</th>", "<th>By</th>", "<th>Status</th>"]) assert.ok(html.includes(h), h);
+  for (const h of ["<th>Date</th>", "<th>Payment No</th>", "<th>Amount</th>", "<th>Mode</th>", "<th>Bank Name</th>", "<th>Cheque/DD No</th>", "<th>By</th>", "<th>Status</th>"]) assert.ok(html.includes(h), h);
   for (const v of ["PAY-000003/2026-27", "₹3,000.50", "ePayment", "Cash in Hand", "RSA", "Entered", "23-11-2026"]) assert.ok(html.includes(v), v);
   assert.ok(html.indexOf("PAY-000003") < html.indexOf("PAY-000002") && html.indexOf("PAY-000002") < html.indexOf("PAY-000001")); // order preserved: newest on top
   assert.equal((html.match(/Expand ▼/g) ?? []).length, 3); // each row has an Expand button (no modal opens over the drawer)

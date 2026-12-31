@@ -129,7 +129,10 @@ const VehicleCell = ({ d }: { d: MonitoringDriver }) =>
 
 const DRIVER_COLUMNS = [["Driver ID", "10%"], ["Driver Name", "16%"], ["Old Driver Code", "11%"], ["Mobile Number", "13%"], ["Driver Type", "12%"], ["Current Availability", "19%"], ["Current / Recent Vehicle", "15%"]] as const;
 
-export function MonitoringDriverTable({ items }: { items: MonitoringDriver[] }) {
+/** Monitoring is shared by RSA and RBP; `base` is the signed-in role's own route. */
+const RSA_BASE = "/rsa/monitoring";
+
+export function MonitoringDriverTable({ items, base = RSA_BASE }: { items: MonitoringDriver[]; base?: string }) {
   return (
     <TableWrap className="mon-scroll">
       <table className="table mon-table sticky-act">
@@ -147,7 +150,7 @@ export function MonitoringDriverTable({ items }: { items: MonitoringDriver[] }) 
               <td>{typeLabel(d)}</td>
               <td><DriverAvBadge status={d.availabilityStatus ?? undefined} /></td>
               <td><VehicleCell d={d} /></td>
-              <td className="mon-act"><Link className="btn btn-outline btn-sm" href={`/rsa/monitoring/driver?id=${d._id}`} aria-label={`View ${d.driverName}`}>View</Link></td>
+              <td className="mon-act"><Link className="btn btn-outline btn-sm" href={`${base}/driver?id=${d._id}`} aria-label={`View ${d.driverName}`}>View</Link></td>
             </tr>
           ))}
         </tbody>
@@ -156,7 +159,7 @@ export function MonitoringDriverTable({ items }: { items: MonitoringDriver[] }) 
   );
 }
 
-export function MonitoringList() {
+export function MonitoringList({ base = RSA_BASE }: { base?: string }) {
   const [f, setF] = useFilters();
   const [s, setS] = useSessionState("monitoring:list", { q: "", page: 1, limit: 25 });
   const dq = useDebounce(s.q);
@@ -181,7 +184,7 @@ export function MonitoringList() {
           <EmptyState title="No drivers found" hint={s.q || hasMonitoringFilters(f) ? "Try a different search or clear the filters." : undefined} />
         ) : (
           <div className={list.refreshing ? "mon-results is-refreshing" : "mon-results"} aria-busy={list.refreshing}>
-            <MonitoringDriverTable items={list.data.items} />
+            <MonitoringDriverTable base={base} items={list.data.items} />
             <div className="pager">
               <span className="muted">Page {s.page} of {pages}</span>
               <div className="inline">
@@ -333,7 +336,7 @@ function DriverHeader({ d }: { d: MonitoringDriver | undefined }) {
   );
 }
 
-export function MonitoringDriverHistory({ id }: { id: string }) {
+export function MonitoringDriverHistory({ id, base = RSA_BASE }: { id: string; base?: string }) {
   const [f, setF] = useFilters();
   const res = useApi<MonitoringHistory>(`/monitoring/drivers/${id}?${monitoringQuery(f)}`);
   const history = useApi<PaymentHistory>(`/monitoring/drivers/${id}/payments`); // always complete: the filters select campaigns only
@@ -342,9 +345,9 @@ export function MonitoringDriverHistory({ id }: { id: string }) {
   const count = res.data?.timeline.length ?? 0;
   return (
     <>
-      <Link href="/rsa/monitoring" className="btn btn-outline btn-sm mon-back">← Back to Monitoring</Link>
+      <Link href={base} className="btn btn-outline btn-sm mon-back">← Back to Monitoring</Link>
       <DriverHeader d={res.data?.driver} />
-      {res.data?.driver.bank && <DriverBankMonitoring key={id} driverId={id} bank={res.data.driver.bank} />}
+      {res.data?.driver.bank && <DriverBankMonitoring readOnly={base !== RSA_BASE} key={id} driverId={id} bank={res.data.driver.bank} />}
       <div className="ds-tabs mon-tabs" role="tablist" aria-label="Driver history">
         {([["campaigns", "Campaign & vehicle history"], ["payments", "Payment & settlement timeline"]] as const).map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "on" : ""} onClick={() => setTab({ tab: key })}>{label}</button>

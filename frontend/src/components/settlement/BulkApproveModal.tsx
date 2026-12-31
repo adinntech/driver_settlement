@@ -37,7 +37,7 @@ export default function BulkApproveModal({ rows, onClose }: { rows: SettlementRo
   }
 
   return (
-    <Modal title="Bulk Approve" onClose={close} wide>
+    <Modal title="Bulk Approve" onClose={close} wide className="modal-bulk">
       {results ? (
         <>
           <p role="status">{results.length - failed} approved · {failed} failed</p>

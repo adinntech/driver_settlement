@@ -142,7 +142,7 @@ function withReplacedDrivers(): any[] {
             $lookup: {
               from: AllotmentEvent.collection.name, localField: "_id", foreignField: "allotment", as: "e",
               pipeline: [
-                { $match: { action: "DRIVER_CHANGED", $or: [{ "details.historical": { $ne: true } }, { "details.completedDay": { $type: "bool" } }] } },
+                { $match: { action: "DRIVER_CHANGED", "details.beforeDelivery": { $ne: true }, $or: [{ "details.historical": { $ne: true } }, { "details.completedDay": { $type: "bool" } }] } },
                 { $match: { $expr: { $cond: [{ $eq: ["$details.completedDay", false] }, { $gt: [day, "$$from"] }, { $gte: [day, "$$from"] }] } } },
               ],
             },

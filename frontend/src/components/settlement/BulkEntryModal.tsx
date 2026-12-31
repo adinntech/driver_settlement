@@ -176,8 +176,8 @@ function EntryFields({ value, date, today, label, onChange }: { value: RowEntry;
       <div className="pe-field"><span>Payment Date <i>*</i></span>
         <DateInput value={value.paymentDate} min={date} max={today} onChange={(e) => onChange({ paymentDate: e.target.value })} aria-label={name("Payment Date")} />
       </div>
-      <div className="pe-field"><span>Mode of Payment {value.paymentMode !== "CASH" && <i>*</i>}</span>
-        <input maxLength={120} placeholder="Paying bank" value={value.bankName} aria-label={name("Mode of Payment")} onChange={(e) => onChange({ bankName: e.target.value })} />
+      <div className="pe-field"><span>Bank Name {value.paymentMode !== "CASH" && <i>*</i>}</span>
+        <input maxLength={120} placeholder="Paying bank" value={value.bankName} aria-label={name("Bank Name")} onChange={(e) => onChange({ bankName: e.target.value })} />
       </div>
       <div className="pe-field"><span>Reference No. {!dataEntry.enabled && <i>*</i>}</span>
         <input maxLength={60} placeholder="UTR / cheque / DD" value={value.referenceNumber} aria-label={name("Reference Number")} onChange={(e) => onChange({ referenceNumber: cleanReference(e.target.value) })} />

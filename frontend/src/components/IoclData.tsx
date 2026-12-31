@@ -12,7 +12,7 @@ import { useApi } from "@/hooks/useApi";
 import { useDebounce } from "@/hooks/useDebounce";
 import { downloadFile, postFile } from "@/services/api";
 import { formatDate, formatInr } from "@/utils/format";
-import { MATCH_LABEL, ioclQuery, type IoclPage, type IoclSummary } from "@/utils/iocl";
+import { MATCH_LABEL, ioclQuery, settlementNote, type IoclPage, type IoclSummary } from "@/utils/iocl";
 
 const dash = (v: unknown) => (v === null || v === undefined || v === "" ? "-" : String(v));
 
@@ -35,7 +35,7 @@ export default function IoclData() {
     if (!picked || busy) return;
     setError(null);
     setResult(null);
-    if (!/\.csv$/i.test(picked.name)) return setError("Upload the IOCL statement as a .csv file");
+    if (!/\.(csv|xlsx)$/i.test(picked.name)) return setError("Upload the IOCL statement as an Excel (.xlsx) or .csv file");
     setBusy("upload");
     try {
       const r = await postFile<IoclSummary>("/iocl/import", picked);
@@ -65,10 +65,10 @@ export default function IoclData() {
       <div className="page-head">
         <div>
           <h1>IOCL Data</h1>
-          <p className="muted">Fuel card statements, matched to vehicles, projects and drivers. Kept separate from payments and settlements.</p>
+          <p className="muted">Fuel card statements, matched to vehicles, projects and drivers. Matched fuel goes into the driver&apos;s Final Settlement as suspense and as a fuel expense of the same amount.</p>
         </div>
         <div className="inline ds-gap">
-          <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
+          <input ref={file} type="file" accept=".xlsx,.csv,text/csv" hidden onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
           <button type="button" className="btn btn-primary" disabled={!!busy} onClick={() => file.current?.click()}>{busy === "upload" ? "Uploading…" : "Upload"}</button>
           <button type="button" className="btn btn-outline" disabled={!!busy} onClick={exportExcel}>{busy === "export" ? "Exporting…" : "Export Excel"}</button>
         </div>
@@ -90,6 +90,7 @@ export default function IoclData() {
           <option value="">All fuel types</option>
           {data?.products.map((p) => <option key={p} value={p}>{p}</option>)}
         </Select>
+        {Object.values(f).some(Boolean) && <button type="button" className="btn btn-ghost" onClick={() => change({ from: "", to: "", vehicleNo: "", product: "" })}>Clear</button>}
       </div>
 
       {list.loading && !data ? (
@@ -97,23 +98,25 @@ export default function IoclData() {
       ) : list.error || !data ? (
         <ErrorState message={list.error ?? "Could not load IOCL data"} onRetry={list.reload} />
       ) : !data.total ? (
-        <EmptyState title="No transactions" hint="Upload an IOCL Financial Transaction Statement CSV, or change the filters." />
+        <EmptyState title="No transactions" hint="Upload an IOCL Financial Transaction Statement (Excel or CSV), or change the filters." />
       ) : (
         <>
+          <div className="stat-row" data-section="summary-cards">
+            <div className="stat"><span>Fuel Sales</span><strong>{data.summary.sales}</strong></div>
+            <div className="stat"><span>Quantity (L)</span><strong>{data.vehicleTotals.reduce((s, t) => s + t.quantity, 0).toFixed(2)}</strong></div>
+            <div className="stat"><span>Fuel Amount</span><strong>{formatInr(data.summary.amount)}</strong></div>
+            <div className={`stat ${data.summary.unmatched ? "stat-bad" : "stat-ok"}`} title="Their missing details export as blank"><span>Vehicles To Correct</span><strong>{data.summary.unmatched}</strong></div>
+          </div>
           {data.vehicleTotals.length > 0 && (
-            <div className="card">
-              <h3>Vehicle-wise totals</h3>
-              <p className="muted">
-                {data.summary.sales} fuel sales · {formatInr(data.summary.amount)}
-                {data.summary.unmatched > 0 && <> · <strong>{data.summary.unmatched} vehicle{data.summary.unmatched > 1 ? "s" : ""} to correct</strong> (their missing details export as blank)</>}
-              </p>
+            <div className="card iocl-card iocl-totals">
+              <h3>Vehicle-wise totals <small className="muted">({data.vehicleTotals.length})</small></h3>
               <TableWrap>
                 <table className="table">
-                  <thead><tr><th>Vehicle No</th><th>Vertical</th><th>Sales</th><th className="ds-amt">Quantity (L)</th><th className="ds-amt">Amount</th><th>Match</th></tr></thead>
+                  <thead><tr><th>Vehicle No</th><th>Vertical</th><th className="ds-amt">Sales</th><th className="ds-amt">Quantity (L)</th><th className="ds-amt">Amount</th><th>Match</th></tr></thead>
                   <tbody>
                     {data.vehicleTotals.map((t) => (
                       <tr key={t.vehicleNo}>
-                        <td className="num">{dash(t.vehicleNo)}</td><td>{verticalLabel(t.vertical)}</td><td>{t.count}</td><td className="ds-amt">{t.quantity.toFixed(2)}</td><td className="ds-amt">{formatInr(t.amount)}</td>
+                        <td className="num">{dash(t.vehicleNo)}</td><td>{verticalLabel(t.vertical)}</td><td className="ds-amt">{t.count}</td><td className="ds-amt">{t.quantity.toFixed(2)}</td><td className="ds-amt">{formatInr(t.amount)}</td>
                         <td><span className={`ds-badge ds-${t.status === "MATCHED" ? "approved" : "rejected"}`}>{MATCH_LABEL[t.status]}</span></td>
                       </tr>
                     ))}
@@ -122,27 +125,29 @@ export default function IoclData() {
               </TableWrap>
             </div>
           )}
-          <div className="card">
-            <h3>Transactions</h3>
+          <div className="card iocl-card">
+            <h3>Transactions <small className="muted">({data.total})</small></h3>
             <TableWrap>
-              <table className="table">
+              <table className="table" data-section="iocl">
                 <thead>
-                  <tr><th>Txn Date</th><th>Txn ID</th><th>Type</th><th>Vertical</th><th>Vehicle No</th><th>Fuel</th><th className="ds-amt">Quantity</th><th className="ds-amt">Amount</th><th>Odometer</th><th>Fuel Station</th><th>Project / Client</th><th>Driver</th><th>Match</th></tr>
+                  <tr><th>Txn Date</th><th>Txn ID</th><th>Vehicle No</th><th>Fuel Station</th><th className="ds-amt">Qty (L)</th><th className="ds-amt">Amount</th><th>Project / Client</th><th>Driver</th><th>Match</th></tr>
                 </thead>
                 <tbody>
                   {data.items.map((r) => (
                     <tr key={r._id}>
                       <td className="ds-nowrap">{formatDate(r.txnDate)}<br /><small className="muted">{r.txnTime}</small></td>
-                      <td className="num">{r.txnId}</td><td>{r.txnType}</td><td>{verticalLabel(r.match.department)}</td><td className="num">{dash(r.vehicleNo)}</td><td>{dash(r.product)}</td>
-                      <td className="ds-amt">{dash(r.quantity)}</td>
+                      <td className="ds-nowrap">{r.txnId}<br /><small className="muted">{r.txnType}</small></td>
+                      <td className="ds-nowrap">{dash(r.vehicleNo)}{r.odometer && <><br /><small className="muted">Odo {r.odometer}</small></>}</td>
+                      <td>{dash(r.location)}{r.product && <><br /><small className="muted">{r.product}</small></>}</td>
+                      <td className="ds-amt">{r.quantity !== null ? r.quantity.toFixed(2) : r.txnType.toLowerCase() === "sale" ? "-" : "0.00"}</td>
                       <td className="ds-amt">
                         {r.amount === null ? "-" : formatInr(r.amount)}
                         {r.amountCorrected && <><br /><small className="field-error">Corrected · file: {dash(r.fileAmount)}</small></>}
                       </td>
-                      <td>{dash(r.odometer)}</td><td>{dash(r.location)}</td>
-                      <td>{dash(r.match.clientName)}{r.match.projectNo && <small className="muted"> · {r.match.projectNo}</small>}</td>
-                      <td>{dash(r.match.driverName)}{r.match.driverCode && <small className="muted"> · {r.match.driverCode}</small>}</td>
-                      <td>{r.txnType.toLowerCase() === "sale" ? <span className={`ds-badge ds-${r.match.status === "MATCHED" ? "approved" : "rejected"}`}>{MATCH_LABEL[r.match.status]}</span> : "-"}</td>
+                      <td>{dash(r.match.clientName)}{r.match.projectNo && <><br /><small className="muted">{r.match.projectNo}</small></>}</td>
+                      <td>{dash(r.match.driverName)}{r.match.driverCode && <><br /><small className="muted">{r.match.driverCode}</small></>}</td>
+                      <td>{r.txnType.toLowerCase() === "sale" ? <span className={`ds-badge ds-${r.match.status === "MATCHED" ? "approved" : "rejected"}`}>{MATCH_LABEL[r.match.status]}</span> : "-"}
+                        {r.settlement && <><br /><small className={r.settlement.state === "INCLUDED" ? "muted" : "field-error"}>{settlementNote(r.settlement)}</small></>}</td>
                     </tr>
                   ))}
                 </tbody>

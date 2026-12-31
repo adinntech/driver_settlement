@@ -11,6 +11,7 @@ import {
   AV_LABEL, AV_STATUSES, AV_TONE, ISSUE_CATEGORIES, ISSUE_STATUS_LABEL, PROJECT_TYPE_LABEL, applyProject, heldElsewhere, typeProjectRef, unlinkProject,
   type AvForm, type AvStatus, type ProjectChoice,
 } from "@/utils/vehicleAvailability";
+import { dataEntry } from "@/utils/dataEntry";
 import { formatDate } from "@/utils/format";
 
 const Row = ({ label, req, children }: { label: string; req?: boolean; children: ReactNode }) => (
@@ -145,7 +146,7 @@ export default function VehicleAvailability({ value: a, onChange }: { value: AvF
       {a.status === "AVAILABLE" && (
         <div className="av-panel av-green" data-panel="available">
           <p className="av-state">Current availability: <strong>Available now</strong></p>
-          <Row label="Available From">
+          <Row label="Available From" req={dataEntry.enabled}>
             <DateTimePicker date={a.availableFromDate} time={a.availableFromTime} label="Available from" onChange={(d, t) => onChange({ ...a, availableFromDate: d, availableFromTime: t })} />
           </Row>
         </div>

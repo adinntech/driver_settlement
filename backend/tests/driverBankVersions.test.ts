@@ -86,10 +86,10 @@ test("versions are immutable", async () => {
   await assert.rejects(() => DriverBankVersion.deleteMany({ driver: id }), /immutable/);
 });
 
-test("roles: RBP and RSOP cannot edit or read bank versions; RBP cannot edit an onboarded driver on any route", async () => {
+test("roles: RBP reads bank versions but cannot change bank details on any route; RSOP has no access", async () => {
   for (const role of ["RBP", "RSOP"]) {
     assert.equal((await call(`/monitoring/drivers/${id}/bank`, "PUT", { ...BANK, bankName: "Hack" }, role)).status, 403, role);
-    assert.equal((await call(`/monitoring/drivers/${id}/bank-versions`, "GET", undefined, role)).status, 403, role);
+    assert.equal((await call(`/monitoring/drivers/${id}/bank-versions`, "GET", undefined, role)).status, role === "RBP" ? 200 : 403, role);
   }
   assert.equal((await call(`/drivers/${id}`, "PUT", { driverName: "Murugan", bankName: "Hack" }, "RBP")).status, 403);
   assert.equal((await call(`/vehicle-allotments/${"a".repeat(24)}/drivers/${id}/bank`, "PUT", { ...BANK, bankName: "Hack" }, "RBP")).status, 403);

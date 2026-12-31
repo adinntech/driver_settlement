@@ -33,15 +33,17 @@ test("Extra KM Allowed = No: extra KM per day is always stored as 0, even if one
   }
 });
 
-test("Extra KM Allowed = Yes: per-day value required, > 0, max 2 decimals, capped, and needs a numeric KM per day", () => {
+test("Extra KM Allowed is a Yes / No; a figure from an older client is still checked, and Yes needs a numeric KM per day", () => {
   const ok = v({ extraKmAllowed: "YES", extraKmAllotted: "20" });
   assert.deepEqual(ok.errors, []);
   assert.equal(ok.details.extraKmAllotted, 20);
   assert.equal(ok.details.totalAllowedKm, 1100); // (90 + 20) x 10, per day basis
   assert.equal(v({ extraKmAllowed: "YES", extraKmAllotted: 12.34 }).details.extraKmAllotted, 12.34);
   const has = (over: Record<string, unknown>, rx: RegExp) => assert.ok(v(over).errors.some((e) => rx.test(e)), JSON.stringify(over));
-  has({ extraKmAllowed: "YES" }, /Extra KM Allotted is required/);
-  has({ extraKmAllowed: "YES", extraKmAllotted: "" }, /Extra KM Allotted is required/);
+  for (const none of [{}, { extraKmAllotted: "" }]) {
+    const yes = v({ extraKmAllowed: "YES", ...none });
+    assert.deepEqual([yes.errors, yes.details.extraKmAllowed, yes.details.extraKmAllotted, yes.details.totalAllowedKm], [[], "YES", 0, 900]);
+  }
   for (const bad of ["0", "-5", "abc", "1.234", "1e3", 0, -1]) has({ extraKmAllowed: "YES", extraKmAllotted: bad }, /greater than 0/);
   has({ extraKmAllowed: "YES", extraKmAllotted: 10001 }, /cannot be more than 10000 KM per day/);
   has({ extraKmAllowed: "YES", extraKmAllotted: 10, kmAllotted: "as per client" }, /KM Allotted \(KM per day\) is required/);

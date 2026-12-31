@@ -284,6 +284,7 @@ export interface AllotmentDetailData {
   current: { vehicleNo: string; vehicleMake?: string; vehicleModel?: string; status: string } | null;
   chain: Allotment[];
   vehicle: { vehicleNo?: string; make?: string; model?: string; type?: string; availabilityStatus?: string | null } | null;
+  locked?: boolean; // RSA approved and not delivered yet: vehicle and driver cannot be changed
   /** The allotment's driver (live status included); null / absent = Driver Not Assigned. */
   driver?: {
     driverId: string; active: boolean; driverNumber: string | null; oldDriverCode?: string | null; driverName: string | null; driverType: string | null; mobileNumber: string | null;

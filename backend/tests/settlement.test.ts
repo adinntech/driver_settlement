@@ -141,7 +141,7 @@ describe("calculations", () => {
     const now = new Date("2026-11-24T06:00:00Z");
     assert.deepEqual(validateCompletion({ referenceNumber: "UTR123", paymentDate: "2026-11-24", paymentMode: "EPAYMENT", bankName: "HDFC", transactionDetails: "UTR123 HDFC0001" }, new Date("2026-11-20T00:00:00Z"), now).errors, []);
     const e = validateCompletion({ referenceNumber: "", paymentDate: "2026-12-30", paymentMode: "BITCOIN", bankName: "" }, null, now).errors.join(" | ");
-    for (const m of [/reference number is required/, /cannot be in the future/, /Payment mode is required/, /Mode of Payment is required/]) assert.match(e, m);
+    for (const m of [/reference number is required/, /cannot be in the future/, /Payment mode is required/, /Bank Name is required/]) assert.match(e, m);
     assert.match(validateCompletion({ referenceNumber: "R1", paymentDate: "2026-11-10", paymentMode: "CASH", bankName: "Cash" }, new Date("2026-11-20T00:00:00Z"), now).errors.join(), /before the approval date/);
   });
 
@@ -153,7 +153,7 @@ describe("calculations", () => {
     assert.match(validateCompletion({ ...ok, paymentMode: "NEFT" }, approved, now).errors.join(), /Payment mode is required \(Cash, Cheque, DD, ePayment\)/, "older modes are no longer offered");
     for (const r of [undefined, "", "    ", "\t \n"]) assert.match(validateCompletion({ ...ok, referenceNumber: r }, approved, now).errors.join(), /Payment reference number is required/, JSON.stringify(r));
     assert.match(validateCompletion({ ...ok, referenceNumber: "CHQ 12" }, approved, now).errors.join(), /letters, digits/);
-    assert.match(validateCompletion({ ...ok, bankName: " " }, approved, now).errors.join(), /Mode of Payment is required/);
+    assert.match(validateCompletion({ ...ok, bankName: " " }, approved, now).errors.join(), /Bank Name is required/);
     assert.deepEqual(validateCompletion({ ...ok, paymentMode: "CASH", bankName: "" }, approved, now).errors, [], "no bank needed for cash");
     assert.match(validateCompletion({ ...ok, referenceDate: "2026-12-01" }, approved, now).errors.join(), /Reference date cannot be in the future/);
     assert.match(validateCompletion({ ...ok, referenceDate: "2026-13-01" }, approved, now).errors.join(), /Reference date must be a valid date/);
@@ -286,7 +286,7 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
     deductions: d.deductions, reason: "Wrong damage deduction", version, ...over,
   });
 
-  test("RSA edits a pending final settlement: reason required, recalculated, one new version per edit, older versions kept", async () => {
+  test("RBP / RSA edit a pending final settlement: reason required, recalculated, one new version per edit, older versions kept", async () => {
     const before = (await api("RSO", "GET", `/settlements/${finalId}`)).body.data;
     const ctx = await api("RSA", "GET", `/settlements/${finalId}/edit-context`);
     assert.equal(ctx.status, 200, JSON.stringify(ctx.body));
@@ -294,7 +294,8 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
     const send = (body: object, role = "RSA") => api(role, "POST", `/settlements/${finalId}/edit`, body);
     const deductions = { ...before.data.deductions, vehicleDamage: 100 };
     for (const reason of [undefined, "", "  ", "x"]) assert.equal((await send(editBody(before.data, 1, { deductions, reason }))).status, 400, `reason ${reason}`);
-    for (const role of ["RBP", "RSO", "RSOM", "RSOP"]) {
+    assert.equal((await api("RBP", "GET", `/settlements/${finalId}/edit-context`)).status, 200);
+    for (const role of ["RSO", "RSOM", "RSOP"]) {
       assert.equal((await send(editBody(before.data, 1, { deductions }), role)).status, 403, role);
       assert.equal((await api(role, "GET", `/settlements/${finalId}/edit-context`)).status, 403, role);
     }
@@ -379,7 +380,8 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
     assert.equal(((await SettlementPayment.findById(finalId).lean()) as any).dseNumber, dse, "re-downloading never changes the DSE No.");
     assert.ok(pdf.buf!.length > 2000);
     assert.equal((await api("RSO", "GET", `/settlements/${dailyId}/salary-pdf`)).status, 404, "daily payments have no salary statement");
-    assert.equal((await api("RBP", "GET", `/settlements/${finalId}/salary-pdf`)).status, 403);
+    assert.equal((await api("RBP", "GET", `/settlements/${finalId}/salary-pdf`)).status, 200); // RBP has the reports too
+    assert.equal((await api("RSOM", "GET", `/settlements/${finalId}/salary-pdf`)).status, 403);
   });
 
   test("approval queue filters: category, status, completed table", async () => {
@@ -465,7 +467,7 @@ describe("workflow across RBP, RSOM, RSO and RSA", () => {
       assert.match(r.body.message, /Payment reference number is required/);
     }
     assert.match((await api("RSA", "POST", `/settlements/${daily}/complete`, entry("EP-1", { paymentMode: "" }))).body.message, /Payment mode is required/);
-    assert.match((await api("RSA", "POST", `/settlements/${daily}/complete`, entry("EP-1", { bankName: "" }))).body.message, /Mode of Payment is required/);
+    assert.match((await api("RSA", "POST", `/settlements/${daily}/complete`, entry("EP-1", { bankName: "" }))).body.message, /Bank Name is required/);
     assert.match((await api("RSA", "POST", `/settlements/${daily}/complete`, entry("EP-1", { paymentDate: "" }))).body.message, /Payment date must be a valid date/);
     assert.equal(((await SettlementPayment.findById(daily).lean()) as any).status, "APPROVED", "refused entries leave the payment approved");
 

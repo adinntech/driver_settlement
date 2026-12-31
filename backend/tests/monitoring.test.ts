@@ -105,11 +105,11 @@ after(async () => {
   await mongoose.disconnect();
 });
 
-test("only RSA may use Monitoring", async () => {
+test("only RSA and RBP may use Monitoring; RBP cannot edit bank details", async () => {
   for (const url of ["/monitoring/drivers", `/monitoring/drivers/${ravi._id}`, "/monitoring/vehicles"]) {
     assert.equal((await get(url, null)).status, 401, url);
-    for (const role of ["RBP", "RSO"]) assert.equal((await get(url, role)).status, 403, `${role} ${url}`);
-    assert.equal((await get(url)).status, 200, url);
+    for (const role of ["RSO"]) assert.equal((await get(url, role)).status, 403, `${role} ${url}`);
+    for (const role of ["RSA", "RBP"]) assert.equal((await get(url, role)).status, 200, `${role} ${url}`);
   }
 });
 
@@ -222,7 +222,7 @@ test("export: filters combine, one driver stays one driver, an empty result is a
   }
   for (const url of ["/monitoring/export", `/monitoring/drivers/${ravi._id}/export`]) {
     assert.equal((await get(url, null)).status, 401);
-    assert.equal((await get(url, "RBP")).status, 403);
+    assert.equal((await get(url, "RSO")).status, 403);
   }
 });
 
@@ -297,6 +297,6 @@ test("payment timeline: every entry of both workspaces once, oldest first, with 
   assert.equal((await get(`/monitoring/drivers/${oid()}/payments`)).status, 404);
   for (const path of [url, `${url}/export`, "/monitoring/payments/export"]) {
     assert.equal((await get(path, null)).status, 401);
-    for (const role of ["RBP", "RSO"]) assert.equal((await get(path, role)).status, 403, `${role} ${path}`);
+    for (const role of ["RSO"]) assert.equal((await get(path, role)).status, 403, `${role} ${path}`);
   }
 });

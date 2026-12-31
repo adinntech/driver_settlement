@@ -1,3 +1,4 @@
+import ExcelJS from "exceljs";
 import { AppError } from "./AppError.js";
 import { normalizeVehicleNo } from "./vehicleNo.js";
 
@@ -88,13 +89,42 @@ export function verifyAmounts(rows: IoclRow[]): void {
   for (const r of rows) if (!isSale(r)) r.amount = wrong.length ? null : r.fileAmount;
 }
 
+/** The same statement saved as an Excel workbook: its sheet is read as CSV lines, so both kinds of file follow one set of rules. */
+export async function ioclSheetToCsv(buffer: Buffer): Promise<string> {
+  const wb = new ExcelJS.Workbook();
+  try {
+    await wb.xlsx.load(buffer as unknown as Parameters<typeof wb.xlsx.load>[0]);
+  } catch {
+    throw new AppError("The file could not be read as an Excel workbook", 400);
+  }
+  const text = (cell: ExcelJS.Cell): string => {
+    const v = cell.value && typeof cell.value === "object" && "result" in cell.value ? cell.value.result : cell.value;
+    if (v instanceof Date) {
+      const [day, time] = v.toISOString().split("T"); // Excel dates have no zone: ExcelJS gives the wall clock as UTC
+      return `${day.split("-").reverse().join("/")} ${time.slice(0, 8)}`;
+    }
+    return (typeof v === "number" || typeof v === "string" ? String(v) : cell.text ?? "").replace(/\s+/g, " ").trim();
+  };
+  const isHeader = (ws: ExcelJS.Worksheet, n: number) => text(ws.getRow(n).getCell(1)) === COLUMNS.sno;
+  const ws = wb.worksheets.find((w) => Array.from({ length: Math.min(w.rowCount, 100) }, (_, i) => i + 1).some((n) => isHeader(w, n))) ?? wb.worksheets[0];
+  if (!ws) throw new AppError("The workbook has no sheet", 400);
+  if (ws.rowCount > MAX_IOCL_ROWS + 100) throw new AppError(`The file has more than ${MAX_IOCL_ROWS} rows`, 400);
+  const width = Math.min(ws.columnCount, 100);
+  const lines: string[] = [];
+  for (let n = 1; n <= ws.rowCount; n++) {
+    const row = ws.getRow(n);
+    lines.push(Array.from({ length: width }, (_, i) => text(row.getCell(i + 1))).map((t) => (/[",]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t)).join(","));
+  }
+  return lines.join("\n");
+}
+
 export function parseIoclCsv(text: string): { rows: IoclRow[]; failed: IoclFailure[] } {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   const at = lines.findIndex((l) => l.trim().startsWith(`${COLUMNS.sno},`));
   const header = at < 0 ? [] : cells(lines[at]).map((h) => h.trim());
   const col = Object.fromEntries(Object.entries(COLUMNS).map(([k, name]) => [k, header.indexOf(name)])) as Record<keyof typeof COLUMNS, number>;
   const missing = Object.entries(col).filter(([, i]) => i < 0).map(([k]) => COLUMNS[k as keyof typeof COLUMNS]);
-  if (missing.length) throw new AppError(`This is not an IOCL Financial Transaction Statement CSV (missing column${missing.length > 1 ? "s" : ""}: ${missing.join(", ")})`, 400);
+  if (missing.length) throw new AppError(`This is not an IOCL Financial Transaction Statement (missing column${missing.length > 1 ? "s" : ""}: ${missing.join(", ")})`, 400);
   const body = lines.slice(at + 1).filter((l) => l.replace(/,/g, "").trim());
   if (!body.length) throw new AppError("The file has no transactions", 400);
   if (body.length > MAX_IOCL_ROWS) throw new AppError(`The file has more than ${MAX_IOCL_ROWS} rows`, 400);

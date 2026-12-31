@@ -2,12 +2,14 @@
 
 import ReadMore from "@/components/ui/ReadMore";
 import { DriverAvBadge } from "@/components/DriverAvailability";
+import { VersionTag } from "@/components/HistorySections";
 import type { Driver, DriverHistoryRow } from "@/types/domain";
 import {
   HISTORY_ACTION_LABEL, HISTORY_FIELD_LABEL, historyStatus, historyValue, latestFirst,
 } from "@/utils/driverAvailability";
 import { DRIVER_TYPE_LABEL, fmtLicenceExpiry } from "@/utils/driverForm";
 import { formatDate, formatDateTime, formatInr } from "@/utils/format";
+import { detailVersions } from "@/utils/history";
 import { PROJECT_TYPE_LABEL, formatAt } from "@/utils/vehicleAvailability";
 
 const KV = ({ k, v }: { k: string; v: React.ReactNode }) => (
@@ -60,6 +62,7 @@ export function DriverAvailabilityDetails({ d }: { d: Driver }) {
 /** Complete chronological history, latest first: every row shows the status move, previous / updated values, reason, who and when. */
 export function DriverHistoryList({ rows }: { rows: DriverHistoryRow[] }) {
   const sorted = latestFirst(rows);
+  const versions = detailVersions(rows);
   return (
     <div className="card" data-section="history">
       <h3 className="sub">Driver history</h3>
@@ -70,7 +73,7 @@ export function DriverHistoryList({ rows }: { rows: DriverHistoryRow[] }) {
           {sorted.map((h) => (
             <li key={h._id} className="drv-hist-item">
               <div className="drv-hist-head">
-                <strong>{HISTORY_ACTION_LABEL[h.action] ?? h.action}</strong>
+                <span><VersionTag version={versions.of.get(h._id)} latest={versions.latest} /> <strong>{HISTORY_ACTION_LABEL[h.action] ?? h.action}</strong></span>
                 <span className="muted">{formatDateTime(h.createdAt)} · {h.username}</span>
               </div>
               {(h.previousStatus || h.newStatus) && (

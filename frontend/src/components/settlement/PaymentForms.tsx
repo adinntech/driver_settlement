@@ -22,12 +22,14 @@ import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { formatDate, formatDateTime, formatInr } from "@/utils/format";
 import { earlierOf, keepInRange, laterOf } from "@/utils/dates";
 import { amountPaise, money, newSubmissionKey, rowId, sanitizeAmount, type RsaProjectRow } from "@/utils/rsa";
-import { allowanceText, kmText, kmUsage } from "@/utils/kmAllowance";
+import { allowanceText, extraKmText, kmText, kmUsage } from "@/utils/kmAllowance";
 import {
   DEDUCTION_KEYS, STATUS_LABEL, campaignDays, missingReferences, type DailyReference, isHighlightedExpense, travelTotalPaise, travelRowPaise, travelKmError, onRoadBase, paymentsBase, finalFormFrom, finalPayload, finalTotals, validateFinalForm, type FinalForm, type FinalNumberKey, type SettlementContext, type SettlementDetail, type SettlementOptions, type SuspenseRecords,
 } from "@/utils/settlement";
 import { autoDate, campaignBound, dataEntry } from "@/utils/dataEntry";
 import { useActionDate } from "@/components/ui/ActionDate";
+import ProofUpload from "@/components/ProofUpload";
+import type { Attachment } from "@/types/domain";
 
 const d = (v: unknown) => (v === null || v === undefined || v === "" ? "-" : String(v));
 
@@ -50,7 +52,7 @@ export function ProjectPicker({ kind, historical = false }: { kind: "daily" | "f
       ) : (
         <>
           <TableWrap>
-            <table className="table ds-table">
+            <table className="table ds-table sticky-act">
               <thead><tr><th>Project Code</th><th>Trackup No</th><th>Client</th><th>Vertical</th><th>Vehicle</th><th>Driver</th><th>Campaign</th><th>Approved Budget</th><th /></tr></thead>
               <tbody>
                 {list.data.items.map((p) => (
@@ -238,7 +240,7 @@ const DEFAULT_EXPENSES = [
 interface DieselLine { id: string; amount: string; bunk: string; date: string }
 
 /** Daily Vehicle Payment, laid out like the legacy "VEHICLE PAYMENT" window: entry form left, job details + previous payments right. */
-function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: SettlementContext; existing: SettlementDetail | null; expenseOptions: { key: string; label: string; descriptionRequired?: boolean }[]; restart: (next: (n: number) => number) => void }) {
+function DailyInner({ ctx, existing, expenseOptions, restart, editReason }: { editReason?: string; ctx: SettlementContext; existing: SettlementDetail | null; expenseOptions: { key: string; label: string; descriptionRequired?: boolean }[]; restart: (next: (n: number) => number) => void }) {
   const router = useRouter();
   const role = useAuth().user?.role;
   // opened from On Road Vehicles: Back and the redirect after saving return there; otherwise to Driver Payments as before
@@ -252,7 +254,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
   const campFrom = ctx.campaign.fromDate || undefined;
   const campTo = ctx.campaign.toDate || undefined;
   const defaultDay = autoDate(keepInRange(today, campaignBound(campFrom), campaignBound(campTo)));
-  const when = useActionDate("Submission");
+  const when = useActionDate(editReason ? "Edit" : "Submission");
   const [fromDate, setFromDate] = useState<string>(s?.fromDate ?? defaultDay);
   const [toDate, setTo] = useState<string>(s?.toDate ?? defaultDay);
   const [periodNote, setPeriodNote] = useState("");
@@ -276,6 +278,11 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
   const [selected, setSelected] = useState<string | null>(null);
   const [panel, setPanel] = useState<null | "budget" | "driver" | "advance">(null);
   const [comment, setComment] = useState("");
+  // a payment entered through Bulk Payment carries its reason and bills: they can be corrected with it
+  const withProof = !!s?.bulk || !!s?.remark || !!s?.attachments?.length;
+  const [remark, setRemark] = useState<string>(s?.remark ?? "");
+  const [proofs, setProofs] = useState<Attachment[]>(s?.attachments ?? []);
+  const [uploading, setUploading] = useState(false);
   const [, setErrors] = useErrorState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const key = useRef(newSubmissionKey());
@@ -344,20 +351,27 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
     if (dataEntry.enabled && diesel.some((r) => !r.date)) e.push("Every diesel entry needs its date: delete it and add it again");
     if (when.error) e.push(when.error);
     if (payable < 0) e.push("The deductions are more than the payable amount");
+    if (s?.bulk && (diesel.length || rows.length || p(advance))) {
+      if (!remark.trim()) e.push("Reason is required for every payment except Food");
+      if (!proofs.length) e.push("An attachment (image or PDF) is required for every payment except Food");
+    }
     setErrors(e);
     if (e.length) return;
     setBusy(true);
     const body = {
       paymentFor, fromDate, toDate, cashInHand, ...(ctx.replaced ? { driverId: ctx.driverId } : {}), foodAmount: food.trim(), salaryAdvance: advance.trim(), idempotencyKey: key.current, ...when.body,
-      dieselEntries: diesel.map((r) => ({ amount: r.amount.trim(), mode: cashInHand ? "Cash" : undefined, reference: `${r.bunk}${r.date ? ` · ${formatDate(r.date)}` : ""}`.slice(0, 120), ...(dataEntry.enabled ? { date: r.date } : {}) })),
+      dieselEntries: diesel.map((r) => ({ amount: r.amount.trim(), mode: cashInHand ? "Cash" : undefined, reference: r.bunk ? `${r.bunk}${r.date ? ` · ${formatDate(r.date)}` : ""}`.slice(0, 120) : undefined, ...(dataEntry.enabled ? { date: r.date } : {}) })),
       expenses: rows.map((r) => ({ optionKey: r.optionKey, description: r.description.trim() || undefined, amount: r.amount.trim(), deduct: r.deduct, isDefault: r.isDefault })),
+      ...(withProof ? { remark: remark.trim(), attachments: proofs } : {}),
     };
     try {
-      const saved = existing
+      const saved = editReason
+        ? await request<SettlementDetail>(`/settlements/${existing!._id}/edit`, "POST", { ...body, reason: editReason, version: existing!.version })
+        : existing
         ? await request<SettlementDetail>(`/settlements/${existing._id}/resubmit`, "POST", { ...body, comment: comment.trim() || undefined })
         : await request<SettlementDetail>(`/settlements/projects/${ctx.trackingVehicle}/daily`, "POST", body);
       done.current = true;
-      toast(`${saved.paymentNumber} saved and sent to RSOM for approval`);
+      toast(editReason ? `${saved.paymentNumber} saved as version ${saved.version}` : `${saved.paymentNumber} saved and sent to RSOM for approval`);
       router.push(base);
     } catch (x) {
       setErrors([(x as Error).message]);
@@ -373,45 +387,58 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
   const confirmLeave = useUnsavedChanges(dirty);
 
   return (
-    <div className="dsf vp">
-      <div className="dsf-title"><span>VEHICLE PAYMENT <WorkspaceBadge type={paymentFor} /></span><Link className="dsf-back" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>{fromOnRoad ? "← Back to on road vehicles" : "← Back to driver payments"}</Link></div>
-      {existing && <div className="alert"><ReadMore>Correcting {existing.paymentNumber} (rejected: {existing.rejectionReason}). Saving creates version {existing.version + 1}.</ReadMore></div>}
-      <div className="vp-body">
-        {/* ---------------- left: entry form */}
-        <div className="vp-left">
-          <div className="vp-grid">
-            <label>Payment For</label>
-            <Select className="dsf-in" value={paymentFor} disabled aria-label="Payment For"><option value="ROADSHOW">RoadShow</option><option value="SIGNAGE">Signage</option></Select>
-            <label>From Date</label>
-            <DateInput className="dsf-in dsf-w-date" value={fromDate} min={campFrom} max={campTo} onChange={(e) => setFrom(e.target.value)} aria-label="From Date" />
-            <label>To Date</label>
-            <span className="vp-inline">
-              <DateInput className="dsf-in dsf-w-date" value={toDate} min={laterOf(fromDate, campFrom)} max={campTo} onChange={(e) => { setTo(e.target.value); setPeriodNote(""); }} aria-label="To Date" />
-              <label className="vp-check"><input type="checkbox" checked={cashInHand} onChange={(e) => setCash(e.target.checked)} /> Cash In Hand</label>
-            </span>
-            {(periodNote || campFrom) && <><span /><small className={periodNote ? "toll-warn" : "muted"} role="status">{periodNote || `${ctx.driverPeriod ? "Driver period" : "Campaign"} ${formatDate(campFrom)} → ${formatDate(campTo)}`}</small></>}
-            <label>Fuel Cost</label>
-            <span className="vp-inline">
-              <input className="dsf-in num-input dsf-w-s" inputMode="decimal" placeholder="0.00" aria-label="Fuel cost" value={dDraft.amount} onChange={(e) => setDDraft({ ...dDraft, amount: sanitizeAmount(e.target.value) })} />
-              <input className="dsf-in vp-bunk" placeholder="Diesel / petrol bunk name" aria-label="Bunk name" maxLength={90} value={dDraft.bunk} onChange={(e) => setDDraft({ ...dDraft, bunk: e.target.value })} onKeyDown={(e) => e.key === "Enter" && addDiesel()} />
-              <button type="button" className="dsf-btn dsf-btn-plain vp-plus" onClick={addDiesel} aria-label="Add diesel entry">+</button>
-              <DateInput className="dsf-in dsf-w-date" aria-label="Diesel date" value={dDraft.date} min={fromDate || campFrom} max={dieselMax} onChange={(e) => setDDraft({ ...dDraft, date: e.target.value })} />
-            </span>
-            <label>Food</label>
-            <span className="vp-inline">
-              <input className="dsf-in num-input dsf-w-s" inputMode="decimal" placeholder="0.00" aria-label="Food" value={food} onChange={(e) => setFood(sanitizeAmount(e.target.value))} />
-              <label className="vp-lbl">Salary Advance</label>
-              <input className="dsf-in num-input dsf-w-s" inputMode="decimal" placeholder="0.00" aria-label="Salary Advance" value={advance} onChange={(e) => setAdvance(sanitizeAmount(e.target.value))} />
-            </span>
-          </div>
+    <div className="dsf fsf vpd">
+      <div className="dsf-title fsf-head"><span>VEHICLE PAYMENT <WorkspaceBadge type={paymentFor} /></span><Link className="dsf-back" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>{fromOnRoad ? "← Back to on road vehicles" : "← Back to driver payments"}</Link></div>
+      {existing && <div className="alert"><ReadMore>{editReason ? `Editing ${existing.paymentNumber} (reason: ${editReason})` : `Correcting ${existing.paymentNumber} (rejected: ${existing.rejectionReason})`}. Saving creates version {existing.version + 1}.</ReadMore></div>}
+      <section className="fsf-card" aria-label="Job details">
+        <h2>Job Details</h2>
+        <div className="fsf-grid vpd-job">
+          <div className="fsf-field"><span className="fsf-label">JobSheet No</span><span className="fsf-value">{ctx.campaign.jsNumber ?? ctx.trackupNumber}</span></div>
+          <div className="fsf-field"><span className="fsf-label">PIF No</span><span className="fsf-value">{ctx.pifNumber}</span></div>
+          <div className="fsf-field"><span className="fsf-label">Vehicle No</span><span className="fsf-value">{ctx.vehicleNo}</span></div>
+          <div className="fsf-field"><span className="fsf-label">Client Name</span><span className="fsf-value">{ctx.clientName}</span></div>
+          <div className="fsf-field"><span className="fsf-label">Driver Name</span><span className="fsf-value">{ctx.driverName}</span></div>
+          <div className="fsf-field"><span className="fsf-label">Payment No</span><span className="fsf-value">{existing?.paymentNumber ?? "Auto on save"}</span></div>
+          {ctx.campaign.km && ctx.campaign.km.totalAllowedKm !== null && <div className="fsf-field fsf-span2"><span className="fsf-label">Total Allowed KM</span><span className="fsf-value">{allowanceText(ctx.campaign.km)}</span></div>}
+        </div>
+      </section>
 
-          <div className="vp-exp">
-            <div className="vp-exp-entry">
+      <div className="vpd-body">
+        {/* ---------------- left: entry form */}
+        <div className="vpd-col">
+          <section className="fsf-card">
+            <h2>Payment Details</h2>
+            <div className="fsf-grid fsf-grid-main vpd-grid">
+              <div className="fsf-field"><span className="fsf-label">Payment For</span><Select className="dsf-in" value={paymentFor} disabled aria-label="Payment For"><option value="ROADSHOW">RoadShow</option><option value="SIGNAGE">Signage</option></Select></div>
+              <div className="fsf-field"><span className="fsf-label">From Date</span><DateInput className="dsf-in" value={fromDate} min={campFrom} max={campTo} onChange={(e) => setFrom(e.target.value)} aria-label="From Date" /></div>
+              <div className="fsf-field"><span className="fsf-label">To Date</span><DateInput className="dsf-in" value={toDate} min={laterOf(fromDate, campFrom)} max={campTo} onChange={(e) => { setTo(e.target.value); setPeriodNote(""); }} aria-label="To Date" /></div>
+              {when.field}
+              <div className="fsf-field"><span className="fsf-label">Food</span><input className="dsf-in num-input" inputMode="decimal" placeholder="0.00" aria-label="Food" value={food} onChange={(e) => setFood(sanitizeAmount(e.target.value))} /></div>
+              <div className="fsf-field"><span className="fsf-label">Salary Advance</span><input className="dsf-in num-input" inputMode="decimal" placeholder="0.00" aria-label="Salary Advance" value={advance} onChange={(e) => setAdvance(sanitizeAmount(e.target.value))} /></div>
+            </div>
+            <div className="vpd-note">
+              <label className="vp-check"><input type="checkbox" checked={cashInHand} onChange={(e) => setCash(e.target.checked)} /> Cash In Hand</label>
+              {(periodNote || campFrom) && <small className={periodNote ? "toll-warn" : "muted"} role="status">{periodNote || `${ctx.driverPeriod ? "Driver period" : "Campaign"} ${formatDate(campFrom)} → ${formatDate(campTo)}`}</small>}
+            </div>
+          </section>
+
+          <section className="fsf-card">
+            <h2>Fuel &amp; Expenses</h2>
+            <div className="vpd-entry vpd-fuel">
+              <b>Fuel</b>
+              <DateInput className="dsf-in" aria-label="Diesel date" value={dDraft.date} min={fromDate || campFrom} max={dieselMax} onChange={(e) => setDDraft({ ...dDraft, date: e.target.value })} />
+              <input className="dsf-in" placeholder="Diesel / petrol bunk name" aria-label="Bunk name" maxLength={90} value={dDraft.bunk} onChange={(e) => setDDraft({ ...dDraft, bunk: e.target.value })} onKeyDown={(e) => e.key === "Enter" && addDiesel()} />
+              <input className="dsf-in num-input" inputMode="decimal" placeholder="Fuel cost" aria-label="Fuel cost" value={dDraft.amount} onChange={(e) => setDDraft({ ...dDraft, amount: sanitizeAmount(e.target.value) })} />
+              <button type="button" className="dsf-btn dsf-add" onClick={addDiesel} aria-label="Add diesel entry">Add</button>
+            </div>
+            <div className="vpd-entry">
+              <b>Expense</b>
               <Select className="dsf-in" aria-label="Expense detail" value={xDraft.optionKey} onChange={(e) => setXDraft({ ...xDraft, optionKey: e.target.value })}>
                 {["FUEL", "FLEET_BALANCE", "TOLL", "FOOD_ALLOWANCE", "TRAVEL", "PERMIT", "SERVICE", "OTHERS"].filter((k) => expenseOptions.some((o) => o.key === k)).map((k) => <option key={k} value={k}>{label(k)}</option>)}
               </Select>
               <input className="dsf-in" placeholder="Description" aria-label="Expense description" maxLength={200} value={xDraft.description} onChange={(e) => setXDraft({ ...xDraft, description: e.target.value })} />
               <input className="dsf-in num-input" placeholder="Amount" inputMode="decimal" aria-label="Expense amount" value={xDraft.amount} onChange={(e) => setXDraft({ ...xDraft, amount: sanitizeAmount(e.target.value) })} onKeyDown={(e) => e.key === "Enter" && addExpense()} />
+              <button type="button" className="dsf-btn dsf-add" onClick={addExpense} aria-label="Add expense">Add</button>
               <label className="vp-check"><input type="checkbox" checked={xDraft.isDefault} onChange={(e) => setXDraft({ ...xDraft, isDefault: e.target.checked })} /> Is Default</label>
             </div>
             <div className="vp-table">
@@ -430,36 +457,42 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
                       <td><input type="checkbox" aria-label="Deduct" checked={r.deduct} onClick={(e) => e.stopPropagation()} onChange={(e) => setRows(rows.map((x) => (x.id === r.id ? { ...x, deduct: e.target.checked } : x)))} /></td>
                     </tr>
                   ))}
-                  {!diesel.length && !rows.length && <tr><td colSpan={4} className="dsf-empty">Add diesel with + and expenses with Add</td></tr>}
+                  {!diesel.length && !rows.length && <tr><td colSpan={4} className="dsf-empty">No fuel or expenses added yet</td></tr>}
                 </tbody>
               </table>
             </div>
-            <div className="vp-exp-foot">
-              <button type="button" className="dsf-btn dsf-btn-blue" onClick={addExpense}>Add</button>
+            <div className="vpd-note">
+              <small className="muted">{selected ? "1 row selected" : "Click a row to select it"}</small>
               <button type="button" className="dsf-btn dsf-btn-red" onClick={deleteSelected} disabled={!selected}>Delete</button>
-              <label>Total</label><input className="dsf-in dsf-ro num-input" readOnly tabIndex={-1} value={money(total)} />
             </div>
-          </div>
-          <div className="vp-payable"><label>Total Payable</label><input className={`dsf-in dsf-ro num-input${payable < 0 ? " dsf-neg" : ""}`} readOnly tabIndex={-1} value={money(payable)} /></div>
-          {existing && <div className="vp-payable"><label>Resubmission note</label><input className="dsf-in dsf-grow" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="What was corrected" /></div>}
+          </section>
+
+          {withProof && (
+            <>
+              <div className="vp-payable"><label>Reason</label><input className="dsf-in dsf-grow" maxLength={200} value={remark} onChange={(e) => setRemark(e.target.value)} aria-label="Payment reason" /></div>
+              <div className="vp-payable"><label>Attachments</label><ProofUpload value={proofs} onChange={setProofs} onBusy={setUploading} onError={(m) => setErrors([m])} label="Payment attachments" disabled={busy} /></div>
+            </>
+          )}
+          {existing && !editReason && <div className="vp-payable"><label>Resubmission note</label><input className="dsf-in dsf-grow" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="What was corrected" /></div>}
         </div>
 
-        {/* ---------------- right: job details + previous payments */}
-        <div className="vp-right">
-          <div className="vp-job">
-            <div className="vp-job-lines">
-              <div>JobSheet No: <b>{ctx.campaign.jsNumber ?? ctx.trackupNumber}</b></div>
-              <div>PIF No: <b>{ctx.pifNumber}</b></div>
-              <div>Vehicle No: <b>{ctx.vehicleNo}</b></div>
-              <div>Client Name: <b>{ctx.clientName}</b></div>
-              <div>Driver Name: <b>{ctx.driverName}</b></div>
-              {ctx.campaign.km && ctx.campaign.km.totalAllowedKm !== null && <div>Total Allowed KM: <b>{allowanceText(ctx.campaign.km)}</b></div>}
-            </div>
-            <div className="vp-payno">Payment No: <b>{existing?.paymentNumber ?? "Auto on save"}</b></div>
-          </div>
+        {/* ---------------- right: totals + previous payments */}
+        <div className="vpd-col">
+          <section className="fsf-card fsf-summary" aria-label="Payment summary">
+            <h2>Summary</h2>
+            <div className="fsf-total"><span>Fuel</span><b>{money(dieselTotal)}</b></div>
+            <div className="fsf-total"><span>Food</span><b>{money(p(food))}</b></div>
+            <div className="fsf-total"><span>Salary Advance</span><b>{money(p(advance))}</b></div>
+            <div className="fsf-total"><span>Expenses</span><b>{money(add)}</b></div>
+            <div className="fsf-total fsf-gross"><span>Total</span><b>{money(total)}</b></div>
+            <div className="fsf-total"><span>Deduction</span><b>{ded ? "−" : ""}{money(ded)}</b></div>
+            <div className="fsf-total fsf-net"><span>Total Payable</span><input className={`dsf-in dsf-ro num-input${payable < 0 ? " dsf-neg" : ""}`} aria-label="Total Payable" readOnly tabIndex={-1} value={money(payable)} /></div>
+          </section>
+          <section className="fsf-card vpd-hist">
+            <h2>Previous Payments</h2>
           <div className="vp-hist">
             <table>
-              <thead><tr><th>Date</th><th className="ds-amt">Amount</th><th>Mode</th><th>Mode of Payment</th></tr></thead>
+              <thead><tr><th>Date</th><th className="ds-amt">Amount</th><th>Mode</th><th>Bank Name</th></tr></thead>
               <tbody>
                 {history.length === 0 && <tr><td colSpan={4} className="dsf-empty">No previous payments for this vehicle</td></tr>}
                 {history.map((h) => (
@@ -470,6 +503,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
               </tbody>
             </table>
           </div>
+          </section>
         </div>
       </div>
 
@@ -479,13 +513,12 @@ function DailyInner({ ctx, existing, expenseOptions, restart }: { ctx: Settlemen
         <ReferenceTable rows={references} onSaved={(id, reference) => setReferences((all) => all.map((r) => (r._id === id ? { ...r, reference } : r)))} />
       </section>
 
-      {when.field}
       <div className="dsf-actions">
         <button type="button" className="dsf-btn dsf-btn-amber" onClick={() => setPanel("budget")}>View Budget</button>
         <button type="button" className="dsf-btn dsf-btn-amber" onClick={() => setPanel("driver")}>View Driver</button>
-        <button type="button" className="dsf-btn dsf-btn-amber" onClick={() => setPanel("advance")}>Check Advance Eligiblity</button>
+        <button type="button" className="dsf-btn dsf-btn-amber" onClick={() => setPanel("advance")}>Check Advance Eligibility</button>
         <span className="topbar-spacer" />
-        <button type="button" className="dsf-btn dsf-btn-pink" disabled={busy} onClick={submit}>{busy ? "Saving…" : "Save"}</button>
+        <button type="button" className="dsf-btn dsf-btn-pink" disabled={busy || uploading} onClick={submit}>{busy ? "Saving…" : "Save"}</button>
         <Link className="dsf-btn dsf-btn-plain" href={base} onClick={(e) => { if (!confirmLeave()) e.preventDefault(); }}>Close</Link>
       </div>
       {panel === "budget" && <BudgetPanel tv={ctx.trackingVehicle} onClose={() => setPanel(null)} />}
@@ -506,8 +539,11 @@ export function FinalSettlementForm({ tv, id }: { tv: string; id: string | null 
   return <FinalInner key={existing.data?._id ?? "new"} ctx={ctx.data} existing={existing.data} opts={opts.data} />;
 }
 
-/** RSA edits a pending final settlement: the reason comes first (as with Reject), then the same form, saved as a new version. */
-export function FinalSettlementEdit({ id }: { id: string }) {
+const noRestart = () => {}; // an edit is never followed by another entry on the same form
+
+/** RBP or RSA edits a payment pending approval: the reason comes first (as with Reject), then the same form, saved as a new version. */
+export function PaymentEdit({ id }: { id: string }) {
+  const base = paymentsBase(useAuth().user?.role);
   const r = useApi<{ context: SettlementContext; payment: SettlementDetail }>(`/settlements/${id}/edit-context`);
   const opts = useApi<SettlementOptions>("/settlements/options");
   const router = useRouter();
@@ -519,7 +555,7 @@ export function FinalSettlementEdit({ id }: { id: string }) {
   useLayoutEffect(() => { reload.current = r.reload; });
   useLayoutEffect(() => () => { setText(""); setReason(""); reload.current(); }, []);
   if (r.loading || opts.loading) return <Skeleton rows={10} />;
-  if (r.error) return <><ErrorState message={r.error} /><Link className="btn btn-outline" href="/rsa/driver-payments">Back to driver payments</Link></>;
+  if (r.error) return <><ErrorState message={r.error} /><Link className="btn btn-outline" href={base}>Back to driver payments</Link></>;
   if (!r.data || !opts.data) return null;
   const p = r.data.payment;
   if (!reason)
@@ -529,11 +565,13 @@ export function FinalSettlementEdit({ id }: { id: string }) {
         <p className="muted">Saving creates version {p.version + 1}. Version {p.version} stays in the version history.</p>
         <label className="field">Reason for edit *<textarea rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} autoFocus /></label>
         <div className="actions-row">
-          <button type="button" className="btn btn-outline" onClick={() => router.push("/rsa/driver-payments")}>Cancel</button>
+          <button type="button" className="btn btn-outline" onClick={() => router.push(base)}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={() => (text.trim().length < 3 ? setErr("Enter the reason for editing") : setReason(text.trim()))}>Continue to Edit</button>
         </div>
       </div>
     );
+  if (p.category === "DAILY")
+    return <DailyInner key={`${p._id}:${p.version}`} restart={noRestart} ctx={r.data.context} existing={p} expenseOptions={opts.data.dailyExpenseOptions ?? DEFAULT_EXPENSES} editReason={reason} />;
   return <FinalInner key={`${p._id}:${p.version}`} ctx={r.data.context} existing={p} opts={opts.data} editReason={reason} />;
 }
 
@@ -702,19 +740,19 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       <div className="fsf-top">
         <section className="fsf-card">
           <h2>{isRoadshow ? "RoadShow Detail" : "Signage Detail"}</h2>
-          <div className="fsf-grid">
+          <div className="fsf-grid fsf-grid-main">
             <div className="fsf-field"><span className="fsf-label">JS.No</span><span className="fsf-value">{f.jsNumber || ctx.trackupNumber}</span></div>
             <div className="fsf-field"><span className="fsf-label">PIF No</span><span className="fsf-value">{ctx.pifNumber}</span></div>
-            {when.field ?? <div className="fsf-field"><span className="fsf-label">Date</span>{ro(formatDate(entryDate), "dsf-w-date")}</div>}
             <div className="fsf-field"><span className="fsf-label">Client</span><span className="fsf-value">{ctx.clientName}</span></div>
-            <div className="fsf-field fsf-span2"><span className="fsf-label">Campaign Period</span><span className="dsf-period">
+            <div className="fsf-field fsf-span-3"><span className="fsf-label">Campaign Period</span><span className="dsf-period">
               <b>From:</b><DateInput className="dsf-in dsf-w-date" aria-label="Campaign Start Date" value={f.campaignFrom} max={f.campaignTo || undefined} onChange={(e) => setPeriod(e.target.value, f.campaignTo)} />
               <b>To:</b><DateInput className="dsf-in dsf-w-date" aria-label="Campaign End Date" value={f.campaignTo} min={f.campaignFrom || undefined} onChange={(e) => setPeriod(f.campaignFrom, e.target.value)} />
             </span></div>
-            <div className="fsf-field"><span className="fsf-label">Estimated KM Per Day</span>{num("estimatedKmPerDay")}</div>
+            {when.field ?? <div className="fsf-field"><span className="fsf-label">Date</span>{ro(formatDate(entryDate), "dsf-w-date")}</div>}
             <div className="fsf-field"><span className="fsf-label">Reporting Date</span><input className="dsf-in dsf-ro dsf-w-date" aria-label="Reporting Date" value={formatDate(f.reportingDate)} readOnly tabIndex={-1} /></div>
             <div className="fsf-field"><span className="fsf-label">Location</span><input className="dsf-in" aria-label="Location" value={f.location} maxLength={120} onChange={(e) => setF({ ...f, location: e.target.value })} /></div>
-            <div className="fsf-field"><span className="fsf-label">Fixed Milage</span>{num("fixedMileage")}</div>
+            <div className="fsf-field"><span className="fsf-label">Estimated KM Per Day</span>{num("estimatedKmPerDay")}</div>
+            <div className="fsf-field"><span className="fsf-label">Fixed Mileage</span>{num("fixedMileage")}</div>
             <div className="fsf-field"><span className="fsf-label">Fuel Rate</span>{num("dieselCost")}</div>
           </div>
         </section>
@@ -730,10 +768,10 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
         <section className="fsf-card fsf-bank">
           <h2>Bank Details</h2>
           <dl>
-            <div><dt>AccountName</dt><dd>{d(ctx.bank.accountName ?? ctx.driverName)}</dd></div>
+            <div><dt>Account Name</dt><dd>{d(ctx.bank.accountName ?? ctx.driverName)}</dd></div>
             <div><dt>Account No</dt><dd>{d(ctx.bank.accountNumber)}</dd></div>
             <div><dt>Bank</dt><dd>{d(ctx.bank.bankName)}</dd></div>
-            <div><dt>IFC Code</dt><dd>{d(ctx.bank.ifscCode)}</dd></div>
+            <div><dt>IFSC Code</dt><dd>{d(ctx.bank.ifscCode)}</dd></div>
           </dl>
           <div className="fsf-field fsf-calc"><span className="fsf-label">Closing Balance</span>{ro(money(pv(f.closingAvailable) + pv(f.carriedAvailable)))}</div>
         </section>
@@ -768,20 +806,28 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       <div className="fsf-body">
         <section className="fsf-card dsf-left">
           <h2>Mileage &amp; Days</h2>
-          <div className="dsf-grid2">
-            <label>Opening KM</label>{num("openingKm")}<label>Est.Budget Amt</label>{num("estimatedBudget")}
-            <label>Closing KM</label>{num("closingKm")}<label>Estimated KM</label>{num("estimatedKm")}
-            <label>Result</label>{ro(String(t.resultKm))}<label>Estimated Fuel</label>{num("estimatedFuel")}
-            <label>IOCL card usage in Ltrs</label>{num("ioclLitres")}<span /><span />
-            <label>IOCL card usage in KMs</label>{num("ioclKms")}<span /><span />
-            <label>Variation in Ltrs</label>{ro(String(t.variationLitres))}<span className="dsf-hint" style={{ gridColumn: "span 2" }}>Expected {t.expectedLitres} l for {t.resultKm} km</span>
+          <div className="fsf-grid fsf-grid-3">
+            <div className="fsf-field"><span className="fsf-label">Opening KM</span>{num("openingKm")}</div>
+            <div className="fsf-field"><span className="fsf-label">Closing KM</span>{num("closingKm")}</div>
+            <div className="fsf-field"><span className="fsf-label">Result (KM)</span>{ro(String(t.resultKm))}</div>
+            <div className="fsf-field"><span className="fsf-label">Estimated KM</span>{num("estimatedKm")}</div>
+            <div className="fsf-field"><span className="fsf-label">Estimated Fuel</span>{num("estimatedFuel")}</div>
+            <div className="fsf-field"><span className="fsf-label">Est.Budget Amt</span>{num("estimatedBudget")}</div>
+            <div className="fsf-field"><span className="fsf-label">IOCL card usage in Ltrs</span>{num("ioclLitres")}</div>
+            <div className="fsf-field"><span className="fsf-label">IOCL card usage in KMs</span>{num("ioclKms")}</div>
+            <div className="fsf-field"><span className="fsf-label">Variation in Ltrs</span>{ro(String(t.variationLitres))}<small>Expected {t.expectedLitres} l for {t.resultKm} km</small></div>
             {km && km.totalAllowedKm !== null && (
               <>
-                <label>Regular KM / Day</label>{ro(String(km.kmPerDay))}<label>Extra KM / Day</label>{ro(String(km.extraKmAllotted))}
-                <label>Total Allowed KM</label>{ro(String(km.totalAllowedKm))}<label>Actual KM</label>{ro(String(km.actualKm))}
-                <label>Excess KM</label>{ro(String(km.excessKm))}<span /><span />
+                <div className="fsf-field"><span className="fsf-label">Regular KM / Day</span>{ro(String(km.kmPerDay))}</div>
+                <div className="fsf-field"><span className="fsf-label">Extra KM</span>{ro(extraKmText(km))}</div>
+                <div className="fsf-field"><span className="fsf-label">Total Allowed KM</span>{ro(String(km.totalAllowedKm))}</div>
+                <div className="fsf-field"><span className="fsf-label">Actual KM</span>{ro(String(km.actualKm))}</div>
               </>
             )}
+            <div className="fsf-field"><span className="fsf-label">Excess KM</span>
+              <input className="dsf-in num-input" inputMode="decimal" aria-label="Excess KM" value={f.excessKm} placeholder={km?.excessKm != null ? String(km.excessKm) : "0"} onChange={(e) => setF({ ...f, excessKm: sanitizeAmount(e.target.value) })} />
+              <small>{km?.excessKm != null ? `Calculated ${km.excessKm} km; type to change. ` : ""}KM record only, no amount.</small>
+            </div>
           </div>
           {km && km.totalAllowedKm !== null && (
             <p className={`dsf-hint${km.excessKm ? " text-danger" : ""}`}>
@@ -809,7 +855,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
           </div>
           <div className="dsf-table">
             <table>
-              <thead><tr><th /><th>OTHERS</th><th className="ds-amt">QTY/HRS/DAYS</th><th className="ds-amt">COST</th><th className="ds-amt">CLAIMS</th><th className="ds-amt">APPROVED</th><th /></tr></thead>
+              <thead><tr><th>CATEGORY</th><th>OTHERS</th><th className="ds-amt">QTY/HRS/DAYS</th><th className="ds-amt">COST</th><th className="ds-amt">CLAIMS</th><th className="ds-amt">APPROVED</th><th /></tr></thead>
               <tbody>
                 {f.expenses.length === 0 && <tr><td colSpan={7} className="dsf-empty">No expense claims added</td></tr>}
                 {f.expenses.map((x, i) => {
@@ -817,13 +863,13 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
                   return (
                     <tr key={x.id} className={isHighlightedExpense({ category: x.category, label: opts.finalExpenseCategories.find((c) => c.key === x.category)?.label, description: x.description }) ? "ds-hl" : undefined}>
                       <td>{opts.finalExpenseCategories.find((c) => c.key === x.category)?.label ?? x.category}</td>
-                      <td>{x.description || "-"}</td>
+                      <td>{x.description || "-"}{x.auto && <><br /><small className="muted">Auto from IOCL Data; the same amount is in the suspense</small></>}</td>
                       <td className="ds-amt">{x.quantity}</td>
                       <td className="ds-amt">{x.cost}</td>
                       <td className="ds-amt">{money(r?.claimed ?? 0)}</td>
-                      <td><input className="dsf-in num-input dsf-w-s" inputMode="decimal" aria-label="Approved amount" placeholder={money(r?.claimed ?? 0)} value={x.approved}
+                      <td><input className={`dsf-in num-input dsf-w-s${x.auto ? " dsf-ro" : ""}`} readOnly={x.auto} inputMode="decimal" aria-label="Approved amount" placeholder={money(r?.claimed ?? 0)} value={x.approved}
                         onChange={(e) => setF({ ...f, expenses: f.expenses.map((y) => (y.id === x.id ? { ...y, approved: sanitizeAmount(e.target.value) } : y)) })} /></td>
-                      <td><button type="button" className="dsf-x" aria-label="Remove" onClick={() => setF({ ...f, expenses: f.expenses.filter((y) => y.id !== x.id) })}>×</button></td>
+                      <td>{!x.auto && <button type="button" className="dsf-x" aria-label="Remove" onClick={() => setF({ ...f, expenses: f.expenses.filter((y) => y.id !== x.id) })}>×</button>}</td>
                     </tr>
                   );
                 })}
@@ -831,7 +877,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
             </table>
           </div>
           <div className="dsf-claims">
-            <label>Total Cliam Amount</label>{ro(money(t.claimed))}
+            <label>Total Claim Amount</label>{ro(money(t.claimed))}
             <label>Total Reject Amount</label>{ro(money(t.rejected))}
           </div>
         </section>
@@ -840,7 +886,7 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
       <div className="fsf-foot">
         <section className="fsf-card">
           <h2>Deductions</h2>
-          <div className="fsf-grid">
+          <div className="fsf-grid fsf-grid-3">
             <div className="fsf-field"><span className="fsf-label">Previous Salary Deduction</span><input className="dsf-in num-input" inputMode="decimal" aria-label="Previous salary deduction" readOnly tabIndex={-1} value={f.deductions.previousSalary} />{!!f.driverChangeAmount && <small>Fetched automatically ({money(pv(f.driverChangeAmount))} driver change); cannot be edited</small>}</div>
             <div className="fsf-field"><span className="fsf-label">Vehicle Damage Deduction</span><input className="dsf-in num-input" inputMode="decimal" aria-label="Vehicle damage deduction" value={f.deductions.vehicleDamage} onChange={(e) => setD("vehicleDamage", sanitizeAmount(e.target.value))} /></div>
             <div className="fsf-field"><span className="fsf-label">Mileage Short Deduction</span><span className="dsf-stack">
@@ -853,6 +899,10 @@ function FinalInner({ ctx, existing, opts, editReason }: { ctx: SettlementContex
           </div>
         </section>
         <section className="fsf-card fsf-summary" aria-label="Settlement summary">
+          <h2>Summary</h2>
+          <div className="fsf-total"><span>Salary &amp; Travel</span><b>{money(t.earningsTotal)}</b></div>
+          <div className="fsf-total"><span>Approved Expenses</span><b>{money(t.approved)}</b></div>
+          <div className="fsf-total fsf-gross"><span>Gross Amount</span><b>{money(t.gross)}</b></div>
           <div className="fsf-total"><span>Suspense Amount</span>{ro(money(pv(f.n.suspenseAmount)))}</div>
           {!!ctx.carried?.sources.length && (
             <>

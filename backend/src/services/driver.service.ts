@@ -147,7 +147,10 @@ async function enteredCode(existing: any, raw: unknown): Promise<string | null> 
 }
 
 /** A saved Driver Number is not editable and is never regenerated. */
-export async function updateDriver(id: string, input: unknown, username: string) {
+const BANK_KEYS = [["accountName", "Account name"], ["accountNumber", "Account number"], ["ifscCode", "IFSC"], ["bankName", "Bank name"]] as const;
+
+/** RBP edits every detail of an onboarded driver except the bank details, which only RSA can change. */
+export async function updateDriver(id: string, input: unknown, username: string, role: string = "RSA") {
   if (!validId(id)) throw new AppError("Invalid driver id", 400);
   const existing: any = await Driver.findById(id).lean();
   if (!existing) throw new AppError("Driver not found", 404);
@@ -155,7 +158,11 @@ export async function updateDriver(id: string, input: unknown, username: string)
   const body = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const v = validateDriver({ ...asInput(existing), ...body }, (["driverType", "mobileNumber"] as const).filter((k) => fillable(existing, k)));
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
-  const locked = dataEntry.enabled ? [] : lockedFieldChanges(existing, v.data); // DATA ENTRY MODE: every detail can be corrected
+  if (role === "RBP") {
+    const bank = BANK_KEYS.filter(([k]) => (existing[k] || null) !== ((v.data as any)[k] || null)).map(([, label]) => label);
+    if (bank.length) throw new AppError(`Only RSA can edit the bank details of an onboarded driver. Not allowed: ${bank.join(", ")}`, 403);
+  }
+  const locked = dataEntry.enabled || role === "RBP" ? [] : lockedFieldChanges(existing, v.data); // DATA ENTRY MODE: every detail can be corrected
   if (locked.length)
     throw new AppError(`Driver details are locked after saving; only bank details can be changed. Not allowed: ${locked.join(", ")}`, 403);
   // an Old Driver Code left as saved is kept exactly as stored and is not re-checked (older data may already share codes)

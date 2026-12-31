@@ -7,9 +7,8 @@ import { fileError } from "@/components/RenewalModal";
 import DriverAvailability from "@/components/DriverAvailability";
 import { PhoneInput } from "@/components/ui/Inputs";
 import { uploadAttachment } from "@/services/api";
-import { dataEntry } from "@/utils/dataEntry";
 import {
-  DRIVER_TYPE_OPTIONS, isLockedDetail, sanitizeDigits, sanitizeIfsc, sanitizeLicence, sanitizeName, sanitizeOldCode, sanitizeSalary, type DriverFormState,
+  DRIVER_TYPE_OPTIONS, sanitizeDigits, sanitizeIfsc, sanitizeLicence, sanitizeName, sanitizeOldCode, sanitizeSalary, type DriverFormState,
 } from "@/utils/driverForm";
 
 const Row = ({ label, req, children }: { label: string; req?: boolean; children: ReactNode }) => (
@@ -31,9 +30,8 @@ export default function DriverFormView({
   onSave: () => void; onClose: () => void; onError?: (message: string) => void;
 }) {
   const set = <K extends keyof DriverFormState>(k: K, v: DriverFormState[K]) => onChange({ ...f, [k]: v });
-  // A saved driver's details are locked (the server enforces it too): only the bank details and still blank details stay editable.
-  const lockable = isEdit && !dataEntry.enabled; // DATA ENTRY MODE: every detail can be corrected
-  const locked = (k: keyof DriverFormState) => lockable && (!saved || isLockedDetail(saved, k));
+  // RBP edits every detail of an onboarded driver except the bank details: only RSA changes those (the server enforces it too).
+  const bankLocked = isEdit;
   const file = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -53,9 +51,9 @@ export default function DriverFormView({
 
   return (
     <div className="card form-card drv-form">
-      {lockable && (
+      {bankLocked && (
         <p className="muted drv-lock-note" role="note">
-          Driver details are locked after saving. Only the bank details (Account Name, Account No, IFSC Code, Bank Name) can be changed{saved ? "; details that are still blank can be filled in once" : ""}.
+          The bank details (Account Name, Account No, IFSC Code, Bank Name) of an onboarded driver can be changed by RSA only.
         </p>
       )}
       <div className="rm-form">
@@ -67,42 +65,42 @@ export default function DriverFormView({
           )}
         </Row>
         <Row label="Old Driver Code">
-          <input value={f.oldDriverCode} maxLength={30} autoComplete="off" placeholder="Optional" onChange={(e) => set("oldDriverCode", sanitizeOldCode(e.target.value))} aria-label="Old Driver Code" disabled={locked("oldDriverCode")} />
+          <input value={f.oldDriverCode} maxLength={30} autoComplete="off" placeholder="Optional" onChange={(e) => set("oldDriverCode", sanitizeOldCode(e.target.value))} aria-label="Old Driver Code" />
         </Row>
         <Row label="Name" req>
-          <input value={f.driverName} maxLength={80} autoComplete="off" onChange={(e) => set("driverName", sanitizeName(e.target.value))} aria-label="Name" disabled={locked("driverName")} />
+          <input value={f.driverName} maxLength={80} autoComplete="off" onChange={(e) => set("driverName", sanitizeName(e.target.value))} aria-label="Name" />
         </Row>
         <Row label="Address">
-          <input value={f.address} maxLength={200} onChange={(e) => set("address", e.target.value.replace(/[<>]/g, ""))} aria-label="Address" disabled={locked("address")} />
+          <input value={f.address} maxLength={200} onChange={(e) => set("address", e.target.value.replace(/[<>]/g, ""))} aria-label="Address" />
         </Row>
         <Row label="Mobile No" req>
-          <PhoneInput value={f.mobile} onChange={(v) => set("mobile", v)} disabled={locked("mobile")} />
+          <PhoneInput value={f.mobile} onChange={(v) => set("mobile", v)} />
         </Row>
         <Row label="Account Name">
-          <input value={f.accountName} maxLength={80} onChange={(e) => set("accountName", e.target.value.replace(/[<>]/g, ""))} aria-label="Account Name" />
+          <input value={f.accountName} maxLength={80} onChange={(e) => set("accountName", e.target.value.replace(/[<>]/g, ""))} aria-label="Account Name" disabled={bankLocked} />
         </Row>
         <Row label="Account No">
-          <input className="num-input" inputMode="numeric" value={f.accountNumber} onChange={(e) => set("accountNumber", sanitizeDigits(e.target.value))} aria-label="Account No" />
+          <input className="num-input" inputMode="numeric" value={f.accountNumber} onChange={(e) => set("accountNumber", sanitizeDigits(e.target.value))} aria-label="Account No" disabled={bankLocked} />
         </Row>
         <Row label="IFSC Code">
-          <input value={f.ifscCode} placeholder="SBIN0001234" onChange={(e) => set("ifscCode", sanitizeIfsc(e.target.value))} aria-label="IFSC Code" />
+          <input value={f.ifscCode} placeholder="SBIN0001234" onChange={(e) => set("ifscCode", sanitizeIfsc(e.target.value))} aria-label="IFSC Code" disabled={bankLocked} />
         </Row>
         <Row label="Bank Name">
-          <input value={f.bankName} maxLength={80} onChange={(e) => set("bankName", e.target.value.replace(/[<>]/g, ""))} aria-label="Bank Name" />
+          <input value={f.bankName} maxLength={80} onChange={(e) => set("bankName", e.target.value.replace(/[<>]/g, ""))} aria-label="Bank Name" disabled={bankLocked} />
         </Row>
         <Row label="Licence No">
-          <input value={f.licenceNumber} placeholder="TN07 20110012345" onChange={(e) => set("licenceNumber", sanitizeLicence(e.target.value))} aria-label="Licence No" disabled={locked("licenceNumber")} />
+          <input value={f.licenceNumber} placeholder="TN07 20110012345" onChange={(e) => set("licenceNumber", sanitizeLicence(e.target.value))} aria-label="Licence No" />
         </Row>
         <Row label="Licence Type">
-          <input value={f.licenceType} maxLength={40} onChange={(e) => set("licenceType", e.target.value.replace(/[<>]/g, ""))} aria-label="Licence Type" disabled={locked("licenceType")} />
+          <input value={f.licenceType} maxLength={40} onChange={(e) => set("licenceType", e.target.value.replace(/[<>]/g, ""))} aria-label="Licence Type" />
         </Row>
         <Row label="Licence Expiry Date">
-          <DateInput value={f.licenceExpiryDate} onChange={(e) => set("licenceExpiryDate", e.target.value)} aria-label="Licence Expiry Date" disabled={locked("licenceExpiryDate")} />
+          <DateInput value={f.licenceExpiryDate} onChange={(e) => set("licenceExpiryDate", e.target.value)} aria-label="Licence Expiry Date" />
         </Row>
         <Row label="Attachment">
           <div className="drv-attach">
             <input value={f.attachment?.name ?? ""} readOnly placeholder="No file chosen" aria-label="Attachment" />
-            <button type="button" className="btn btn-outline" onClick={() => file.current?.click()} disabled={uploading || locked("attachment")} aria-label="Browse attachment">{uploading ? "…" : "..."}</button>
+            <button type="button" className="btn btn-outline" onClick={() => file.current?.click()} disabled={uploading} aria-label="Browse attachment">{uploading ? "…" : "..."}</button>
             {f.attachment?.url ? (
               <a className="btn btn-outline" href={f.attachment.url} target="_blank" rel="noopener noreferrer" aria-label="View attachment">V</a>
             ) : (
@@ -115,14 +113,14 @@ export default function DriverFormView({
           <div className="drv-types" role="radiogroup" aria-label="Driver Type">
             {DRIVER_TYPE_OPTIONS.map((o) => (
               <label key={o.value} className="drv-radio">
-                <input type="radio" name="driverType" value={o.value} checked={f.driverType === o.value} onChange={() => set("driverType", o.value)} disabled={locked("driverType")} />
+                <input type="radio" name="driverType" value={o.value} checked={f.driverType === o.value} onChange={() => set("driverType", o.value)} />
                 {o.label}
               </label>
             ))}
           </div>
         </Row>
         <Row label="Salary">
-          <input className="num-input" inputMode="decimal" value={f.salary} placeholder="0.00" onChange={(e) => set("salary", sanitizeSalary(e.target.value))} aria-label="Salary" disabled={locked("salary")} />
+          <input className="num-input" inputMode="decimal" value={f.salary} placeholder="0.00" onChange={(e) => set("salary", sanitizeSalary(e.target.value))} aria-label="Salary" />
         </Row>
         {isEdit && (
           <Row label="Status">

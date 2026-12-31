@@ -17,7 +17,7 @@ import { VehicleAllotment } from "../models/VehicleAllotment.js";
  * past records that are never cleared or delivered, and this is where their payments are entered and seen. Read-only: daily payments are entered
  * through the existing settlement endpoints, with their existing permissions and rules.
  */
-export interface OnRoadQuery { q?: string; projectType?: string; project?: string; vehicleNo?: string; driver?: string; location?: string; from?: string; to?: string }
+export interface OnRoadQuery { q?: string; projectType?: string; project?: string; vehicleNo?: string; driver?: string; location?: string; from?: string; to?: string; ended?: boolean }
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -28,8 +28,10 @@ const vehiclesInUse = (ids: unknown[]): Promise<number> => Vehicle.countDocument
 /**
  * Every matching vehicle, never a page (the list and the Excel export alike). Vehicles whose Final Settlement has been created for the current
  * driver are left out of `items` (they are in Final Settlement), but still count in `vehiclesInUse`; `finalSettled` says how many are hidden.
+ * Vehicles whose campaign has ended are left out too (`campaignEnded`), unless asked for with `ended`: only running campaigns take daily
+ * payments here. A halted campaign stays listed, because it is resumed from this list.
  */
-export async function listOnRoadVehicles(q: OnRoadQuery) {
+export async function listOnRoadVehicles(q: OnRoadQuery, now = new Date()) {
   const and: any[] = [];
   // a vehicle's location: its own reporting location, else (older vehicles) the Signage request's single location
   const location = (rx: RegExp) => ({ $or: [{ "tv.reportingLocation": rx },
@@ -109,7 +111,12 @@ export async function listOnRoadVehicles(q: OnRoadQuery) {
   const rows: any[] = await Clearance.aggregate(pipeline);
   // Total Vehicles In Use counts every matching live vehicle, the final-settled ones too
   const vehiclesInUseCount = await vehiclesInUse(rows.filter((x) => !x.historical).map((x) => x.vehicle));
-  const docs = rows.filter((x) => !x.settled);
+  const today = new Date(now.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
+  // an extension moves the allotment's end date, not the project's
+  const endOf = (x: any): string | null => [x.campTo, x.a?.projectEnd ?? x.projectEnd].filter((v) => typeof v === "string" && YMD.test(v)).sort().pop() ?? null;
+  const hasEnded = (x: any) => (x.a?.campaignState ?? x.campaignState) !== "HALTED" && !!endOf(x) && endOf(x)! < today;
+  const unsettled = rows.filter((x) => !x.settled);
+  const docs = q.ended ? unsettled : unsettled.filter((x) => !hasEnded(x));
   const road = (x: any) => x.proj?.projectType === "ROADSHOW";
   const finalOf = (x: any) => (x.final?.[0] ? { paymentNumber: x.final[0].paymentNumber, status: x.final[0].status } : null);
   const items = docs.map((x: any) => {
@@ -125,5 +132,5 @@ export async function listOnRoadVehicles(q: OnRoadQuery) {
       dailyPayments: { count: pay?.count ?? 0, pending: pay?.pending ?? 0, rejected: pay?.rejected ?? 0, lastPaidUpTo: pay?.lastTo ?? null },
     };
   });
-  return { items, total: items.length, finalSettled: rows.length - docs.length, vehiclesInUse: vehiclesInUseCount };
+  return { items, total: items.length, finalSettled: rows.length - unsettled.length, campaignEnded: unsettled.filter(hasEnded).length, vehiclesInUse: vehiclesInUseCount };
 }

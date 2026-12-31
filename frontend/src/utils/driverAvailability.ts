@@ -73,6 +73,7 @@ export function validateDriverAvailability(input: DriverAvForm, now = new Date()
   if (a.status === "AVAILABLE") {
     if (a.availableFromDate && !realDate(a.availableFromDate)) e.push("Available from date is not a valid date");
     if (a.availableFromTime && !realTime(a.availableFromTime)) e.push("Available from time is not a valid time");
+    if (dataEntry.enabled && !a.availableFromDate && !a.availableFromTime) e.push("Available from date & time is required");
     if (!a.availableFromDate !== !a.availableFromTime) e.push("Available from: both date and time are required");
   }
   if (a.status === "IN_USE") {
@@ -126,7 +127,7 @@ export const HISTORY_ACTION_LABEL: Record<string, string> = {
   CREATED: "Driver Created", UPDATED: "Driver Updated", STATUS_CHANGED: "Status Changed", PROJECT_ASSIGNED: "Project Assigned",
   PROJECT_EXTENDED: "Project Extended", PROJECT_UPDATED: "Project Updated", MARKED_NOT_AVAILABLE: "Marked Not Available",
   NOT_AVAILABLE_UPDATED: "Not Available Details Updated", AVAILABILITY_CONFIRMED: "Availability Confirmed", AVAILABILITY_UPDATED: "Availability Updated",
-  AUTO_AVAILABILITY_UPDATE: "Automatically Marked Available",
+  AUTO_AVAILABILITY_UPDATE: "Automatically Marked Available", BANK_UPDATED: "Bank Details Updated",
 };
 export const HISTORY_FIELD_LABEL: Record<string, string> = {
   driverName: "Name", driverType: "Driver Type", address: "Address", mobileNumber: "Mobile No", accountName: "Account Name", accountNumber: "Account No",

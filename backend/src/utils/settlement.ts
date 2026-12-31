@@ -71,10 +71,11 @@ export function dailyReasonLines(d: any): DailyReasonLine[] {
   const lines: DailyReasonLine[] = [];
   if (!d) return lines;
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
-  for (const x of d.dieselEntries ?? []) lines.push({ type: "Payment", reason: "Diesel", description: text([x.mode, x.reference].filter(Boolean).join(" · ")), date: text(x.date), amount: x.amount ?? 0 });
-  if (d.foodAmount) lines.push({ type: "Payment", reason: "Food", description: null, date: null, amount: d.foodAmount });
+  const remark = text(d.remark); // Bulk Payment: the reason typed for the whole payment
+  for (const x of d.dieselEntries ?? []) lines.push({ type: "Payment", reason: "Diesel", description: text([x.mode, x.reference, remark].filter(Boolean).join(" · ")), date: text(x.date), amount: x.amount ?? 0 });
+  if (d.foodAmount) lines.push({ type: "Payment", reason: "Food", description: remark, date: null, amount: d.foodAmount });
   if (d.salaryAdvance) lines.push({ type: "Payment", reason: "Salary Advance", description: null, date: null, amount: d.salaryAdvance });
-  for (const e of d.expenses ?? []) lines.push({ type: e.deduct ? "Deduction" : "Payment", reason: e.optionLabel ?? e.optionKey ?? "Other", description: text(e.description), date: null, amount: e.amount ?? 0 });
+  for (const e of d.expenses ?? []) lines.push({ type: e.deduct ? "Deduction" : "Payment", reason: e.optionLabel ?? e.optionKey ?? "Other", description: text(e.description) ?? remark, date: null, amount: e.amount ?? 0 });
   return lines;
 }
 
@@ -136,6 +137,7 @@ export interface FinalInput {
   expenses: FinalExpenseIn[];
   deductions: Record<DeductionKey, number>; // paise
   otherDeductionRemark: string | null;
+  excessKm?: number | null; // hundredths; typed on the form (null = calculated from the allowance)
   idempotencyKey: string;
 }
 
@@ -188,6 +190,7 @@ export function validateFinalInput(input: unknown, ctx: { totalDays: number | nu
     if (n.travelPay > MAX_AMOUNT_PAISE) errors.push("Travel Pay is too large");
   }
   if (!n.fixedMileage) errors.push("Fixed Mileage must be greater than zero");
+  const excessKm = blank(b.excessKm) ? null : num(b.excessKm, "Excess KM");
   if (n.closingKm < n.openingKm) errors.push("Closing KM cannot be less than Opening KM");
   if (!n.onRoadDays && !n.onRoadSundays) errors.push("Enter the On Road Days or On Road Halt");
   const days = (n.onRoadDays + n.onRoadSundays) / 100;
@@ -227,7 +230,7 @@ export function validateFinalInput(input: unknown, ctx: { totalDays: number | nu
   if (typeof b.idempotencyKey !== "string" || !KEY.test(b.idempotencyKey)) errors.push("A valid submission key is required");
 
   const data: FinalInput = {
-    jsNumber: text(b.jsNumber, "JS No", 60), location: text(b.location, "Location", 120), reportingDate, travelDetails: travels.length ? travels.map((t) => t.details).filter(Boolean).join(" | ").slice(0, 2000) || null : text(b.travelDetails, "Travel details", 300), travels, n, expenses, deductions, otherDeductionRemark,
+    jsNumber: text(b.jsNumber, "JS No", 60), location: text(b.location, "Location", 120), reportingDate, travelDetails: travels.length ? travels.map((t) => t.details).filter(Boolean).join(" | ").slice(0, 2000) || null : text(b.travelDetails, "Travel details", 300), travels, n, expenses, deductions, otherDeductionRemark, excessKm,
     idempotencyKey: b.idempotencyKey as string,
   };
   // a historical source may exceed the gross by its own suspense; whether this one may is decided where it is saved
@@ -277,6 +280,7 @@ export function calculateFinal(d: FinalInput) {
  * The stored shape of a final settlement (rupees, quantities as plain numbers).
  * `km` compares the actual KM (Result KM) with the campaign's Total Allowed KM, including the one-time Extra KM pool. It is a
  * KM report only: no amount is derived from it, so Gross / Net stay exactly as calculated above (no second diesel payment).
+ * An Excess KM typed on the form replaces the calculated one (also where no allowance is known); it is a record only, too.
  */
 export function finalData(d: FinalInput, campaign: { fromDate: string; toDate: string; totalDays: number | null; km?: KmAllowance | null }) {
   const c = calculateFinal(d);
@@ -284,7 +288,7 @@ export function finalData(d: FinalInput, campaign: { fromDate: string; toDate: s
   return {
     jsNumber: d.jsNumber, location: d.location, reportingDate: d.reportingDate, travelDetails: d.travelDetails ?? null, travels: d.travels.map((t) => ({ km: t.km / 100, price: rupees(t.pay), details: t.details })), campaignFrom: campaign.fromDate, campaignTo: campaign.toDate, totalDays: campaign.totalDays,
     estimatedKmPerDay: h("estimatedKmPerDay"),
-    km: campaign.km ? kmUsage(campaign.km, c.resultKm) : null,
+    km: typeof d.excessKm === "number" ? { ...kmUsage(campaign.km ?? null, c.resultKm), excessKm: d.excessKm / 100, excessKmTyped: true } : campaign.km ? kmUsage(campaign.km, c.resultKm) : null,
     fuel: { fixedMileage: h("fixedMileage"), openingKm: h("openingKm"), closingKm: h("closingKm"), resultKm: c.resultKm, dieselCost: h("dieselCost"), ioclLitres: h("ioclLitres"), ioclKms: h("ioclKms"), expectedLitres: c.expectedLitres, variationLitres: c.variationLitres, mileageShortSuggested: rupees(c.mileageShortSuggestedP) },
     estimate: { estimatedBudget: h("estimatedBudget"), estimatedKm: h("estimatedKm"), estimatedFuel: h("estimatedFuel") },
     rates: { perDaySalary: h("perDaySalary"), perDayFood: h("perDayFood"), travelPay: h("travelPay"), travelKm: h("travelKm"), travelRate: h("travelRate") },

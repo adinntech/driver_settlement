@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { AllotmentEvent, VehicleAllotment } from "../models/VehicleAllotment.js";
+import { Clearance } from "../models/Clearance.js";
+import { VehicleDelivery } from "../models/Delivery.js";
+import { RsaPayment } from "../models/RsaPayment.js";
+import { SettlementPayment } from "../models/SettlementPayment.js";
+import { AppError } from "../utils/AppError.js";
 import { istParts } from "../validators/availability.validator.js";
 
 /**
@@ -11,6 +16,22 @@ import { istParts } from "../validators/availability.validator.js";
 export const CURRENT_ALLOTMENT = ["ACTIVE", "HISTORICAL"];
 /** A live allotment holds its driver through activeDriver; a historical one only records the driver (it holds nothing). */
 export const holdsDriver = (a: any): boolean => !!a && (!!a.activeDriver || (a.status === "HISTORICAL" && !!a.driver));
+
+/**
+ * RBP may change the allotted vehicle / driver until RSA approves them. Approved and not yet delivered = locked. Once the vehicle
+ * is On Road (delivered) a change with its reason is possible again, and goes back to RSA.
+ */
+export const lockedByRsa = async (a: any): Promise<boolean> =>
+  !!(await Clearance.exists({ trackingVehicle: a.trackingVehicle, vehicle: a.vehicle, driver: a.driver, status: "APPROVED", deliveryStatus: { $ne: "DELIVERED" } }));
+export async function assertNotLockedByRsa(a: any): Promise<void> {
+  if (await lockedByRsa(a)) throw new AppError("RSA has approved this vehicle and driver; they cannot be changed until the vehicle is delivered", 409);
+}
+
+/** The project vehicle has never been On Road and nothing was paid for it: a driver changed now never worked, so the campaign is not split. */
+export async function notStartedYet(trackingVehicle: unknown): Promise<boolean> {
+  const started = await Promise.all([VehicleDelivery.exists({ trackingVehicle }), SettlementPayment.exists({ trackingVehicle }), RsaPayment.exists({ trackingVehicle })]);
+  return !started.some(Boolean);
+}
 
 /** IST wall-clock date + time -> instant. */
 export const istToDate = (d?: string | null, t?: string | null): Date | null => (d && t ? new Date(`${d}T${t}:00+05:30`) : null);

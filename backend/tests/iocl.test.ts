@@ -19,7 +19,7 @@ cfg.env = "test";
 const { default: app } = await import("../src/app.js");
 const { connectDB } = await import("../src/db/connect.js");
 const { seedUsers } = await import("../src/services/auth.service.js");
-const { parseIoclCsv } = await import("../src/utils/iocl.js");
+const { ioclSheetToCsv, parseIoclCsv } = await import("../src/utils/iocl.js");
 const { EXPORT_HEADERS } = await import("../src/services/iocl.service.js");
 const { IoclTransaction } = await import("../src/models/IoclTransaction.js");
 
@@ -119,4 +119,20 @@ test("export follows the sample layout; unmatched details stay blank", async () 
   assert.deepEqual(byVehicle[0].slice(2, 10), [null, null, null, "TN58BB7093", null, null, null, null]);
   assert.equal(ws.getRow(1).getCell(1).font.name, "Times New Roman");
   assert.equal((ws.getRow(1).getCell(1).fill as any).fgColor.argb, "FFFFFF00");
+});
+
+test("the statement saved as Excel gives exactly the rows of its CSV; date cells and commas are understood", async () => {
+  const wb = new ExcelJS.Workbook();
+  wb.addWorksheet("Notes").addRow(["nothing here"]);
+  const ws = wb.addWorksheet("Sheet1");
+  for (const l of SORTED.split("\r\n")) ws.addRow(l.split(",").map((c) => (/^\d+(\.\d+)?$/.test(c) ? Number(c) : c)));
+  const read = async () => parseIoclCsv(await ioclSheetToCsv(Buffer.from(await wb.xlsx.writeBuffer())));
+  assert.deepEqual(await read(), parseIoclCsv(SORTED));
+  const heads = HEADER.split(",").map((h) => h.trim());
+  const first = ws.getRow(5);
+  first.getCell(heads.indexOf("Txn Date") + 1).value = new Date("2026-11-14T23:50:53Z");
+  first.getCell(heads.indexOf("Location") + 1).value = "Madurai, North";
+  const row = (await read()).rows[0];
+  assert.deepEqual([row.txnDate, row.txnTime, row.location], ["2026-11-14", "23:50:53", "Madurai, North"]);
+  await assert.rejects(ioclSheetToCsv(Buffer.from("not excel")), /could not be read/);
 });

@@ -170,8 +170,8 @@ test("driver import: readable driver type, duplicates by mobile / licence, Drive
   assert.deepEqual(ds.map((x) => [x.driverName, x.driverType, x.salary]), [["Murugan K", "COMPANY_DRIVER", 18500], ["Sampath M", "ACTING_DRIVER", 650]]);
   assert.ok(ds.every((x) => /^DR-\d{4,5}$/.test(x.driverNumber) && x.availability?.status === "AVAILABLE"));
   assert.equal(await DriverHistory.countDocuments({ action: "CREATED" }), 2);
-  // imported drivers are saved drivers: their details are locked like any other
-  const r = await fetch(`${base}/drivers/${ds[0]._id}`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t.rbp}` }, body: JSON.stringify({ driverName: "Changed Name" }) });
+  // imported drivers are saved drivers: their bank details are RSA's like any other
+  const r = await fetch(`${base}/drivers/${ds[0]._id}`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t.rbp}` }, body: JSON.stringify({ bankName: "Changed Bank" }) });
   assert.equal(r.status, 403);
 });
 

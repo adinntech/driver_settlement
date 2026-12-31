@@ -18,7 +18,7 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { useSessionState } from "@/hooks/useSessionState";
 import { downloadFile, request } from "@/services/api";
 import { formatDate, formatDateTime, formatInr } from "@/utils/format";
-import { kmText } from "@/utils/kmAllowance";
+import { extraKmText, kmText } from "@/utils/kmAllowance";
 import {
   ACTION_LABEL, CATEGORY_SHORT, STATUS_LABEL, actionsFor, isHighlightedExpense, modeLabel, paymentsBase, emptyQueueFilters, queueQuery, type PaymentCategory, type QueueFilters, type SettlementDetail, type SettlementPage,
   type ReasonLine, type SettlementRow, type SettlementStatus, type SuspenseRecords,
@@ -51,7 +51,8 @@ export const CategoryTag =({ c }: { c: PaymentCategory }) => <span className={`d
 /** Status filter choices per screen. The completed table is a separate screen. */
 const STATUS_OPTIONS: Record<string, { v: string; l: string }[]> = {
   queue: [{ v: "", l: "All" }, { v: "PENDING", l: "Pending" }, { v: "APPROVED", l: "Approved" }],
-  rbp: [{ v: "", l: "All" }, { v: "PENDING", l: "Pending" }, { v: "APPROVED", l: "Approved" }, { v: "REJECTED", l: "Rejected" }, { v: "COMPLETED", l: "Paid" }],
+  // Pending Payments = approved, not paid yet; Pending Reference Entry = daily payments paid without their UTR / reference
+  rbp: [{ v: "", l: "All" }, { v: "PENDING", l: "Pending Approval" }, { v: "APPROVED", l: "Pending Payments" }, { v: "REFERENCE_PENDING", l: "Pending Reference Entry" }, { v: "REJECTED", l: "Rejected" }, { v: "COMPLETED", l: "Paid" }],
 };
 
 /** Status summary cards; a card whose status this list can show filters the table (click again to clear). */
@@ -184,7 +185,7 @@ export function PaymentQueue({ mode, defaultCategory = "", toolbar, reloadKey = 
                       </th>
                     )}
                     {/* completed: the payment details replace Period / Submitted (both stay in View) so they fit without scrolling */}
-                    {(mode === "completed" ? [COLS[0], COLS[2], { key: "drv", label: "Driver / Vehicle", sort: "driverName" }, COLS[6], { key: "ref", label: "Reference No." }, { key: "paid", label: "Paid On · Mode of Payment" }, COLS[9]] : COLS).flatMap((c) => (showReason && c.key === "amt" ? [c, { key: "why", label: "Reason" }] : [c])).flatMap((c, i) => (i === 1 ? [{ key: "vert", label: "Vertical" }, c] : [c])).map((c) => (
+                    {(mode === "completed" ? [COLS[0], COLS[2], { key: "drv", label: "Driver / Vehicle", sort: "driverName" }, COLS[6], { key: "ref", label: "Reference No." }, { key: "paid", label: "Paid On · Bank Name" }, COLS[9]] : COLS).flatMap((c) => (showReason && c.key === "amt" ? [c, { key: "why", label: "Reason" }] : [c])).flatMap((c, i) => (i === 1 ? [{ key: "vert", label: "Vertical" }, c] : [c])).map((c) => (
                       <th key={c.key} aria-sort={"sort" in c && c.sort && f.sort === c.sort ? (f.dir === "asc" ? "ascending" : "descending") : undefined}>
                         {"sort" in c && c.sort ? (
                           <button type="button" className="ds-sort" onClick={() => sortBy(c.sort)}>
@@ -347,7 +348,7 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
               <h4>Payment Detail (paid)</h4>
               <KV items={[
                 ["Reference No.", p.completion.referenceNumber], ["Reference Date", p.completion.referenceDate ? formatDate(p.completion.referenceDate) : "-"],
-                ["Payment Mode", modeLabel(p.completion.paymentMode)], ["Payment Date", formatDate(p.completion.paymentDate)], ["Mode of Payment", d(p.completion.bankName)],
+                ["Payment Mode", modeLabel(p.completion.paymentMode)], ["Payment Date", formatDate(p.completion.paymentDate)], ["Bank Name", d(p.completion.bankName)],
                 ...(p.completion.transactionMasked ? [["Transaction", p.completion.transactionMasked] as [string, string]] : []),
                 ...(p.completion.remarks ? [["Remarks", <ReadMore key="r">{p.completion.remarks}</ReadMore>] as [string, ReactNode]] : []),
                 ["Recorded by", `${p.completion.completedBy} · ${formatDateTime(p.completion.completedAt)}`],
@@ -355,7 +356,7 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
             </section>
           )}
 
-          {!!p.versions?.length && <VersionHistory versions={p.versions} current={p.version} />}
+          {!!p.versions?.length && (p.category === "FINAL" || p.versions.length > 1) && <VersionHistory versions={p.versions} current={p.version} daily={p.category === "DAILY"} />}
 
           <section className="ds-sec">
             <h4>Approval history</h4>
@@ -374,7 +375,7 @@ export function PaymentDetailModal({ id, onClose, onChanged }: { id: string; onC
             <div className="actions-row ds-actions">
               {can.canPdf && <button type="button" className="btn btn-outline" disabled={busy} onClick={pdf}>Download Salary PDF</button>}
               {can.canResubmit && <Link className="btn btn-primary" href={`${paymentsBase(user?.role)}/${p.category === "DAILY" ? "daily" : "final"}?id=${p._id}&tv=${p.trackingVehicle}`}>Correct &amp; Resubmit</Link>}
-              {can.canEdit && <Link className="btn btn-outline" href={`/rsa/driver-payments/edit?id=${p._id}`}>Edit</Link>}
+              {can.canEdit && <Link className="btn btn-outline" href={`${paymentsBase(user?.role)}/edit?id=${p._id}`}>Edit</Link>}
               {can.canDecide && <button type="button" className="btn btn-danger" onClick={() => setMode("reject")}>Reject</button>}
               {can.canDecide && <button type="button" className="btn btn-primary" onClick={() => setMode("approve")}>Approve</button>}
               {can.canComplete && <button type="button" className="btn btn-primary" onClick={() => setMode("complete")}>Payment Entry</button>}
@@ -413,6 +414,11 @@ function DailyBreakdown({ data, reasons }: { data: Record<string, any>; reasons?
           <tbody>{reasons.map((l, i) => <tr key={i}><td>{l.reason}</td><td>{d(l.description)}</td><td>{l.date ? formatDate(l.date) : "-"}</td><td>{l.type === "Deduction" ? "Yes" : "No"}</td><td className="ds-amt">{l.type === "Deduction" ? "−" : ""}{formatInr(l.amount)}</td></tr>)}</tbody>
         </table>
       )}
+      {data.attachments?.length > 0 && (
+        <div className="chg-files" data-section="payment-attachments">
+          {data.attachments.map((x: { key: string; name: string; url?: string }) => <a key={x.key} className="chg-file" href={x.url} target="_blank" rel="noopener noreferrer">{x.name}</a>)}
+        </div>
+      )}
       <div className="ds-totals"><span>Total <b>{formatInr(data.total)}</b></span><span>Deductions <b>{formatInr(data.deductTotal)}</b></span><span className="ds-grand">Total Payable <b>{formatInr(data.totalPayable)}</b></span></div>
     </section>
   );
@@ -432,10 +438,10 @@ function FinalBreakdown({ data }: { data: Record<string, any> }) {
           ["Estimated Budget", formatInr(data.estimate.estimatedBudget)], ["Estimated KM / Fuel", `${data.estimate.estimatedKm} km / ${data.estimate.estimatedFuel} l`],
           // KM allowance saved with the settlement (RoadShow; absent on settlements saved before it was recorded)
           ...(data.km && data.km.totalAllowedKm !== null && data.km.totalAllowedKm !== undefined ? [
-            ["Regular KM / Day", kmText(data.km.kmPerDay)], ["Extra KM / Day", kmText(data.km.extraKmAllotted)],
+            ["Regular KM / Day", kmText(data.km.kmPerDay)], ["Extra KM", extraKmText(data.km)],
             ["Total Allowed KM", `${kmText(data.km.totalAllowedKm)}${data.km.campaignDays ? ` (${kmText(data.km.allowedKmPerDay ?? (data.km.kmPerDay ?? 0) + (data.km.extraKmAllotted ?? 0))}/day x ${data.km.campaignDays} days)` : ""}`],
             ["Actual KM", kmText(data.km.actualKm)], ["Excess KM", kmText(data.km.excessKm)],
-          ] as [string, string][] : []),
+          ] as [string, string][] : data.km?.excessKmTyped ? [["Excess KM", kmText(data.km.excessKm)]] as [string, string][] : []),
         ]} />
       </section>
       <section className="ds-sec">
@@ -466,6 +472,9 @@ function FinalBreakdown({ data }: { data: Record<string, any> }) {
   );
 }
 
+/** The form opens below the details: bring all of it, its buttons too, into view. */
+const showForm = (el: HTMLElement | null) => el?.scrollIntoView({ block: "end" });
+
 function DecisionForm({ p, decision, onCancel, onDone }: { p: SettlementDetail; decision: "approve" | "reject"; onCancel: () => void; onDone: () => void }) {
   const toast = useToast();
   const [text, setText] = useState("");
@@ -487,7 +496,7 @@ function DecisionForm({ p, decision, onCancel, onDone }: { p: SettlementDetail; 
     }
   };
   return (
-    <div className="ds-inline-form">
+    <div className="ds-inline-form" ref={showForm}>
       <label className="field">
         {decision === "reject" ? "Reason for rejection *" : "Comment (optional)"}
         <textarea rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} autoFocus />

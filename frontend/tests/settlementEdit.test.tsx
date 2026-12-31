@@ -6,14 +6,19 @@ import { actionsFor, versionChanges, type SettlementVersion } from "../src/utils
 
 const final = { status: "PENDING", approver: "RSO", category: "FINAL" } as const;
 
-test("Edit is offered to RSA on a pending final settlement only; RSO only decides", () => {
-  assert.equal(actionsFor("RSA", final).canEdit, true);
+test("Edit is offered to RBP and RSA on any payment pending approval, never after a decision; RSO only decides", () => {
+  for (const role of ["RBP", "RSA"]) assert.equal(actionsFor(role, final).canEdit, true, role);
   for (const status of ["APPROVED", "COMPLETED", "REJECTED"] as const)
-    for (const role of ["RSA", "RSO"]) assert.equal(actionsFor(role, { ...final, status }).canEdit, false, `${role} ${status}`);
-  for (const role of ["RBP", "RSO", "RSOM", "RSOP"]) assert.equal(actionsFor(role, final).canEdit, false, role);
+    for (const role of ["RBP", "RSA", "RSO"]) assert.equal(actionsFor(role, { ...final, status }).canEdit, false, `${role} ${status}`);
+  for (const role of ["RSO", "RSOM", "RSOP"]) assert.equal(actionsFor(role, final).canEdit, false, role);
   assert.equal(actionsFor("RSO", final).canDecide, true);
   assert.equal(actionsFor("RSA", final).canDecide, false);
-  assert.equal(actionsFor("RSA", { status: "PENDING", approver: "RSOM", category: "DAILY" }).canEdit, false);
+  const daily = { status: "PENDING", approver: "RSOM", category: "DAILY" } as const;
+  for (const role of ["RBP", "RSA"]) {
+    assert.equal(actionsFor(role, daily).canEdit, true, role);
+    assert.equal(actionsFor(role, { ...daily, status: "APPROVED" }).canEdit, false, role);
+  }
+  assert.equal(actionsFor("RSOM", daily).canEdit, false);
 });
 
 const data = (damage: number, net: number) => ({ deductions: { vehicleDamage: damage }, netAmount: net, expenses: [] });

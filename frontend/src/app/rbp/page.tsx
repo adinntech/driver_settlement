@@ -14,6 +14,7 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { vehicleCardDetails, vehicleTypesText } from "@/utils/vehicleTypes";
 import type { Project } from "@/types/domain";
 import { formatDate, formatDateTime, labelize } from "@/utils/format";
+import { isBlankExtraKm } from "@/utils/kmAllowance";
 
 export default function RbpPage() {
   return (
@@ -132,7 +133,7 @@ function ProjectBlock({ p, open, onToggle }: { p: Project; open: boolean; onTogg
               </div>
               <dl className="kv compact">
                 {vehicleCardDetails(d, v.vehicleType)
-                  .filter(([, val]) => val !== undefined && val !== "")
+                  .filter(([k, val]) => val !== undefined && val !== "" && !isBlankExtraKm(k, val))
                   .map(([k, val]) => (
                     <div key={k}>
                       <dt>{labelize(k)}</dt>

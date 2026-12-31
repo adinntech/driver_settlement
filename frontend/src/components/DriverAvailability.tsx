@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import { useApi } from "@/hooks/useApi";
 import { useDebounce } from "@/hooks/useDebounce";
 import { request } from "@/services/api";
+import { dataEntry } from "@/utils/dataEntry";
 import type { DriverAvStatus } from "@/types/domain";
 import {
   DRIVER_AV_LABEL, DRIVER_AV_STATUSES, DRIVER_AV_TONE, UNAVAILABLE_CATEGORIES, type DriverAvForm, type NotAvailableForm,
@@ -139,7 +140,7 @@ export default function DriverAvailability({ value: a, onChange }: { value: Driv
 
       {a.status === "AVAILABLE" && (
         <div className="av-panel av-green" data-panel="available">
-          <Row label="Available From Date & Time">
+          <Row label="Available From Date & Time" req={dataEntry.enabled}>
             <DateTimePicker date={a.availableFromDate} time={a.availableFromTime} label="Available From" onChange={(d, t) => onChange({ ...a, availableFromDate: d, availableFromTime: t })} />
           </Row>
         </div>

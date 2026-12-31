@@ -250,6 +250,11 @@ const historyText = (h: ClearanceHistoryRow): string => {
   if (h.action === "DRIVER_CHANGED") return `${x.from?.driverNumber} ${x.from?.driverName} → ${x.to?.driverNumber} ${x.to?.driverName}`;
   if (h.action === "VEHICLE_CHANGED") return `${x.from?.vehicleNo} → ${x.to?.vehicleNo}`;
   if (h.action === "SUBMITTED" || h.action === "RESUBMITTED" || h.action === "ALLOCATED") return `${x.vehicleNo ?? ""} · ${x.driverNumber ?? ""} ${x.driverName ?? ""}`.trim();
+  if (h.action === "ALLOCATION_UPDATED")
+    return [
+      x.from?.vehicleNo !== x.to?.vehicleNo && `${x.from?.vehicleNo} → ${x.to?.vehicleNo}`,
+      x.from?.driverId !== x.to?.driverId && `${x.from?.driverNumber} ${x.from?.driverName} → ${x.to?.driverNumber} ${x.to?.driverName}`,
+    ].filter(Boolean).join(" · ") || "Vehicle and driver unchanged";
   return "";
 };
 

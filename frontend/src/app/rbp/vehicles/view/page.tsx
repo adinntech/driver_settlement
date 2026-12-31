@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import AppShell from "@/components/AppShell";
-import { Collapsible } from "@/components/HistorySections";
+import { Collapsible, VersionTag } from "@/components/HistorySections";
 import { ErrorState, Skeleton } from "@/components/ui/Ui";
 import { useApi } from "@/hooks/useApi";
 import type { Vehicle, VehicleHistoryRow } from "@/types/domain";
 import { formatDate, formatDateTime } from "@/utils/format";
+import { detailVersions } from "@/utils/history";
 import { AvBadge } from "@/components/VehicleAvailability";
 import { ISSUE_STATUS_LABEL, PROJECT_TYPE_LABEL, formatAt } from "@/utils/vehicleAvailability";
 import { DOC_KEYS, DOC_LABEL, DOC_STATUS_LABEL, FIELD_LABEL, HISTORY_LABEL, docStatus, fmtValue } from "@/utils/vehicleForm";
@@ -39,6 +40,7 @@ function View() {
   if (res.loading) return <Skeleton rows={8} />;
   if (res.error || !res.data) return <ErrorState message={res.error ?? "Not found"} onRetry={res.reload} />;
   const v = res.data;
+  const versions = detailVersions(hist.data ?? []);
 
   return (
     <>
@@ -169,6 +171,7 @@ function View() {
                 tone={i === 0 ? "latest" : ""}
                 head={
                   <>
+                    <VersionTag version={versions.of.get(h._id)} latest={versions.latest} />
                     <strong className="hist-title">{HISTORY_LABEL[h.action] ?? h.action}</strong>
                     <span className="hist-meta"><small>Updated By</small><strong>{h.username === "SYSTEM" ? "System (automatic)" : h.username}</strong></span>
                     <span className="hist-meta"><small>Date &amp; Time</small><strong>{formatDateTime(h.createdAt)}</strong></span>

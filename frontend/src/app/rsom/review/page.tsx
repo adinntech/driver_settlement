@@ -15,7 +15,7 @@ import { ActivitySummary, ApprovalHistory, ApprovalHistorySection, VersionHistor
 import type { Activity, Budget, BudgetContext, BudgetEvent, BudgetVersion, Details } from "@/types/domain";
 import { describeBudget, fieldLabel, rejectableFields, show, statusOf } from "@/utils/budgetDescribe";
 import { formatDate, formatDateTime, formatInr, labelize } from "@/utils/format";
-import { allowanceText, kmText } from "@/utils/kmAllowance";
+import { allowanceText, extraKmText, isBlankExtraKm, kmText } from "@/utils/kmAllowance";
 import { useActionDate } from "@/components/ui/ActionDate";
 
 interface Review {
@@ -120,7 +120,7 @@ function Body({ data, reload }: { data: Review; reload: () => void }) {
           <KV k="Number of Days" v={String(c.numberOfDays ?? "—")} />
           {c.km && (
             <>
-              <KV k="Extra KM / Day" v={c.km.extraKmAllowed ? kmText(c.km.extraKmAllotted) : "Not allowed"} />
+              <KV k="Extra KM" v={extraKmText(c.km)} />
               <KV k="Campaign Total Allowed KM" v={c.km.totalAllowedKm === null ? "" : allowanceText(c.km)} />
               {c.km.totalAllowedKm !== null && (() => {
                 const est = Math.round((Number(budget.data.estimatedKmPerDay) || 0) * (Number(budget.data.numberOfDays) || 0) * 100) / 100;
@@ -139,7 +139,7 @@ function Body({ data, reload }: { data: Review; reload: () => void }) {
         <details className="more">
           <summary>All project details entered by RSOP</summary>
           <dl className="kv compact">
-            {Object.entries(projectDetails).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => (
+            {Object.entries(projectDetails).filter(([k, v]) => v !== undefined && v !== "" && !isBlankExtraKm(k, v)).map(([k, v]) => (
               <KV key={k} k={labelize(k)} v={Array.isArray(v) ? v.join(", ") : /date$/i.test(k) && typeof v === "string" ? formatDate(v) : String(v)} />
             ))}
           </dl>

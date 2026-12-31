@@ -125,6 +125,7 @@ export function validateAvailability(input: AvForm, draft: boolean, now = new Da
   const nowAt = `${p.date}T${p.time}`;
   if (a.status === "AVAILABLE") {
     dt(a.availableFromDate, a.availableFromTime, "Available from");
+    if (dataEntry.enabled && !draft && !a.availableFromDate && !a.availableFromTime) e.push("Available from date & time is required");
     if (!draft && (!a.availableFromDate) !== (!a.availableFromTime)) e.push("Available from: both date and time are required");
   }
   if (a.status === "IN_USE") {

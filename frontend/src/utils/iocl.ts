@@ -9,7 +9,10 @@ export interface IoclRow {
   _id: string; txnId: string; txnDate: string; txnTime: string; txnType: string; vehicleNo: string | null; product: string | null; quantity: number | null;
   amount: number | null; fileAmount: number | null; amountCorrected: boolean; odometer: string | null; location: string | null;
   match: { department?: string | null; status: MatchStatus; projectNo: string | null; clientName: string | null; driverName: string | null; driverCode: string | null };
+  settlement?: { paymentNumber: string; state: "INCLUDED" | "EDIT" | "LATE" } | null;
 }
+export const settlementNote = (s: NonNullable<IoclRow["settlement"]>) =>
+  s.state === "INCLUDED" ? `In ${s.paymentNumber}` : s.state === "EDIT" ? `Not in ${s.paymentNumber} yet: edit it to include` : `Uploaded after ${s.paymentNumber}: not included`;
 export interface IoclPage {
   items: IoclRow[]; total: number; page: number; limit: number; products: string[];
   vehicleTotals: { vertical?: string | null; vehicleNo: string; count: number; quantity: number; amount: number; status: MatchStatus }[];

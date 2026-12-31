@@ -3,7 +3,7 @@ import { authenticate, requireRole } from "../middleware/auth.js";
 import { inPaymentWorkspace, inVehicleWorkspace, sharedPayments } from "../middleware/workspace.js";
 import {
   addPaymentReference,
-  approvedForExport, checkAdvanceEligibility, completeBulk, completeSettlement, editFinalSettlement, finalEditContext, getSettlement, listEligibleProjects, listSettlements, paymentsForExport, resubmitSettlement, reviewSettlement, settlementContext,
+  approvedForExport, checkAdvanceEligibility, completeBulk, completeSettlement, editContext, editSettlement, getSettlement, listEligibleProjects, listSettlements, paymentsForExport, resubmitSettlement, reviewSettlement, settlementContext,
   settlementOptions, submitSettlement, viewBudget, viewDriver,
 } from "../services/settlement.service.js";
 import { accountsExport, approvedPaymentRows, driverListRows, driverSalaryPdf, driverSalaryRows, reportWorkbook, settlementDetailWorkbook, vehicleMisRows } from "../services/settlementReports.service.js";
@@ -13,13 +13,15 @@ import { cancelCarryForward, carryForwardsOf, markCarryForward } from "../servic
 import { correctEntry, createHistorical, deleteDraft, listHistorical, submitDraft, updateDraft } from "../services/historicalSuspense.service.js";
 import { listOnRoadVehicles } from "../services/onRoad.service.js";
 import { onRoadWorkbook } from "../services/onRoadExport.service.js";
+import { MAX_PROOF_BYTES, storeUpload } from "../services/storage.service.js";
+import { receiveFile } from "../controllers/vehicle.controller.js";
 import { sendResponse } from "../utils/sendResponse.js";
 import { AppError } from "../utils/AppError.js";
 import { businessAt } from "../utils/businessDate.js";
 
 /**
  * Settlement payments (daily vehicle payments + final driver settlements).
- *   RBP: create / resubmit · RSOM: decide DAILY · RSO: decide FINAL + reports + salary PDF · RSA: edit pending FINAL, queue, export, complete.
+ *   RBP: create / resubmit / edit pending, reports · RSOM: decide DAILY · RSO: decide FINAL + reports + salary PDF · RSA: create / resubmit / edit pending, queue, export, complete.
  */
 const wrap = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
 const q = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -55,14 +57,19 @@ router.get("/options", ALL, wrap(async (_req, res) => void ok(res, "Options fetc
 // ---- RBP: project picker + read-only side panels + submit
 const ENTRY = requireRole("RBP", "RSA"); // the shared Driver Payments module
 router.get("/projects", ENTRY, wrap(async (req, res) => {
-  ok(res, "Eligible projects fetched", await listEligibleProjects({ q: q(req.query.q), projectType: q(req.query.projectType), page: n(req.query.page), limit: n(req.query.limit), replacedDrivers: true, forFinal: req.query.kind === "final", historical: req.query.historical === "true" }));
+  ok(res, "Eligible projects fetched", await listEligibleProjects({ q: q(req.query.q), projectType: q(req.query.projectType), page: n(req.query.page), limit: n(req.query.limit), replacedDrivers: req.query.kind === "final" || req.query.historical === "true", forFinal: req.query.kind === "final", historical: req.query.historical === "true" }));
+}));
+// Bills / proofs of daily payments: images or PDF, kept small on purpose (they stay in the bucket).
+router.post("/attachments", ENTRY, receiveFile, wrap(async (req, res) => {
+  if (req.file && req.file.size > MAX_PROOF_BYTES) throw new AppError("File is too large (maximum 2 MB)", 413);
+  ok(res, "File uploaded successfully", await storeUpload(req.file, "payment-proofs"), 201);
 }));
 // On Road Vehicles tab (RBP + RSA): delivered vehicles still on road; daily payments open the existing entry form below.
 router.get("/on-road", ENTRY, wrap(async (req, res) => {
-  ok(res, "On road vehicles fetched", await listOnRoadVehicles({ q: q(req.query.q), projectType: q(req.query.projectType), project: q(req.query.project), vehicleNo: q(req.query.vehicleNo), driver: q(req.query.driver), location: q(req.query.location), from: q(req.query.from), to: q(req.query.to) }));
+  ok(res, "On road vehicles fetched", await listOnRoadVehicles({ q: q(req.query.q), projectType: q(req.query.projectType), project: q(req.query.project), vehicleNo: q(req.query.vehicleNo), driver: q(req.query.driver), location: q(req.query.location), from: q(req.query.from), to: q(req.query.to), ended: req.query.ended === "true" }));
 }));
 router.get("/on-road/export", ENTRY, wrap(async (req, res) => {
-  sendFile(res, await onRoadWorkbook({ q: q(req.query.q), projectType: q(req.query.projectType), project: q(req.query.project), vehicleNo: q(req.query.vehicleNo), driver: q(req.query.driver), location: q(req.query.location), from: q(req.query.from), to: q(req.query.to) }));
+  sendFile(res, await onRoadWorkbook({ q: q(req.query.q), projectType: q(req.query.projectType), project: q(req.query.project), vehicleNo: q(req.query.vehicleNo), driver: q(req.query.driver), location: q(req.query.location), from: q(req.query.from), to: q(req.query.to), ended: req.query.ended === "true" }));
 }));
 router.get("/projects/:tvId", ENTRY, wrap(async (req, res) => void ok(res, "Project fetched", await settlementContext(String(req.params.tvId), q(req.query.driver)))));
 // Previous Data (historical suspense): RBP and RSA read; only RSA writes.
@@ -137,12 +144,12 @@ const REPORTS: Record<string, (rq: ReturnType<typeof reportQ>) => Promise<unknow
 /** The payment reports cover both workspaces; the vehicle and driver lists show projects of the signed-in one only. */
 const PAYMENT_REPORTS = ["approved-payments", "driver-salary"];
 const reportScope = (req: Request, res: Response, next: NextFunction) => (PAYMENT_REPORTS.includes(String(req.params.kind)) ? sharedPayments(req, res, next) : next());
-router.get("/reports/:kind", requireRole("RSO"), reportScope, wrap(async (req, res) => {
+router.get("/reports/:kind", requireRole("RSO", "RBP"), reportScope, wrap(async (req, res) => {
   const fn = REPORTS[String(req.params.kind)];
   if (!fn) throw new AppError("Unknown report", 404);
   ok(res, "Report fetched", await fn(reportQ(req)));
 }));
-router.get("/reports/:kind/export", requireRole("RSO"), reportScope, wrap(async (req, res) => {
+router.get("/reports/:kind/export", requireRole("RSO", "RBP"), reportScope, wrap(async (req, res) => {
   const r = await reportWorkbook(String(req.params.kind), reportQ(req));
   xlsx(res, r.name, r.buffer);
 }));
@@ -153,7 +160,7 @@ router.get("/:id", ALL, wrap(async (req, res) => {
   if (req.user!.role === "RSOM" && payment.category !== "DAILY") throw new AppError("RSOM can view daily vehicle payments only", 403);
   ok(res, "Payment fetched", payment);
 }));
-router.get("/:id/salary-pdf", requireRole("RSO", "RSA"), wrap(async (req, res) => {
+router.get("/:id/salary-pdf", requireRole("RSO", "RSA", "RBP"), wrap(async (req, res) => {
   const r = await driverSalaryPdf(String(req.params.id));
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="${r.name}"`);
@@ -186,11 +193,11 @@ router.get("/:id/suspense-records-:kind", requireRole("RSO", "RSA"), wrap(async 
   if (kind !== "pdf" && kind !== "excel") throw new AppError("Not found", 404);
   sendFile(res, await settlementSuspenseExport(String(req.params.id), kind));
 }));
-router.get("/:id/edit-context", RSA_ONLY, wrap(async (req, res) => {
-  ok(res, "Settlement fetched for editing", await finalEditContext(String(req.params.id), req.user!));
+router.get("/:id/edit-context", ENTRY, wrap(async (req, res) => {
+  ok(res, "Settlement fetched for editing", await editContext(String(req.params.id), req.user!));
 }));
-router.post("/:id/edit", RSA_ONLY, wrap(async (req, res) => {
-  ok(res, "Settlement updated", await editFinalSettlement(String(req.params.id), req.body ?? {}, req.user!, businessAt(req.body, "Edit")));
+router.post("/:id/edit", ENTRY, wrap(async (req, res) => {
+  ok(res, "Settlement updated", await editSettlement(String(req.params.id), req.body ?? {}, req.user!, businessAt(req.body, "Edit")));
 }));
 router.post("/:id/resubmit", ENTRY, wrap(async (req, res) => {
   ok(res, "Payment resubmitted for approval", await resubmitSettlement(String(req.params.id), req.body ?? {}, req.user!.username, req.body?.comment, req.user!.role as "RBP" | "RSA", undefined, businessAt(req.body, "Resubmission")));

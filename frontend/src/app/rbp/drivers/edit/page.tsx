@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
+import FreshOnLeave from "@/components/ui/FreshOnLeave";
 import DriverFormView from "@/components/DriverFormView";
 import { ErrorState, Skeleton } from "@/components/ui/Ui";
 import { useErrorState, useToast } from "@/context/ToastContext";
@@ -16,7 +17,7 @@ export default function DriverEditPage() {
   return (
     <AppShell role="RBP">
       <Suspense fallback={<Skeleton rows={8} />}>
-        <Loader />
+        <FreshOnLeave><Loader /></FreshOnLeave>
       </Suspense>
     </AppShell>
   );
@@ -25,8 +26,7 @@ export default function DriverEditPage() {
 function Loader() {
   const id = useSearchParams().get("id");
   const res = useApi<Driver>(id ? `/drivers/${id}` : null);
-  // an onboarded driver is edited by RSA only (the server refuses RBP as well); RBP can still onboard a new driver here
-  if (id) return <ErrorState message="Only RSA can edit an onboarded driver. RBP can view the driver details." />;
+  if (id && res.loading) return <Skeleton rows={8} />;
   if (id && (res.error || !res.data)) return <ErrorState message={res.error ?? "Driver not found"} onRetry={res.reload} />;
   return <DriverEditor key={id ?? "new"} driver={res.data} />;
 }

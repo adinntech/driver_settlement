@@ -1,15 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { allowanceText, extraKmError, kmAllowance, kmText, kmUsage, parseKmPerDay } from "../src/utils/kmAllowance";
+import { allowanceText, extraKmText, kmAllowance, kmText, kmUsage, parseKmPerDay } from "../src/utils/kmAllowance";
 import * as server from "../../backend/src/utils/kmAllowance";
 
-test("Extra KM Allotted input (KM per day): required when Yes, > 0, up to 2 decimals, capped", () => {
-  assert.equal(extraKmError("20"), null);
-  assert.equal(extraKmError("12.5"), null);
-  assert.match(extraKmError("")!, /required/);
-  assert.match(extraKmError("  ")!, /required/);
-  for (const bad of ["0", "abc", "1.234", "-3", "1e3"]) assert.match(extraKmError(bad)!, /greater than 0/, bad);
-  assert.match(extraKmError("10001")!, /cannot be more than 10000 KM per day/);
+test("Extra KM shows as Yes / No; a figure saved by an older request is still shown", () => {
+  assert.equal(extraKmText(kmAllowance("90", 10, true, 0)), "Yes");
+  assert.equal(extraKmText(kmAllowance("90", 10, false, 0)), "No");
+  assert.equal(extraKmText(kmAllowance("90", 10, true, 20)), "20 km / day");
 });
 
 test("Yes / No and per-day totals", () => {

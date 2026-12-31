@@ -10,7 +10,7 @@ import {
 } from "../validators/availability.validator.js";
 import { validateAllot, validateChange, validateRelease, validateSchedule, type Schedule } from "../validators/allotment.validator.js";
 import { allocationConflict, availabilityHistory, projectFromTracking, resolveApprovedProject, searchApprovedProjects, type ApprovedProjectFilters } from "./availability.service.js";
-import { CURRENT_ALLOTMENT, dateToIst, holdsDriver, istToDate, logAllotment } from "./allotment.core.js";
+import { assertNotLockedByRsa, lockedByRsa, CURRENT_ALLOTMENT, dateToIst, holdsDriver, istToDate, logAllotment } from "./allotment.core.js";
 import { approvedBudget } from "./budgetEvents.js";
 import {
   allotmentDriverView, driverFields, driverInUseBlock, driverUnavailableReason, releaseAllotmentDriver, reserveDriver, restoreDriver, syncDriverSchedule,
@@ -211,6 +211,7 @@ export async function allotmentDetail(id: string) {
     current: current ? { vehicleNo: current.vehicleNo, vehicleMake: current.vehicleMake, vehicleModel: current.vehicleModel, status: current.status } : null,
     chain: chain.map(withUrls),
     vehicle: vehicle ? { ...vehicle, availabilityStatus: (vehicle as any).availability?.status ?? null } : null,
+    locked: a.status === "ACTIVE" && (await lockedByRsa(a)), // RSA approved, not delivered yet: vehicle and driver cannot be changed
     driver: await allotmentDriverView(a), // null = Driver Not Assigned (vehicle-only and older allotments)
     events,
   };
@@ -380,6 +381,7 @@ export async function changeVehicle(id: string, input: unknown, username: string
   if (old.campaignState === "HALTED") throw new AppError("This campaign is halted: resume it before changing the vehicle", 409);
   if (String(old.vehicle) === d.vehicleId) throw new AppError("Choose a different vehicle as the replacement", 400);
   if (historical) return changeHistoricalVehicle(old, d, username, when);
+  await assertNotLockedByRsa(old);
 
   const repl: any = await Vehicle.findById(d.vehicleId).lean();
   const why = unavailableReason(repl, now);

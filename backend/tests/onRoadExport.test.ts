@@ -128,7 +128,16 @@ test("combined filters + search, and final-settled vehicles are hidden but still
   const roadshow: any = await db.collection("clearances").findOne({ pifNumber: "PIF-00002" });
   await db.collection("trackingprojects").updateOne({ _id: roadshow.project }, { $set: { "details.startDate": "2026-03-01", "details.endDate": "2026-03-10" } });
   await db.collection("trackingprojects").updateOne({ _id: clr.project }, { $set: { "details.fromDate": "2026-05-01", "details.toDate": "2026-05-10" } });
-  const pifs = async (q: string) => (await list(`&${q}`)).items.map((i: any) => i.pifNumber).sort();
+  // both campaigns are over: hidden from the list and the file, counted, and shown on request
+  const running = await list();
+  assert.ok(!running.items.some((i: any) => ["PIF-00002", "PIF-00010"].includes(i.pifNumber)));
+  assert.deepEqual([running.campaignEnded, running.total, running.vehiclesInUse], [2, before.total - 2, before.vehiclesInUse]);
+  assert.equal((await excel()).rows.length, before.total - 2);
+  // extended beyond today through the allotment: running again
+  await db.collection("vehicleallotments").updateOne({ _id: roadshow.allotment }, { $set: { projectEnd: "2999-01-01" } });
+  assert.equal((await list()).campaignEnded, 1);
+  await db.collection("vehicleallotments").updateOne({ _id: roadshow.allotment }, { $unset: { projectEnd: 1 } });
+  const pifs = async (q: string) => (await list(`&ended=true&${q}`)).items.map((i: any) => i.pifNumber).sort();
   assert.deepEqual(await pifs("driver=Driver%202&projectType=ROADSHOW"), ["PIF-00002"]);
   assert.deepEqual(await pifs("vehicleNo=1010"), ["PIF-00010"]);
   assert.deepEqual(await pifs("project=10000010"), ["PIF-00010"]);
@@ -141,7 +150,7 @@ test("combined filters + search, and final-settled vehicles are hidden but still
   const tv = await tvOf("PIF-00010");
   await db.collection("settlementpayments").insertOne({ category: "FINAL", status: "PENDING", trackingVehicle: tv._id, driver: clr.driver, paymentNumber: "DSE-HIDE-1", idempotencyKey: "hide-1", submittedAt: new Date() });
   const after = await list();
-  assert.deepEqual([after.total, after.finalSettled, after.vehiclesInUse], [before.total - 1, 1, before.vehiclesInUse]);
+  assert.deepEqual([after.total, after.finalSettled, after.vehiclesInUse], [before.total - 2, 1, before.vehiclesInUse]); // PIF-00002's campaign is still over
   assert.ok(!after.items.some((i: any) => i.pifNumber === "PIF-00010"));
   assert.equal(await db.collection("clearances").countDocuments({ pifNumber: "PIF-00010" }), 1);
   // a final of another (replaced) driver on the same vehicle does not hide it

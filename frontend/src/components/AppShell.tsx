@@ -27,6 +27,8 @@ export const NAV: Record<RoleKey, { href: string; label: string }[]> = {
     { href: "/rbp/on-road", label: "Vehicle Deliver" },
     { href: "/rbp/on-road-vehicles", label: "On Road Vehicles" },
     { href: "/rbp/payments", label: "Driver Payments" },
+    { href: "/rbp/reports", label: "Reports" },
+    { href: "/rbp/monitoring", label: "Monitoring" },
   ],
   RSOM: [
     { href: "/rsom", label: "Budget Approvals" },

@@ -10,6 +10,7 @@ import { AppError } from "../utils/AppError.js";
 import { unseal } from "../utils/secureField.js";
 import { verticalLabel } from "../utils/vertical.js";
 import { projectContext } from "./rsa.service.js";
+import { ioclFor, ioclSaved, type IoclFuel } from "./iocl.service.js";
 import { advancesFor } from "./suspenseLedger.js";
 import { renderPaymentDetailsExcel } from "./suspenseExcel.js";
 
@@ -17,7 +18,7 @@ import { renderPaymentDetailsExcel } from "./suspenseExcel.js";
  * Suspense records of one driver on one project vehicle, and their "Payment Details" PDF. The rule: an approved or paid Daily
  * Payment counts only once its payment is recorded (completion, entered by RSA), and then for its whole
  * Total Payable: its lines (salary advance, diesel, food, expenses, deductions negative) add up to exactly that, each counted once.
- * Driver advances of the campaign are included as before. The Suspense Amount, the popup and the PDF all come from here.
+ * Driver advances of the campaign are included as before, and so are the driver's fuel sales of the uploaded IOCL statements. The Suspense Amount, the popup and the PDF all come from here.
  * Read-only.
  */
 export interface DetailLine { source: string; date: string; description: string; paise: number; mode: string; paymentDate: string; refDate: string; refNo: string; bank: string; workspace?: string }
@@ -30,7 +31,7 @@ const money = (paise: number) => (paise / 100).toFixed(2);
 const paiseOf = (n: unknown) => Math.round((Number(n) || 0) * 100);
 
 /** One group per saved record (a daily payment, or one advance), oldest first, each with its own total. */
-export function paymentGroups(advances: any[], payments: any[]): DetailGroup[] {
+export function paymentGroups(advances: any[], payments: any[], fuel: IoclFuel["sales"] = []): DetailGroup[] {
   const groups: DetailGroup[] = [];
   const add = (date: string, lines: DetailLine[]) => {
     if (lines.length) groups.push({ date, lines, paise: lines.reduce((s, l) => s + l.paise, 0) });
@@ -57,6 +58,8 @@ export function paymentGroups(advances: any[], payments: any[]): DetailGroup[] {
     for (const e of d.expenses ?? []) line(`${e.optionLabel}${e.description ? ` - ${e.description}` : ""}${e.deduct ? " (deduction)" : ""}`, e.deduct ? -e.amount : e.amount);
     add(date, lines);
   }
+  for (const s of fuel)
+    add(s.txnDate, [{ source: "IOCL Data", date: s.txnDate, description: "Fuel - IOCL CARD", paise: paiseOf(s.amount), mode: "IOCL Card", paymentDate: s.txnDate, refDate: "", refNo: s.txnId, bank: "", workspace: s.workspace }]);
   return groups.sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -135,9 +138,13 @@ export async function appendSettlementSuspense(doc: PDFKit.PDFDocument, id: stri
   return true;
 }
 
-/** The one lookup: records of this driver on this project vehicle only (any allotment of it), each payment once. */
-export async function suspenseFor(trackingVehicle: string, driver: string, campaignFrom: string | null) {
-  const [advances, payments, previous]: any[] = await Promise.all([
+/**
+ * The one lookup: records of this driver on this project vehicle only (any allotment of it), each payment once.
+ * `fuel`: the IOCL sales to count, for a saved settlement its own; without it, those matched now.
+ */
+export async function suspenseFor(trackingVehicle: string, driver: string, campaignFrom: string | null, fuel?: IoclFuel) {
+  const [iocl, advances, payments, previous]: any[] = await Promise.all([
+    fuel ?? ioclFor(trackingVehicle, driver),
     advancesFor(trackingVehicle, driver, campaignFrom),
     SettlementPayment.find({ trackingVehicle, driver, category: "DAILY", status: { $in: ["APPROVED", "COMPLETED"] }, "completion.paymentDate": /\S/ }).sort({ fromDate: 1 }).lean(),
     countedHistorical(trackingVehicle, driver), // Previous Data (latest submitted revision of each entry), counted once
@@ -148,13 +155,14 @@ export async function suspenseFor(trackingVehicle: string, driver: string, campa
     paymentNumber: "Previous Data", fromDate: h.fromDate, data: h.data,
     completion: { paymentDate: h.paymentDate, paymentMode: h.paymentMode, referenceNumber: h.referenceNumber, bankName: h.bankName },
   }));
-  const groups = paymentGroups(advances, [...payments, ...historical]);
+  const groups = paymentGroups(advances, [...payments, ...historical], iocl.sales);
   const lines = groups.flatMap((g) => g.lines);
   return {
     groups,
     advances: (advances as any[]).map((a) => ({ advance: String(a._id), amount: a.finalAdvanceAmount as number })),
     rows: lines.map((l) => ({ source: l.source, date: l.date, description: l.description, amount: l.paise / 100, workspace: l.workspace })),
     total: lines.reduce((s, l) => s + l.paise, 0) / 100,
+    iocl: iocl as IoclFuel,
   };
 }
 
@@ -193,7 +201,7 @@ async function ofSettlement(id: string) {
   const p: any = await SettlementPayment.findById(id).lean();
   if (!p || p.category !== "FINAL") throw new AppError("Final settlement not found", 404);
   const proj: any = await TrackingProject.findById(p.project).lean();
-  return { p, ...(await suspenseFor(String(p.trackingVehicle), String(p.driver), campaignFrom(proj))) };
+  return { p, ...(await suspenseFor(String(p.trackingVehicle), String(p.driver), campaignFrom(proj), await ioclSaved(p.data?.iocl?.txnIds ?? [], p.projectType))) };
 }
 
 export async function settlementSuspense(id: string) {

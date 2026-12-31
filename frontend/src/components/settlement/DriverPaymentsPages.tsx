@@ -6,10 +6,10 @@ import { Suspense, useState } from "react";
 import { useToast } from "@/context/ToastContext";
 import { downloadFile } from "@/services/api";
 import AppShell from "@/components/AppShell";
-import { DailyPaymentForm, FinalSettlementForm, ProjectPicker } from "@/components/settlement/PaymentForms";
+import { DailyPaymentForm, FinalSettlementForm, PaymentEdit, ProjectPicker } from "@/components/settlement/PaymentForms";
 import { PaymentQueue } from "@/components/settlement/PaymentQueue";
 import BulkEntryModal from "@/components/settlement/BulkEntryModal";
-import { EmptyState } from "@/components/ui/Ui";
+import { EmptyState, Skeleton } from "@/components/ui/Ui";
 import { exportQuery, onRoadBase, paymentsBase, type QueueFilters } from "@/utils/settlement";
 
 /**
@@ -53,6 +53,7 @@ export function DriverPaymentsList({ role }: { role: EntryRole }) {
         </div>
         <div className="inline ds-gap">
           <Link href={onRoadBase(role)} className="btn btn-outline">On Road Vehicles</Link>
+          <Link href={`${base}/new?type=daily`} className="btn btn-outline" title="A daily payment missed while the campaign was running">Missed Daily Payment</Link>
           <Link href={`${base}/new?type=daily&historical=true`} className="btn btn-outline">Previous Daily Payment</Link>
           <Link href={`${base}/new?type=final`} className="btn btn-primary">+ Final Driver Settlement</Link>
           {role === "RSA" && <button type="button" className="btn btn-primary" onClick={() => setBulk(true)}>Bulk Entry</button>}
@@ -119,4 +120,19 @@ function FormInner({ kind }: { kind: "daily" | "final" }) {
       {tv && OID.test(tv) ? <Form tv={tv} id={id && OID.test(id) ? id : null} /> : <EmptyState title="No project selected" hint="Go back and select a project vehicle." />}
     </>
   );
+}
+
+/** Edit of a payment that is still pending approval (Daily or Final). */
+export function DriverPaymentsEdit({ role }: { role: EntryRole }) {
+  return (
+    <AppShell role={role}>
+      <Suspense fallback={<Skeleton rows={10} />}>
+        <EditInner />
+      </Suspense>
+    </AppShell>
+  );
+}
+function EditInner() {
+  const id = useSearchParams().get("id");
+  return id && OID.test(id) ? <PaymentEdit key={id} id={id} /> : <p className="muted">Open a payment pending approval and choose Edit.</p>;
 }

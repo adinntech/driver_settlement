@@ -29,5 +29,5 @@ export const create = wrap(async (req, res) => {
 });
 
 export const update = wrap(async (req, res) => {
-  res.status(200).json(sendResponse(true, "Driver updated successfully", await updateDriver(String(req.params.id), req.body ?? {}, req.user!.username)));
+  res.status(200).json(sendResponse(true, "Driver updated successfully", await updateDriver(String(req.params.id), req.body ?? {}, req.user!.username, req.user!.role)));
 });

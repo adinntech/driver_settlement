@@ -60,16 +60,16 @@ test("approval panel shows status and rejection details only: no Submit / Resubm
 });
 
 // ------------------------------------------------------------------ driver details lock
-test("driver form: a saved driver's details are disabled, only bank details stay editable; a new driver is fully editable", () => {
+test("driver form: a saved driver's details are editable, only the bank details are disabled; a new driver is fully editable", () => {
   const f = { ...emptyDriverForm(), driverName: "Murugan K", mobile: "9876543210", driverType: "COMPANY_DRIVER" as const };
   const edit = renderToStaticMarkup(<DriverFormView value={f} onChange={noop} driverNumber="DR-1234" isEdit onSave={noop} onClose={noop} />);
   const disabled = (label: string, html: string) => new RegExp(`aria-label="${label}"[^>]*disabled=""|disabled=""[^>]*aria-label="${label}"`).test(html);
-  for (const l of ["Name", "Address", "Mobile number \\(\\+91\\)", "Licence No", "Licence Type", "Licence Expiry Date", "Salary", "Browse attachment"]) assert.ok(disabled(l, edit), `${l} locked`);
-  for (const l of ["Account Name", "Account No", "IFSC Code", "Bank Name"]) assert.ok(!disabled(l, edit), `${l} editable`);
-  assert.ok(edit.includes("Driver details are locked after saving"));
+  for (const l of ["Name", "Address", "Mobile number \\(\\+91\\)", "Licence No", "Licence Type", "Licence Expiry Date", "Salary", "Browse attachment"]) assert.ok(!disabled(l, edit), `${l} editable`);
+  for (const l of ["Account Name", "Account No", "IFSC Code", "Bank Name"]) assert.ok(disabled(l, edit), `${l} locked`);
+  assert.ok(edit.includes("can be changed by RSA only"));
   const create = renderToStaticMarkup(<DriverFormView value={f} onChange={noop} driverNumber={null} isEdit={false} onSave={noop} onClose={noop} />);
   assert.ok(!create.includes('disabled=""') || !disabled("Name", create));
-  assert.ok(!create.includes("Driver details are locked"));
+  assert.ok(!create.includes("can be changed by RSA only") && !disabled("Bank Name", create));
 });
 
 test("driver form in data entry mode: a saved driver's details are all editable; the Driver No is not an input", () => {
@@ -128,7 +128,7 @@ test("On Road Vehicles: per-role tab and the existing daily payment form (return
 
 test("On Road Vehicles regression: the page loads the list endpoint (no payment id) and each row links by its own project vehicle", () => {
   const page = src("components/OnRoadVehicles.tsx");
-  assert.ok(page.includes("useApi<{ items: OnRoadRow[]; total: number; finalSettled: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`)"));
+  assert.ok(page.includes("useApi<{ items: OnRoadRow[]; total: number; finalSettled: number; campaignEnded?: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`)"));
   assert.ok(!/settlements\/\$\{[^}]*(_id|paymentId|id)\}/.test(page), "never fetches /settlements/:id");
   assert.ok(page.includes("dailyPaymentHref(role, r.trackingVehicle)"));
   assert.ok(page.includes("filterParams(df)") && !page.includes("Previous")); // search and filters go to the server; no pager

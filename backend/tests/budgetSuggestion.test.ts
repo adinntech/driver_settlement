@@ -27,7 +27,7 @@ const request = (projectCode: string, quantities: [string, number][], extra: obj
     },
   }) as Promise<any>;
 };
-const input = (salaryAmount: number) => ({ onRoadDate: todayIst(), completionDate: addDaysYmd(todayIst(), 1), numberOfDays: 2, mileage: 10, salaryAmount });
+const input = (salaryAmount: number) => ({ onRoadDate: todayIst(), completionDate: addDaysYmd(todayIst(), 1), numberOfDays: 2, mileage: 10, estimatedKmPerDay: 50, fuelRate: 100, foodAmount: 100, totalKm: 0, fromLocation: "Chennai", toLocation: "Madurai", salaryAmount });
 const suggestionFor = async (v: any) => (await getVehicleBudget(String(v._id))).suggestion as any;
 
 before(async () => {

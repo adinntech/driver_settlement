@@ -3,6 +3,7 @@ import { SettlementPayment } from "../models/SettlementPayment.js";
 import { SuspenseCarryForward } from "../models/SuspenseCarryForward.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { AppError } from "../utils/AppError.js";
+import { ioclSaved } from "./iocl.service.js";
 import { suspenseFor } from "./paymentDetailsPdf.service.js";
 import { projectContext } from "./rsa.service.js";
 import { withLock } from "./settlement.service.js";
@@ -43,7 +44,7 @@ export async function markCarryForward(tvId: string, username: string, role: str
       $or: [{ status: "PENDING" }, { status: { $in: ["APPROVED", "COMPLETED"] }, "completion.paymentDate": { $not: /\S/ } }],
     }).select("paymentNumber").lean();
     if (unpaid) throw new AppError(`Daily payment ${unpaid.paymentNumber} is not paid yet; complete or reject it first`, 409);
-    const { total, advances } = await suspenseFor(tvId, driver, from);
+    const { total, advances } = await suspenseFor(tvId, driver, from, await ioclSaved([])); // IOCL fuel is no debt: its expense is given only on a settlement
     if (!(total > 0)) throw new AppError("There is no suspense amount to carry forward", 409);
     const doc: any = await SuspenseCarryForward.create({
       project: ctx._raw.project, trackingVehicle: tvId, allotment: ctx._raw.allotment, vehicle: ctx._raw.vehicle, driver,

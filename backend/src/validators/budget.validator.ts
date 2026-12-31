@@ -237,6 +237,22 @@ export function validateBudget(input: unknown, bounds: BudgetDateBounds = {}): {
   return { errors, data };
 }
 
+/**
+ * Fields RBP must fill in: everything except Toll Detail, Others and the comment for RSOM. Dates and days are already required
+ * above. An entered 0 counts as filled for amounts that can really be 0. Mirrored in frontend/src/utils/budgetForm.ts.
+ */
+export function missingBudgetFields(input: unknown, data: Pick<BudgetInput, "sundayHalt" | "fromLocation" | "toLocation">): string[] {
+  const b = (input && typeof input === "object" ? input : {}) as Obj;
+  const errors: string[] = [];
+  for (const [k, label] of [["mileage", "Mileage"], ["estimatedKmPerDay", "Estimated KM per day"], ["fuelRate", "Fuel rate"]])
+    if (isBlank(b[k]) || Number(b[k]) === 0) errors.push(`${label} is required`);
+  for (const [k, label] of [["salaryAmount", "Salary"], ["foodAmount", "Food"], ...(data.sundayHalt ? [["haltFood", "Halt food"]] : []), ["totalKm", "Total km"]])
+    if (isBlank(b[k])) errors.push(`${label} is required`);
+  if (!data.fromLocation) errors.push("From location is required");
+  if (!data.toLocation) errors.push("To location is required");
+  return errors;
+}
+
 /** AUTO = the directory's rate was kept; AUTO_EDITED = a plaza was picked but the rate was changed; MANUAL = no published rate. */
 export const rateSourceOf = (rate: number, fetched: number | null): TollRateSource =>
   fetched === null ? "MANUAL" : fetched === rate ? "AUTO" : "AUTO_EDITED";

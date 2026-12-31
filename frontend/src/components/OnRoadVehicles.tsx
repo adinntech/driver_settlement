@@ -18,7 +18,7 @@ import { downloadFile } from "@/services/api";
 import { formatDate, formatDateTime } from "@/utils/format";
 import { STATUS_LABEL, dailyPaymentHref, paymentsBase, type SettlementStatus } from "@/utils/settlement";
 
-const NO_FILTERS = { q: "", project: "", vehicleNo: "", driver: "", location: "", projectType: "", from: "", to: "" };
+const NO_FILTERS = { q: "", project: "", vehicleNo: "", driver: "", location: "", projectType: "", from: "", to: "", ended: "" };
 
 export interface OnRoadRow {
   deliveredOn?: string | null;
@@ -53,7 +53,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
   // every filter works together with the search; the list is never paged
   const filterParams = (x: typeof f) => new URLSearchParams(Object.entries(x).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]));
   const qs = filterParams(df);
-  const list = useApi<{ items: OnRoadRow[]; total: number; finalSettled: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`);
+  const list = useApi<{ items: OnRoadRow[]; total: number; finalSettled: number; campaignEnded?: number; vehiclesInUse: number }>(`/settlements/on-road?${qs}`);
   const setFilter = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
@@ -93,7 +93,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
       <div className="page-head">
         <div>
           <h1>On Road Vehicles</h1>
-          <p className="muted">Delivered vehicles currently on their project, and historical records. Enter Daily Vehicle Payments here; they go to RSOM for approval as before.</p>
+          <p className="muted">Delivered vehicles whose campaign is running. Enter Daily Vehicle Payments here; they go to RSOM for approval as before.</p>
         </div>
         <div className="inline ds-gap">
           <Link href={paymentsBase(role)} className="btn btn-outline">All Driver Payments</Link>
@@ -104,6 +104,11 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
         <p data-section="vehicles-in-use">
           Total Vehicles In Use: <strong>{list.data.vehiclesInUse}</strong> · Showing <strong>{list.data.total}</strong> vehicle{list.data.total === 1 ? "" : "s"}
           {list.data.finalSettled > 0 && <span className="muted"> ({list.data.finalSettled} final-settled hidden; see Final Settlement)</span>}
+          {!!list.data.campaignEnded && (
+            <span className="muted"> · {list.data.campaignEnded} with an ended campaign {f.ended ? "shown" : "hidden"}{" "}
+              <button type="button" className="link-btn" onClick={() => setFilter("ended", f.ended ? "" : "true")}>{f.ended ? "Hide" : "Show"}</button>
+            </span>
+          )}
         </p>
       )}
       <div className="filters-vehicle rsa-filters" data-section="on-road-filters">
@@ -131,7 +136,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
       ) : list.error || !list.data ? (
         <ErrorState message={list.error ?? "Could not load on road vehicles"} onRetry={list.reload} />
       ) : list.data.items.length === 0 ? (
-        <EmptyState title="No vehicles on road" hint="A vehicle appears here once RSA has approved it and it has been delivered in Vehicle Deliver. Vehicles with a Final Settlement are in the Final Settlement section." />
+        <EmptyState title="No vehicles on road" hint="A vehicle appears here once RSA has approved it and it has been delivered in Vehicle Deliver. Vehicles with a Final Settlement or an ended campaign are not listed; enter their payments in Driver Payments." />
       ) : (
         <div className="card">
           <TableWrap>

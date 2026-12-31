@@ -4,18 +4,23 @@ import { isForeign } from "../utils/workspace.js";
 import ExcelJS from "exceljs";
 import { Driver } from "../models/Driver.js";
 import { IoclTransaction } from "../models/IoclTransaction.js";
+import { SettlementPayment } from "../models/SettlementPayment.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { Vehicle } from "../models/Vehicle.js";
 import { AllotmentEvent, VehicleAllotment } from "../models/VehicleAllotment.js";
 import { AppError } from "../utils/AppError.js";
-import { parseIoclCsv } from "../utils/iocl.js";
+import { ioclSheetToCsv, parseIoclCsv } from "../utils/iocl.js";
+import { splitsCampaign } from "./driverPeriods.js";
 
-/** IOCL Data (RSA): import, list and export of fuel card statements. Reads other records; writes only its own collection. */
+/**
+ * IOCL Data (RSA): import, list and export of fuel card statements. Reads other records; writes only its own collection.
+ * The matched fuel sales are part of the driver's Final Settlement (ioclFor): suspense, and an expense of the same amount.
+ */
 
 export async function importIocl(file: { buffer: Buffer; originalname: string } | undefined, username: string) {
-  if (!file) throw new AppError("Choose the CSV file to upload", 400);
-  if (!/\.csv$/i.test(file.originalname)) throw new AppError("Upload the IOCL statement as a .csv file", 400);
-  const { rows, failed } = parseIoclCsv(file.buffer.toString("utf8"));
+  if (!file) throw new AppError("Choose the file to upload", 400);
+  if (!/\.(csv|xlsx)$/i.test(file.originalname)) throw new AppError("Upload the IOCL statement as an Excel (.xlsx) or .csv file", 400);
+  const { rows, failed } = parseIoclCsv(/\.xlsx$/i.test(file.originalname) ? await ioclSheetToCsv(file.buffer) : file.buffer.toString("utf8"));
   await IoclTransaction.init(); // the unique Txn ID index must exist before the first insert
   let imported = 0, duplicate = 0, corrected = 0;
   for (const row of rows) {
@@ -70,12 +75,13 @@ async function matcher(rows: any[]) {
     Vehicle.find({ vehicleNo: { $in: numbers } }).select("vehicleNo").lean(),
   ]);
   const ids = allotments.map((a) => a._id);
-  const [projects, changes]: any[][] = await Promise.all([
+  const [projects, events]: any[][] = await Promise.all([
     TrackingProject.find({ _id: { $in: allotments.map((a) => a.project) } }).setOptions({ allWorkspaces: true }).lean(),
     AllotmentEvent.find({ allotment: { $in: ids }, action: "DRIVER_CHANGED" }).sort({ createdAt: 1 }).lean(),
   ]);
   const changedAt = (e: any) => new Date(e.details?.changedAt ?? e.createdAt).getTime(); // business date of the change
-  changes.sort((a, b) => changedAt(a) - changedAt(b));
+  // a driver replaced before the vehicle went On Road, or corrected on a past record, never drove it: their fuel is the next driver's
+  const changes = events.filter(splitsCampaign).sort((a, b) => changedAt(a) - changedAt(b));
   const driverIds = [...allotments.map((a) => a.driver), ...changes.map((e) => e.details?.from?.driverId)].filter(Boolean);
   const drivers: any[] = await Driver.find({ _id: { $in: driverIds } }).select("driverNumber driverName mobileDigits").lean();
   const byId = <T extends { _id: unknown }>(list: T[]) => new Map(list.map((x) => [String(x._id), x]));
@@ -83,7 +89,7 @@ async function matcher(rows: any[]) {
   const known = new Set(vehicles.map((v) => v.vehicleNo));
 
   return (row: any) => {
-    const none = (status: MatchStatus) => ({ status, projectNo: null, department: null, clientName: null, projectLocation: null, driverCode: null, driverName: null, driverMobile: null });
+    const none = (status: MatchStatus) => ({ status, projectNo: null, department: null, clientName: null, projectLocation: null, driverCode: null, driverName: null, driverMobile: null, trackingVehicle: null, driverId: null });
     if (!row.vehicleNo) return none("NO_VEHICLE");
     const own = allotments.filter((a) => a.vehicleNo === row.vehicleNo);
     // from the allotment (or the campaign start, for one entered late) until it was released or replaced
@@ -105,6 +111,7 @@ async function matcher(rows: any[]) {
       projectNo: p.projectCode ?? null, department: p.projectType ?? null, clientName: p.clientName ?? null,
       projectLocation: (p.projectType === "ROADSHOW" ? (d.reportingLocations ?? []).join(", ") : d.location) || null,
       driverCode: driver?.driverNumber ?? null, driverName: driver?.driverName ?? null, driverMobile: driver?.mobileDigits ?? null,
+      trackingVehicle: a.trackingVehicle ? String(a.trackingVehicle) : null, driverId: driver ? String(driver._id) : null,
     };
   };
 }
@@ -114,6 +121,47 @@ const visible = (rows: any[], match: (r: any) => { department: string | null }, 
   rows.filter((r) => { const { department } = match(r); return !isForeign(department) && (!asVertical(projectType) || department === projectType); });
 const isSale = (r: { txnType: string }) => r.txnType.toLowerCase() === "sale";
 const paise = (n: number | null | undefined) => Math.round((n ?? 0) * 100);
+
+export interface IoclFuel { txnIds: string[]; amount: number; litres: number; sales: { txnId: string; txnDate: string; amount: number; workspace?: string }[] }
+const fuelOf = (rows: any[], workspace: (r: any) => string | undefined): IoclFuel => ({
+  txnIds: rows.map((r) => r.txnId), amount: rows.reduce((s, r) => s + paise(r.amount), 0) / 100, litres: rows.reduce((s, r) => s + paise(r.quantity), 0) / 100,
+  sales: rows.map((r) => ({ txnId: r.txnId, txnDate: r.txnDate, amount: r.amount, workspace: workspace(r) })),
+});
+
+/**
+ * The fuel sales this driver made on this project vehicle, matched as in the list. A sale already saved on another driver's
+ * settlement (the driver change was entered afterwards) stays there, so it is never charged twice.
+ */
+export async function ioclFor(trackingVehicle: string, driver: string): Promise<IoclFuel> {
+  const numbers = (await VehicleAllotment.find({ trackingVehicle }).setOptions({ allWorkspaces: true }).distinct("vehicleNo")).filter(Boolean);
+  const sales = numbers.length ? (await read({ vehicleNo: { $in: numbers }, amount: { $gt: 0 } })).filter(isSale) : [];
+  if (!sales.length) return fuelOf([], () => undefined);
+  const match = await matcher(sales);
+  const own = sales.filter((r) => { const m = match(r); return m.trackingVehicle === trackingVehicle && m.driverId === driver; });
+  const taken: any[] = await SettlementPayment.find({ category: "FINAL", status: { $ne: "REJECTED" }, "data.iocl.txnIds": { $in: own.map((r) => r.txnId) }, $or: [{ trackingVehicle: { $ne: trackingVehicle } }, { driver: { $ne: driver } }] })
+    .select("data.iocl.txnIds").setOptions({ allWorkspaces: true }).lean();
+  const elsewhere = new Set(taken.flatMap((p) => p.data.iocl.txnIds));
+  return fuelOf(own.filter((r) => !elsewhere.has(r.txnId)), (r) => match(r).department ?? undefined);
+}
+
+/** The sales saved on a settlement: a statement uploaded afterwards does not change it. */
+export async function ioclSaved(txnIds: string[], workspace?: string): Promise<IoclFuel> {
+  return fuelOf(txnIds.length ? await read({ txnId: { $in: txnIds } }) : [], () => workspace);
+}
+
+/** Where each matched sale stands: on the driver's Final Settlement, or uploaded after it was saved. */
+async function withSettlement(items: any[]) {
+  const matched = items.filter((r) => isSale(r) && r.match.status === "MATCHED" && r.amount);
+  const finals: any[] = matched.length ? await SettlementPayment.find({
+    category: "FINAL", status: { $ne: "REJECTED" }, $or: [{ "data.iocl.txnIds": { $in: matched.map((r) => r.txnId) } }, { trackingVehicle: { $in: matched.map((r) => r.match.trackingVehicle) } }],
+  }).select("paymentNumber status trackingVehicle driver data.iocl.txnIds").setOptions({ allWorkspaces: true }).lean() : [];
+  return items.map((r) => {
+    if (!matched.includes(r)) return { ...r, settlement: null };
+    const on = finals.find((p) => p.data?.iocl?.txnIds?.includes(r.txnId));
+    const own = on ?? finals.find((p) => String(p.trackingVehicle) === r.match.trackingVehicle && String(p.driver) === r.match.driverId);
+    return { ...r, settlement: own ? { paymentNumber: own.paymentNumber, state: on ? "INCLUDED" : own.status === "PENDING" ? "EDIT" : "LATE" } : null };
+  });
+}
 
 export async function listIocl(q: IoclQuery) {
   const filter = filterOf(q);
@@ -142,7 +190,7 @@ export async function listIocl(q: IoclQuery) {
   const page = Math.max(q.page ?? 1, 1);
   const products = (await IoclTransaction.distinct("product")).filter(Boolean).sort();
   return {
-    items: [...all].reverse().slice((page - 1) * limit, page * limit), total: all.length, page, limit, products, vehicleTotals,
+    items: await withSettlement([...all].reverse().slice((page - 1) * limit, page * limit)), total: all.length, page, limit, products, vehicleTotals,
     summary: { sales: all.filter(isSale).length, amount: vehicleTotals.reduce((s, t) => s + paise(t.amount), 0) / 100, unmatched: vehicleTotals.filter((t) => t.status !== "MATCHED").length },
   };
 }

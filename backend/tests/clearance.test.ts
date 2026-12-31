@@ -447,9 +447,16 @@ test("resubmit is refused for non-rejected / unknown / inactive allocations; an 
   assert.equal((await rbp(`/${approvedCid}/resubmit`, "POST", {})).status, 409);
   assert.equal((await rbp("/aaaaaaaaaaaaaaaaaaaaaaaa/resubmit", "POST", {})).status, 404);
   assert.equal((await rbp("/bad/resubmit", "POST", {})).status, 400);
-  // change the driver of an APPROVED allocation -> new version waiting for RSA
+  // approved but not delivered: locked, for the driver and for the vehicle; once delivered a change opens a new version waiting for RSA
   const al: any = await VehicleAllotment.findOne({ trackingVehicle: sig.vehicles[6]._id, status: "ACTIVE" }).lean();
   const other = await mkDriver("Post Approval Driver");
+  const early = await call(`/vehicle-allotments/${al._id}/change-driver`, "POST", { driverId: other._id, reason: "Swap" }, (await T()).rbp);
+  assert.equal(early.status, 409);
+  assert.match(early.body.message, /RSA has approved/);
+  const spare: any = await Vehicle.findOne({ "availability.status": "AVAILABLE", status: "ACTIVE" }).lean();
+  if (spare) assert.equal((await call(`/vehicle-allotments/${al._id}/change-vehicle`, "POST", { vehicleId: String(spare._id), reason: "Swap" }, (await T()).rbp)).status, 409);
+  assert.equal((await clr(sig.vehicles[6])).currentVersion, 1); // nothing changed
+  await Clearance.updateOne({ _id: approvedCid }, { $set: { deliveryStatus: "DELIVERED" } });
   assert.equal((await call(`/vehicle-allotments/${al._id}/change-driver`, "POST", { driverId: other._id, reason: "Swap" }, (await T()).rbp)).status, 200);
   const c = await clr(sig.vehicles[6]);
   assert.deepEqual([c.status, c.currentVersion, c.driverName], ["YET_TO_APPROVE", 2, "Post Approval Driver"]);

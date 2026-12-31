@@ -16,8 +16,8 @@ export interface BankVersion {
 const FIELDS: [keyof BankForm, string][] = [["accountName", "Account Name"], ["accountNumber", "Account Number"], ["bankName", "Bank Name"], ["ifscCode", "IFSC"]];
 const show = (v: string | null | undefined) => (v ? v : "—");
 
-/** RSA > Monitoring > Driver Details: the bank details, a versioned Edit and the Version History (old / new values). */
-export default function DriverBankMonitoring({ driverId, bank, onSaved }: { driverId: string; bank: Record<keyof BankForm, string | null>; onSaved?: () => void }) {
+/** Monitoring > Driver Details (RBP: `readOnly`): the bank details, a versioned Edit and the Version History (old / new values). */
+export default function DriverBankMonitoring({ driverId, bank, onSaved, readOnly = false }: { readOnly?: boolean; driverId: string; bank: Record<keyof BankForm, string | null>; onSaved?: () => void }) {
   const toast = useToast();
   const [current, setCurrent] = useState(bank);
   const [editing, setEditing] = useState(false);
@@ -54,7 +54,7 @@ export default function DriverBankMonitoring({ driverId, bank, onSaved }: { driv
         <h3 className="sub">Bank Details</h3>
         <div className="inline row-actions">
           <button type="button" className="btn btn-outline btn-sm" onClick={() => setHistory(!history)} aria-expanded={history}>{history ? "Hide Version History" : "Version History"}</button>
-          {!editing && <button type="button" className="btn btn-outline btn-sm" onClick={() => { setForm(bankFormFrom(current)); setErrors([]); setEditing(true); }}>Edit Bank Details</button>}
+          {!editing && !readOnly && <button type="button" className="btn btn-outline btn-sm" onClick={() => { setForm(bankFormFrom(current)); setErrors([]); setEditing(true); }}>Edit Bank Details</button>}
         </div>
       </div>
       {!editing ? (

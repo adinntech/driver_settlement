@@ -18,6 +18,7 @@ import { assertHaltRules } from "./campaignHalt.core.js";
 import { clipRanges, driverPeriod, summarise, type DriverPeriod } from "./driverPeriods.js";
 import { kmAllowance } from "../utils/kmAllowance.js";
 import { TrackingVehicle } from "../models/TrackingVehicle.js";
+import { ioclFor, type IoclFuel } from "./iocl.service.js";
 import { suspenseFor } from "./paymentDetailsPdf.service.js";
 import { countedHistorical, describeHistorical } from "../models/HistoricalSuspense.js";
 import { SuspenseCarryForward } from "../models/SuspenseCarryForward.js";
@@ -30,14 +31,16 @@ import { notifyRole, notifyUsername } from "./notification.service.js";
 import { checkAdvanceEligibility, listEligibleProjects, projectContext, viewBudget, viewDriver, type EligibleQuery } from "./rsa.service.js";
 import { approvedBudget } from "./budgetEvents.js";
 import { dataEntry } from "../config/dataEntry.js";
+import { parseAttachments } from "../validators/allotment.validator.js";
+import { attachmentUrl, MAX_PROOF_BYTES } from "./storage.service.js";
 import { businessRange } from "../utils/businessDate.js";
 
 /**
  * Daily vehicle payments and final driver settlements.
  * Who does what (enforced here and in the routes):
- *   RBP  submits both categories and resubmits rejected ones
+ *   RBP and RSA  submit both categories, resubmit rejected ones and edit entries that are still pending approval
  *   RSOM approves / rejects DAILY only;  RSO approves / rejects FINAL only (and never edits it)
- *   RSA  edits a FINAL while it is pending approval; sees pending + approved entries, exports approved ones and records the accounts payment reference (-> COMPLETED)
+ *   RSA  sees pending + approved entries, exports approved ones and records the accounts payment reference (-> COMPLETED)
  */
 export const APPROVER: Record<PaymentCategory, RoleKey> = { DAILY: "RSOM", FINAL: "RSO" };
 export const CATEGORY_LABEL: Record<PaymentCategory, string> = { DAILY: "Daily Vehicle Payment", FINAL: "Final Driver Settlement" };
@@ -159,6 +162,7 @@ export async function settlementContext(tvId: string, driverId?: string) {
     campaign: { ...campaignFor(camp, period), jsNumber: ctx.trackupNumber }, // the system-issued Job Sheet No
     bank: { accountName: driver?.accountName ?? null, bankName: driver?.bankName ?? null, ifscCode: driver?.ifscCode ?? null, accountNumber: driver?.accountNumber ?? null },
     existingFinal: existingFinal ? { paymentNumber: existingFinal.paymentNumber, status: existingFinal.status } : null,
+    iocl: ioclTotals(suspense.iocl),
     suspense: { rows: suspense.rows, total: suspense.total }, // every line behind prefill.suspenseAmount
     ...carry,
     dailyReferences: own,
@@ -192,10 +196,12 @@ export async function settlementContext(tvId: string, driverId?: string) {
       estimatedFuel: Number(bd.mileage) ? Math.round((totalKm / Number(bd.mileage)) * 100) / 100 : 0,
       ...(handover?.data?.fuel?.closingKm ? { openingKm: handover.data.fuel.closingKm } : {}),
       perDaySalary: perDay(bd.salaryAmount, bd.salaryUnit, days) || Number(driver?.salary) || 0, perDayFood: perDay(bd.foodAmount, bd.foodUnit, days),
-      driverChangeAmount: driverChange.amount, suspenseAmount: suspense.total,
+      driverChangeAmount: driverChange.amount, suspenseAmount: suspense.total, ioclLitres: suspense.iocl.litres,
     },
   };
 }
+
+const ioclTotals = (f: IoclFuel) => ({ amount: f.amount, litres: f.litres, count: f.txnIds.length });
 
 /** What the Final Settlement form needs about carry forward: the amounts waiting for this driver, and this vehicle's own state. */
 async function carryContext(tvId: string, driver: string, exceptId?: string, before?: string | null) {
@@ -288,26 +294,29 @@ const shape = (p: any) => ({
 });
 export type SettlementView = ReturnType<typeof shape>;
 
+/** Links of the bills attached to a daily payment are rebuilt from storage + key. */
+const withProofUrls = (d: any) => (d?.attachments?.length ? { ...d, attachments: d.attachments.map((x: any) => ({ ...x, url: attachmentUrl(x) })) } : d);
+
 export async function getSettlement(id: string) {
   if (!validId(id)) throw new AppError("Invalid payment id", 400);
   const p: any = await SettlementPayment.findById(id).lean();
   if (!p) throw new AppError("Payment not found", 404);
   const events: any[] = await SettlementPaymentEvent.find({ payment: p._id }).sort({ createdAt: 1, _id: 1 }).lean();
   return {
-    ...shape(p), data: p.data,
+    ...shape(p), data: withProofUrls(p.data),
     suspenseRecoveredBy: p.data?.suspenseExcess > 0 ? (await claimsOf(String(p.driver))).get(String(p._id))?.by ?? [] : [],
     budgetComparison: p.category === "FINAL" ? await budgetComparisonFor(p) : null,
-    versions: p.category === "FINAL" ? versionsOf(events) : [],
+    versions: versionsOf(events),
     history: events.map((e) => ({ action: e.action, version: e.version, fromStatus: e.fromStatus ?? null, toStatus: e.toStatus ?? null, username: e.username, role: e.role, comment: e.comment ?? null, amount: e.amount ?? null, businessOn: e.businessOn ?? null, createdAt: e.createdAt })),
   };
 }
 
 /** Actions that create a version of a payment; each of their events carries that version's full data. */
 const VERSION_ACTIONS = ["SUBMITTED", "RESUBMITTED", "MILEAGE_EDITED", "EDITED"];
-/** The saved versions of a final settlement, oldest first, read from the append-only history (a version's previous data is the one before it). */
+/** The saved versions of a payment, oldest first, read from the append-only history (a version's previous data is the one before it). */
 const versionsOf = (events: any[]) =>
   events.filter((e) => VERSION_ACTIONS.includes(e.action) && e.snapshot)
-    .map((e) => ({ version: e.version, action: e.action, username: e.username, role: e.role, reason: e.comment ?? null, amount: e.amount ?? null, businessOn: e.businessOn ?? null, createdAt: e.createdAt, data: e.snapshot }));
+    .map((e) => ({ version: e.version, action: e.action, username: e.username, role: e.role, reason: e.comment ?? null, amount: e.amount ?? null, businessOn: e.businessOn ?? null, createdAt: e.createdAt, data: withProofUrls(e.snapshot) }));
 
 export interface ListQuery { scope?: string; category?: string; status?: string; q?: string; from?: string; to?: string; projectType?: string; page?: number; limit?: number; sort?: string; dir?: string; approvedOn?: string }
 const SORTS: Record<string, string> = { submittedAt: "submittedAt", amount: "amount", paymentNumber: "paymentNumber", fromDate: "fromDate", status: "status", driverName: "driverName", vehicleNo: "vehicleNo" };
@@ -325,6 +334,9 @@ export function listFilter(q: ListQuery, role: RoleKey) {
   const shared = q.scope === "all" && (role === "RBP" || role === "RSA");
   const queue = shared ? ["PENDING", "APPROVED", "REJECTED", "COMPLETED"] : role === "RSA" ? ["PENDING", "APPROVED"] : ["PENDING", "APPROVED", "REJECTED"];
   if (q.status === "COMPLETED") and.push({ status: "COMPLETED" });
+  // paid, but the UTR / Payment Reference is still blank (RSA adds it to daily payments; the final settlement waits for it)
+  else if (q.status === "REFERENCE_PENDING" && shared)
+    and.push({ category: "DAILY", status: "COMPLETED", "completion.referenceNumber": { $in: [null, ""] }, "paymentReference.number": { $in: [null, ""] } });
   else if (q.status && queue.includes(q.status)) and.push({ status: q.status });
   else and.push({ status: { $in: queue } });
   if (q.projectType === "ROADSHOW" || q.projectType === "SIGNAGE") and.push({ projectType: q.projectType });
@@ -415,11 +427,32 @@ export async function recordPreviousData(h: any, username: string, now = new Dat
   return doc.toObject();
 }
 
-function buildDaily(input: unknown, projectType: string, camp: { fromDate: string | null; toDate: string | null }, previous?: { fromDate?: string; toDate?: string }) {
+/**
+ * The typed reason and the bills of a daily payment. Bulk Payment (`bulk`) needs both for everything except Food. When a saved
+ * payment is corrected or edited, whatever the request leaves out is kept as saved.
+ */
+function dailyProof(input: unknown, data: ReturnType<typeof dailyData>, saved?: any) {
+  const b = (input && typeof input === "object" ? input : {}) as { bulk?: unknown; remark?: unknown; attachments?: unknown };
+  const errors: string[] = [];
+  const bulk = b.bulk === true || saved?.bulk === true;
+  const attachments = b.attachments === undefined ? saved?.attachments ?? [] : parseAttachments(b.attachments, errors);
+  if (b.attachments !== undefined && attachments.some((a: any) => a.size > MAX_PROOF_BYTES || !a.key.includes("/payment-proofs/"))) errors.push("Attachments must be payment bills of at most 2 MB each; upload the file again");
+  const remark = b.remark === undefined ? saved?.remark ?? "" : typeof b.remark === "string" ? b.remark.trim().replace(/\s+/g, " ") : "";
+  if (remark.length > 200 || (remark && !SAFE_TEXT.test(remark))) errors.push("Reason is invalid (max 200 characters)");
+  if (bulk && (data.dieselEntries.length || data.salaryAdvance || data.expenses.length)) {
+    if (!remark) errors.push("Reason is required for every payment except Food");
+    if (!attachments.length) errors.push("An attachment (image or PDF) is required for every payment except Food");
+  }
+  if (errors.length) throw new AppError(errors.join("; "), 400);
+  return { ...(bulk ? { bulk } : {}), ...(remark ? { remark } : {}), ...(attachments.length ? { attachments } : {}) };
+}
+
+function buildDaily(input: unknown, projectType: string, camp: { fromDate: string | null; toDate: string | null }, previous?: { fromDate?: string; toDate?: string; data?: unknown }) {
   const v = validateDailyInput(input, { campaignFrom: camp.fromDate, campaignTo: camp.toDate, previous });
   if (v.errors.length || !v.data) throw new AppError(v.errors.join("; "), 400);
   if (v.data.paymentFor && v.data.paymentFor !== projectType) throw new AppError(`Payment For must be ${projectType === "ROADSHOW" ? "RoadShow" : "Signage"} for this project`, 400);
-  const data = dailyData({ ...v.data, paymentFor: (v.data.paymentFor ?? projectType) as any });
+  const daily = dailyData({ ...v.data, paymentFor: (v.data.paymentFor ?? projectType) as any });
+  const data = { ...daily, ...dailyProof(input, daily, previous?.data) };
   return { data, key: v.data.idempotencyKey, fromDate: v.data.fromDate, toDate: v.data.toDate, amount: data.totalPayable };
 }
 
@@ -444,6 +477,24 @@ function buildFinal(input: unknown, project: ReturnType<typeof campaignOf>, jsNu
   if (period) data.driverPeriod = period.ranges;
   return { data, key: v.data.idempotencyKey, fromDate, toDate, amount: data.netAmount };
 }
+
+/**
+ * The driver's fuel on the uploaded IOCL statements is in the suspense (applySuspense) and here an expense of the same amount, so the
+ * Net does not change. The server adds the row; a typed IOCL fuel row next to it would pay the same fuel to the driver.
+ */
+async function buildFinalWithIocl(input: unknown, project: ReturnType<typeof campaignOf>, jsNumber: string, period: DriverPeriod | null, tvId: string, driver: string) {
+  const fuel = await ioclFor(tvId, driver);
+  if (!fuel.txnIds.length) return buildFinal(input, project, jsNumber, period);
+  const b: any = input && typeof input === "object" ? input : {};
+  const typed: any[] = Array.isArray(b.expenses) ? b.expenses : [];
+  if (typed.some((e) => e?.category === "FUEL" && /iocl/i.test(String(e?.description ?? ""))))
+    throw new AppError(`IOCL card fuel (${fuel.amount}) is added automatically from IOCL Data; remove the IOCL fuel expense entered by hand`, 400);
+  const row = { category: "FUEL", description: IOCL_EXPENSE, quantity: "1", cost: fuel.amount.toFixed(2) };
+  const built = buildFinal({ ...b, expenses: [row, ...typed] }, project, jsNumber, period);
+  built.data.iocl = { txnIds: fuel.txnIds, amount: fuel.amount, litres: fuel.litres };
+  return built;
+}
+const IOCL_EXPENSE = "IOCL CARD";
 
 /**
  * A payment reference identifies one payment of a category: it may not be recorded on another record of that category.
@@ -522,10 +573,11 @@ async function applyDriverChange(data: any, input: unknown, driverId: string, ex
  */
 async function applySuspense(built: { data: any; amount: number }, input: unknown, trackingVehicle: string, driver: string, campaignFrom: string | null, exceptId?: string, before: string | null = campaignFrom) {
   const { data } = built;
-  const { total, advances } = await suspenseFor(trackingVehicle, driver, campaignFrom);
+  const { total, advances, iocl } = await suspenseFor(trackingVehicle, driver, campaignFrom);
   const split = !!data.driverPeriod; // after a driver change, suspense above the salary is carried to the driver's next settlement
   if (Math.round(data.suspenseAmount * 100) !== Math.round(total * 100))
     throw new AppError(`The Suspense Amount for this driver and vehicle is now ${total}; reload the form`, 409);
+  if (!isDeepStrictEqual(data.iocl?.txnIds ?? [], iocl.txnIds)) throw new AppError("The IOCL fuel of this driver and vehicle has changed; reload the form", 409);
   const [sources, historical] = await Promise.all([openSources(driver, exceptId, before), isHistoricalSource(trackingVehicle, driver)]);
   const waiting = sources.reduce((s, x) => s + Math.round(x.amount * 100), 0);
   if (Math.round(Number((input as any)?.carriedAvailable ?? 0) * 100) !== waiting)
@@ -565,13 +617,16 @@ export async function submitSettlement(category: PaymentCategory, tvId: string, 
   const { ctx, camp, refs } = await snapshotRefs(tvId, typeof asked === "string" && asked ? asked : undefined);
   const period = await driverPeriod(tvId, refs.driver, camp);
   assertWorked(period, refs.driverName);
-  const built = category === "DAILY" ? buildDaily(input, ctx.projectType, campaignFor(camp, period)) : buildFinal(input, camp, ctx.trackupNumber, period);
+  const built = category === "DAILY" ? buildDaily(input, ctx.projectType, campaignFor(camp, period)) : await buildFinalWithIocl(input, camp, ctx.trackupNumber, period, tvId, refs.driver);
   await assertHaltRules(tvId, category, built.fromDate, built.toDate);
   const same: any = await SettlementPayment.findOne({ idempotencyKey: built.key }).lean();
   if (same) {
     if (String(same.trackingVehicle) !== tvId || same.category !== category) throw new AppError("This submission key was already used", 409);
     return { payment: await getSettlement(String(same._id)), replay: true };
   }
+  // a changed driver goes to their final settlement (past records typed in as historical still take their old daily payments)
+  if (category === "DAILY" && ctx.replaced && ctx.allotmentStatus !== "HISTORICAL")
+    throw new AppError(`${refs.driverName} was changed on this project vehicle; no more daily payments can be entered for them. Enter their final settlement`, 409);
   const finalLock = category === "FINAL" ? `${refs.allotment}:${refs.driver}` : undefined;
   let saved: any;
   try {
@@ -631,7 +686,7 @@ export async function resubmitSettlement(id: string, input: unknown, username: s
   if (String(ctx._raw.driver) !== String(p.driver) || String(ctx._raw.allotment) !== String(p.allotment))
     throw new AppError("The driver or allotment of this project vehicle has changed since this entry; create a new entry instead", 409);
   const body = { ...(input && typeof input === "object" ? input : {}), idempotencyKey: `resubmit-${id}-${p.version + 1}` };
-  const built = p.category === "DAILY" ? buildDaily(body, p.projectType, campaignFor(camp, period), { fromDate: p.fromDate, toDate: p.toDate }) : buildFinal(body, camp, p.trackupNumber, period);
+  const built = p.category === "DAILY" ? buildDaily(body, p.projectType, campaignFor(camp, period), p) : await buildFinalWithIocl(body, camp, p.trackupNumber, period, String(p.trackingVehicle), String(p.driver));
   await assertHaltRules(String(p.trackingVehicle), p.category, built.fromDate, built.toDate);
   let upd: any;
   try {
@@ -718,22 +773,21 @@ export async function ensureDseNumber(id: string): Promise<number> {
   return ((await SettlementPayment.findById(id).select("dseNumber").lean()) as any).dseNumber; // a parallel request assigned it first
 }
 
-// ------------------------------------------------------------------------------------------------ RSA: edit a pending final settlement
+// ------------------------------------------------------------------------------------------------ RBP / RSA: edit a pending payment
 
-/** The pending final settlement RSA may edit. An approved (or later) one can never be edited; a rejected one is corrected and resubmitted. */
-async function editableFinal(id: string, role: RoleKey): Promise<any> {
-  if (role !== "RSA") throw new AppError("Only RSA can edit a final settlement", 403);
+/** The pending payment RBP or RSA may edit. An approved (or later) one can never be edited; a rejected one is corrected and resubmitted. */
+async function editablePayment(id: string, role: RoleKey): Promise<any> {
+  if (!ENTRY_ROLES.includes(role as EntryRole)) throw new AppError("Only RBP or RSA can edit a payment", 403);
   if (!validId(id)) throw new AppError("Invalid payment id", 400);
   const p: any = await SettlementPayment.findById(id).lean();
   if (!p) throw new AppError("Payment not found", 404);
-  if (p.category !== "FINAL") throw new AppError("Only final settlements can be edited", 409);
-  if (p.status !== "PENDING") throw new AppError(`This settlement is already ${p.status.toLowerCase()}; it cannot be edited`, 409);
+  if (p.status !== "PENDING") throw new AppError(`This ${p.category === "FINAL" ? "settlement" : "payment"} is already ${p.status.toLowerCase()}; it cannot be edited`, 409);
   return p;
 }
 
-/** What the edit form needs, built around the settlement's own driver and vehicle (the vehicle may have moved on since). */
-export async function finalEditContext(id: string, user: { role: RoleKey }) {
-  const p = await editableFinal(id, user.role);
+/** What the edit form needs, built around the payment's own driver and vehicle (the vehicle may have moved on since). */
+export async function editContext(id: string, user: { role: RoleKey }) {
+  const p = await editablePayment(id, user.role);
   const tvId = String(p.trackingVehicle);
   const driver = String(p.driver);
   const camp = campaignOf(await TrackingProject.findById(p.project).lean());
@@ -753,8 +807,10 @@ export async function finalEditContext(id: string, user: { role: RoleKey }) {
       campaign: { ...campaignFor(camp, period), jsNumber: p.trackupNumber },
       bank: shape(p).bank ?? { accountName: null, bankName: null, ifscCode: null, accountNumber: null },
       existingFinal: null,
+      iocl: ioclTotals(suspense.iocl),
       suspense: { rows: suspense.rows, total: suspense.total },
       ...carry,
+      ...(p.category === "DAILY" ? { dailyReferences: await dailyReferences(tvId) } : {}),
       dailyPayments: daily.map((x: any) => ({ paymentNumber: x.paymentNumber, status: x.status, fromDate: x.fromDate, toDate: x.toDate, amount: x.amount, salaryAdvance: x.data?.salaryAdvance ?? 0, diesel: x.data?.dieselTotal ?? 0, food: x.data?.foodAmount ?? 0 })),
       prefill: { suspenseAmount: suspense.total, driverChangeAmount: driverChange.amount },
     },
@@ -762,23 +818,36 @@ export async function finalEditContext(id: string, user: { role: RoleKey }) {
 }
 
 /**
- * RSA edits a pending final settlement. Everything is validated and recalculated as on submission; the status, submitter and
+ * RBP or RSA edits a payment that is still pending approval. Everything is validated and recalculated as on submission; the status, submitter and
  * approval workflow stay as they are. Each edit is a new version in the history, with the reason; earlier versions are never touched.
  * The write is conditional on "still pending, still the version that was edited", so neither another edit nor a decision is overwritten.
  */
-export async function editFinalSettlement(id: string, input: unknown, user: { username: string; role: RoleKey }, on?: Date) {
-  const p = await editableFinal(id, user.role);
+export async function editSettlement(id: string, input: unknown, user: { username: string; role: RoleKey }, on?: Date) {
+  const p = await editablePayment(id, user.role);
   const b = (input && typeof input === "object" ? input : {}) as { reason?: unknown; version?: unknown };
   const reason = typeof b.reason === "string" ? b.reason.trim() : "";
   if (reason.length < 3) throw new AppError("An edit reason is required", 400);
   if (reason.length > 500 || !SAFE_TEXT.test(reason)) throw new AppError("Edit reason is invalid (max 500 characters)", 400);
-  const stale = "This settlement was changed; refresh before editing";
+  const daily = p.category === "DAILY";
+  const tvId = String(p.trackingVehicle);
+  const driver = String(p.driver);
+  const stale = `This ${daily ? "payment" : "settlement"} was changed; refresh before editing`;
   if (Number(b.version) !== p.version) throw new AppError(stale, 409);
   const camp = campaignOf(await TrackingProject.findById(p.project).lean());
-  const built = buildFinal({ ...b, idempotencyKey: `edit-${id}-${p.version + 1}` }, camp, p.trackupNumber, await driverPeriod(String(p.trackingVehicle), String(p.driver), camp));
-  await withLock(payLock("FINAL", String(p.trackingVehicle), String(p.driver)), async () => {
-    await applyDriverChange(built.data, input, String(p.driver), id, p.data?.deductions?.previousSalary);
-    await applySuspense(built, input, String(p.trackingVehicle), String(p.driver), camp.fromDate, id, (await driverPeriod(String(p.trackingVehicle), String(p.driver), camp))?.from ?? camp.fromDate);
+  const period = await driverPeriod(tvId, driver, camp);
+  const body = { ...b, idempotencyKey: `edit-${id}-${p.version + 1}` };
+  const built: { data: any; amount: number; fromDate: string; toDate: string } = daily ? buildDaily(body, p.projectType, campaignFor(camp, period), p) : await buildFinalWithIocl(body, camp, p.trackupNumber, period, tvId, driver);
+  if (daily) await assertHaltRules(tvId, "DAILY", built.fromDate, built.toDate);
+  // a daily payment also waits for a final settlement being checked, exactly as on submission
+  const locked = (fn: () => Promise<void>) => withLock(payLock(p.category, tvId, driver), () => (daily ? referenceGate(tvId, fn) : fn()));
+  await locked(async () => {
+    if (daily) {
+      await assertNotCarried(tvId, driver);
+      await assertNotInPreviousData(tvId, driver, samePayment(built));
+    } else {
+      await applyDriverChange(built.data, input, driver, id, p.data?.deductions?.previousSalary);
+      await applySuspense(built, input, tvId, driver, camp.fromDate, id, period?.from ?? camp.fromDate);
+    }
     const same = (d: any) => JSON.parse(JSON.stringify({ ...d, advanceIds: undefined }));
     if (isDeepStrictEqual(same(built.data), same(p.data))) throw new AppError("No changes to save", 400);
     await inTxn(async (session) => {
@@ -822,7 +891,7 @@ export const approvedForExport = (username: string) => paymentsForExport({ statu
 export interface CompletionInput { referenceNumber?: unknown; referenceDate?: unknown; paymentDate?: unknown; paymentMode?: unknown; bankName?: unknown; transactionDetails?: unknown; remarks?: unknown }
 
 /**
- * The payment Entry popup (RSA, on an approved payment): Payment Mode (Cash / Cheque / DD / ePayment), Payment Date, Mode of Payment (the paying bank, stored as bankName),
+ * The payment Entry popup (RSA, on an approved payment): Payment Mode (Cash / Cheque / DD / ePayment), Payment Date, Bank Name (the paying bank, stored as bankName),
  * Reference Number (mandatory, never blank) and Reference Date. Bank is required except for Cash. Transaction details and remarks
  * remain optional extras. The approved amount and category are never taken from the input.
  */
@@ -847,7 +916,7 @@ export function validateCompletion(b: CompletionInput, approvedAt: Date | null, 
   const paymentMode = typeof b.paymentMode === "string" && (ENTRY_PAYMENT_MODES as readonly string[]).includes(b.paymentMode)
     ? b.paymentMode
     : (errors.push(`Payment mode is required (${ENTRY_PAYMENT_MODES.map((m) => PAYMENT_MODE_LABEL[m]).join(", ")})`), "");
-  const bankName = text(b.bankName, "Mode of Payment", 120, paymentMode !== "CASH");
+  const bankName = text(b.bankName, "Bank Name", 120, paymentMode !== "CASH");
   const transactionDetails = text(b.transactionDetails, "Transaction details", 300, false);
   const remarks = text(b.remarks, "Remarks", 500, false);
   let referenceDate = "";

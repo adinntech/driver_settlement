@@ -5,7 +5,7 @@ import { importHandlers } from "../controllers/import.controller.js";
 import { receiveFile } from "../controllers/vehicle.controller.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 
-// Driver Management: RBP onboards and views; once saved, only RSA can edit a driver. (Licence attachments use the existing POST /api/vehicles/attachments upload.)
+// Driver Management: RBP onboards, views and edits a driver; the bank details of a saved driver are edited by RSA only. (Licence attachments use the existing POST /api/vehicles/attachments upload.)
 const router = Router();
 router.use(authenticate);
 const RBP = requireRole("RBP");
@@ -21,6 +21,6 @@ router.get("/:id/advances", RBP, listAdvances);
 router.post("/:id/advances", RBP, submitAdvance);
 router.get("/:id/advances/:advanceId", RBP, oneAdvance);
 router.get("/:id", RBP, one);
-router.put("/:id", requireRole("RSA"), update);
+router.put("/:id", requireRole("RBP", "RSA"), update);
 
 export default router;

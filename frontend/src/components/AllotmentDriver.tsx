@@ -50,7 +50,8 @@ export function AllotmentDriverSection({ d, onAssign, onChange }: { d: Allotment
       )}
       <div className="inline row-actions" data-section="driver-actions">
         {activeAllotment && (!dr || !dr.active) && onAssign && <button type="button" className="btn btn-primary btn-sm" onClick={onAssign}>Assign Driver</button>}
-        {activeAllotment && dr?.active && onChange && <button type="button" className="btn btn-outline btn-sm" onClick={onChange}>Change Driver</button>}
+        {activeAllotment && dr?.active && onChange && !d.locked && <button type="button" className="btn btn-outline btn-sm" onClick={onChange}>Change Driver</button>}
+        {activeAllotment && dr?.active && onChange && d.locked && <span className="muted">Approved by RSA: the driver can be changed after delivery.</span>}
         {dr && <Link href={`/rbp/drivers/view?id=${dr.driverId}`} className="btn btn-ghost btn-sm">View Driver Details</Link>}
       </div>
     </>

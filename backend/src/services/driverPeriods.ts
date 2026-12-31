@@ -6,7 +6,8 @@ import { excludedHaltRanges, subtractRanges } from "./campaignHalt.core.js";
  * Which days of the campaign each driver of a project vehicle worked, read from the append-only DRIVER_CHANGED events (nothing is
  * stored). On the day of a change the day belongs to the previous driver when they completed it (`completedDay`, the default for
  * changes recorded before the question existed), otherwise to the replacement. A change of a Historical allotment without the answer
- * is a correction of a past record, not a split of the campaign.
+ * is a correction of a past record, not a split of the campaign; neither is a change made before the vehicle ever went On Road
+ * (`beforeDelivery`): that driver never worked, and the driver who starts has the whole campaign.
  */
 export interface DateRange { from: string; to: string }
 export interface DriverPeriod { ranges: DateRange[]; from: string | null; to: string | null; days: number; weekdays: number; sundays: number }
@@ -17,7 +18,7 @@ const add = (d: string, n: number) => new Date(at(d) + n * DAY).toISOString().sl
 const istDay = (d: Date | string) => new Date(new Date(d).getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
-export const splitsCampaign = (e: any) => !e.details?.historical || typeof e.details.completedDay === "boolean";
+export const splitsCampaign = (e: any) => !e.details?.beforeDelivery && (!e.details?.historical || typeof e.details.completedDay === "boolean");
 
 export function splitPeriods(events: any[], from: string, to: string): Map<string, DateRange[]> {
   const out = new Map<string, DateRange[]>();

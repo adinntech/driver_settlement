@@ -139,11 +139,29 @@ const AVAILABLE = { status: "AVAILABLE", availableFromDate: "2026-01-15", availa
 const mk = (over: Record<string, unknown> = {}) => ({ driverName: "Test Driver", driverType: "COMPANY_DRIVER", mobileNumber: String(phone++), availability: AVAILABLE, ...over });
 const att = (name: string) => ({ storage: "local", key: `driver_settlement/vehicles/2026/123e4567-e89b-12d3-a456-426614174000-${name}`, name, size: 1234, mimeType: "application/pdf" });
 
+test("RBP edits every detail of an onboarded driver except the bank details, in production mode too", async () => {
+  const t = await T();
+  const c = (await call("/drivers", "POST", good({ mobileNumber: "9333333331", licenceNumber: "TN0720110000333", availability: AVAILABLE }), t.rbp)).body.data;
+  await production(async () => {
+    const ok = await call(`/drivers/${c._id}`, "PUT", { driverName: "Murugan Edited", mobileNumber: "9333333332", salary: 21000, accountNumber: c.accountNumber, bankName: c.bankName }, t.rbp);
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.deepEqual([ok.body.data.driverName, ok.body.data.salary, ok.body.data.driverNumber], ["Murugan Edited", 21000, c.driverNumber]);
+    for (const over of [{ accountName: "X Y" }, { accountNumber: "111122223333" }, { ifscCode: "HDFC0001234" }, { bankName: "HDFC" }, { bankName: "" }]) {
+      const r = await call(`/drivers/${c._id}`, "PUT", { driverName: "Sneaky", ...over }, t.rbp);
+      assert.equal(r.status, 403, JSON.stringify(over));
+      assert.match(r.body.message, /Only RSA can edit the bank details/);
+    }
+  });
+  const now = (await call(`/drivers/${c._id}`, "GET", undefined, t.rbp)).body.data;
+  assert.deepEqual([now.driverName, now.accountNumber, now.bankName], ["Murugan Edited", c.accountNumber, c.bankName]);
+  await Driver.deleteOne({ _id: c._id }); // the later tests count and reuse drivers
+});
+
 test("access: RBP only; unauthenticated 401, RSOP / RSOM 403; standard envelope", async () => {
   const t = await T();
   for (const [m, p] of [["GET", "/drivers"], ["POST", "/drivers"], ["GET", "/drivers/" + "a".repeat(24)], ["PUT", "/drivers/" + "a".repeat(24)]] as const) {
     assert.equal((await call(p, m)).status, 401, p);
-    for (const tok of (m === "PUT" ? [t.rsop, t.rsom, t.rbp] : [t.rsop, t.rsom])) {
+    for (const tok of [t.rsop, t.rsom]) {
       const r = await call(p, m, m === "POST" || m === "PUT" ? {} : undefined, tok);
       assert.equal(r.status, 403, p);
       assert.deepEqual(Object.keys(r.body).sort(), ["data", "message", "success"]);

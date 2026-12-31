@@ -4,7 +4,7 @@ import { VehicleAllotment } from "../models/VehicleAllotment.js";
 import { istNowAt, istParts } from "../validators/availability.validator.js";
 import { parseAttachments } from "../validators/allotment.validator.js";
 import { driverAvailabilityHistory, storedDriverAvailability } from "./driverAvailability.service.js";
-import { dateToIst, logAllotment } from "./allotment.core.js";
+import { assertNotLockedByRsa, dateToIst, logAllotment, notStartedYet } from "./allotment.core.js";
 import { attachmentUrl, type Attachment } from "./storage.service.js";
 import { AppError } from "../utils/AppError.js";
 import { dataEntry } from "../config/dataEntry.js";
@@ -355,6 +355,8 @@ export async function changeDriver(allotmentId: string, input: unknown, username
   if (fromHalt && !halted) throw new AppError("This campaign is not halted", 409);
   if (!a.activeDriver && !halted) throw new AppError("No driver is assigned to this allotment; use Assign Driver", 409);
   if (String(a.activeDriver ?? a.driver) === v.data.driverId) throw new AppError("Choose a different driver as the replacement", 400);
+  if (!halted) await assertNotLockedByRsa(a);
+  const beforeDelivery = await notStartedYet(a.trackingVehicle);
   const d: any = await Driver.findById(v.data.driverId).lean();
   const why = driverUnavailableReason(d, now);
   if (why) throw new AppError(why, d ? 409 : 404);
@@ -385,7 +387,7 @@ export async function changeDriver(allotmentId: string, input: unknown, username
   if (a.activeDriver) await releaseDriverNow(a.activeDriver, a._id, { username, reason, at: when, auto: false }); // the previous driver is Available Now again
   await logAllotment(a._id, "DRIVER_CHANGED", username, {
     from: eventDriver(a), to: eventDriver(d), vehicleNo: a.vehicleNo, reason: v.data.reason, remarks: v.data.remarks, attachments: v.data.attachments, changedAt: when,
-    travelAmountDeduction: v.data.travelAmountDeduction, completedDay: v.data.completedDay ?? true, fromBank: bankSnapshot(oldBank), toBank: bankSnapshot(newBank),
+    travelAmountDeduction: v.data.travelAmountDeduction, completedDay: v.data.completedDay ?? true, ...(beforeDelivery ? { beforeDelivery } : {}), fromBank: bankSnapshot(oldBank), toBank: bankSnapshot(newBank),
   });
   const rows = driverRows(d.availability, driverInUseBlock(a, a._id), d._id, username, `Assigned as replacement for ${a.driverNumber} on vehicle ${a.vehicleNo}: ${v.data.reason}`);
   if (rows.length) await DriverHistory.insertMany(rows);

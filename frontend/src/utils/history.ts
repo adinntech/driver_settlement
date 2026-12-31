@@ -6,6 +6,30 @@ const time = (iso: string | undefined | null): number => {
   return Number.isNaN(t) ? 0 : t;
 };
 
+/** History actions that change the record itself; the others only move its availability. */
+const DETAIL_ACTIONS = [
+  "CREATED", "UPDATED", "BANK_UPDATED", "DRAFT_SAVED", "DRAFT_CONVERTED", "FC_UPDATED", "INSURANCE_UPDATED", "RTO_UPDATED", "POLICE_UPDATED", "PERMIT_UPDATED", "MAINTENANCE_UPDATED",
+];
+
+/**
+ * Version numbers of a driver's or vehicle's edits, by history row id: 1 = the original record, then one more per save. One save of a
+ * vehicle writes a row per section, so rows of the same user within a second share a version. When the creation was not recorded
+ * (older data) the first edit is version 2.
+ */
+export function detailVersions(rows: { _id: string; action: string; username: string; createdAt: string; changes: { field: string }[] }[]): { of: Map<string, number>; latest: number } {
+  const edits = rows
+    .filter((r) => DETAIL_ACTIONS.includes(r.action) || (r.action === "STATUS_CHANGED" && r.changes.some((c) => c.field === "status")))
+    .sort((a, b) => time(a.createdAt) - time(b.createdAt) || (a._id < b._id ? -1 : 1));
+  const of = new Map<string, number>();
+  let latest = ["CREATED", "DRAFT_SAVED"].includes(edits[0]?.action) ? 0 : 1; // a vehicle may start as a draft
+  edits.forEach((r, i) => {
+    const prev = edits[i - 1];
+    if (!prev || prev.action === "CREATED" || prev.username !== r.username || time(r.createdAt) - time(prev.createdAt) > 1000) latest++;
+    of.set(r._id, latest);
+  });
+  return { of, latest };
+}
+
 /** Latest first, by the real creation timestamp; version number only breaks ties. */
 export const sortVersionsDesc = (versions: BudgetVersion[]): BudgetVersion[] =>
   [...versions].sort((a, b) => time(b.createdAt) - time(a.createdAt) || b.version - a.version);

@@ -117,7 +117,10 @@ function RejectDialog({ d, onClose, onDone }: { d: ClearanceDetail; onClose: () 
   );
 }
 
-/** RBP: change the vehicle / driver of a rejected allocation here (the existing allotment forms), then resubmit as a new version. */
+/**
+ * RBP: change the vehicle / driver here (the existing allotment forms) while RSA has not approved them. A waiting allocation is
+ * updated in place for RSA; a rejected one is then resubmitted as a new version. Once approved nothing can be changed here.
+ */
 export function RbpActions({ d, onDone }: { d: ClearanceDetail; onDone: () => void }) {
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
@@ -125,7 +128,8 @@ export function RbpActions({ d, onDone }: { d: ClearanceDetail; onDone: () => vo
   const [busy, setBusy] = useState(false);
   const [, setError] = useErrorState<string | null>(null);
   const when = useActionDate("Resubmission");
-  if (d.status !== "REJECTED") return null;
+  if (d.status === "APPROVED") return null;
+  const waiting = d.status === "YET_TO_APPROVE";
   async function go() {
     if (when.error) return setError(when.error);
     setBusy(true);
@@ -143,9 +147,9 @@ export function RbpActions({ d, onDone }: { d: ClearanceDetail; onDone: () => vo
   }
   return (
     <section className="card cl-section" data-section="corrective-actions">
-      <h3>Corrective Actions</h3>
-      <p className="muted">Change the vehicle or driver if needed, then resubmit. The rejected version stays in the history.</p>
-      {d.changedSinceSubmission && d.current && <div className="cl-flag warn">The allocation was changed after the rejection: now {d.current.vehicleNo} · {d.current.driverNumber} {d.current.driverName}.</div>}
+      <h3>{waiting ? "Change Vehicle or Driver" : "Corrective Actions"}</h3>
+      <p className="muted">{waiting ? "The vehicle and driver can be changed until RSA approves them. RSA then reviews the changed allocation." : "Change the vehicle or driver if needed, then resubmit. The rejected version stays in the history."}</p>
+      {!waiting && d.changedSinceSubmission && d.current && <div className="cl-flag warn">The allocation was changed after the rejection: now {d.current.vehicleNo} · {d.current.driverNumber} {d.current.driverName}.</div>}
       {!d.allocationActive && <div className="cl-flag bad" role="alert">No active vehicle and driver allocation exists; allot a vehicle and driver before resubmitting.</div>}
       <div className="actions-row">
         {d.current ? (
@@ -156,7 +160,7 @@ export function RbpActions({ d, onDone }: { d: ClearanceDetail; onDone: () => vo
         ) : (
           <Link className="btn btn-outline" href="/rbp/vehicles/allotment">Allot Vehicle</Link>
         )}
-        <button className="btn btn-primary" disabled={!d.canResubmit} onClick={() => setConfirm(true)}>Resubmit for RSA Approval</button>
+        {!waiting && <button className="btn btn-primary" disabled={!d.canResubmit} onClick={() => setConfirm(true)}>Resubmit for RSA Approval</button>}
       </div>
       {correct && d.current && (
         <CorrectAllotment kind={correct} allotmentId={d.current.allotmentId} projectCode={d.projectCode} onClose={() => setCorrect(null)} onDone={() => { setCorrect(null); onDone(); }} />

@@ -8,6 +8,7 @@ import { verticalLabel } from "../utils/vertical.js";
 import { SettlementPayment } from "../models/SettlementPayment.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { projectContext } from "./rsa.service.js";
+import { ioclSaved } from "./iocl.service.js";
 import { paymentDetailsExcel, settlementDetailsExcel, suspenseFor } from "./paymentDetailsPdf.service.js";
 
 /**
@@ -164,7 +165,7 @@ async function ofSettlement(id: string) {
   const p: any = await SettlementPayment.findById(id).lean();
   if (!p || p.category !== "FINAL") throw new AppError("Final settlement not found", 404);
   const proj: any = await TrackingProject.findById(p.project).lean();
-  const { rows, total } = await suspenseFor(String(p.trackingVehicle), String(p.driver), campaignFrom(proj));
+  const { rows, total } = await suspenseFor(String(p.trackingVehicle), String(p.driver), campaignFrom(proj), await ioclSaved(p.data?.iocl?.txnIds ?? [], p.projectType));
   const client = p.clientName ?? "";
   const head: SuspenseHead = {
     client, vertical: verticalLabel(p.projectType) ?? "", project: projectName(proj, client, p.trackupNumber ?? ""), projectCode: proj?.projectCode ?? "", trackup: p.trackupNumber ?? "",

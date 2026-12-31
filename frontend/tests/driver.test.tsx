@@ -12,7 +12,8 @@ import {
 
 const noop = () => {};
 const ok = (over: Partial<DriverFormState> = {}): DriverFormState => ({
-  ...emptyDriverForm(), driverName: "Murugan K", driverType: "COMPANY_DRIVER", mobile: "9876543210", ...over,
+  ...emptyDriverForm(), driverName: "Murugan K", driverType: "COMPANY_DRIVER", mobile: "9876543210",
+  availability: { ...emptyDriverForm().availability, availableFromDate: "2026-12-01" }, ...over,
 });
 const render = (f: DriverFormState, driverNumber: string | null = null, isEdit = false) =>
   renderToStaticMarkup(<DriverFormView value={f} onChange={noop} driverNumber={driverNumber} isEdit={isEdit} onSave={noop} onClose={noop} />);

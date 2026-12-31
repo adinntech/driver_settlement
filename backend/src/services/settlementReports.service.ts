@@ -34,7 +34,7 @@ const payRef = (p: any) => {
 };
 const REF_COLS: Col[] = [
   { header: "Ref. No.", key: "referenceNumber", width: 20 }, { header: "Ref. Date", key: "referenceDate" }, { header: "Pay. Date", key: "paymentDate" },
-  { header: "Payment Mode", key: "paymentMode", width: 14 }, { header: "Mode of Payment", key: "paymentBank", width: 20 },
+  { header: "Payment Mode", key: "paymentMode", width: 14 }, { header: "Bank Name", key: "paymentBank", width: 20 },
 ];
 
 /** The full account number saved (encrypted) on the payment; blank when it cannot be read, never the masked form. */
@@ -409,6 +409,8 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
   if (km && km.totalAllowedKm !== null && km.totalAllowedKm !== undefined) {
     lv("Regular / Extra KM/day", `${plain(km.kmPerDay)} + ${plain(km.extraKmAllotted)} = ${plain(km.allowedKmPerDay ?? Number(km.kmPerDay) + Number(km.extraKmAllotted))} KM/day`, 299, 190, 387, 170);
     lv("Actual / Excess KM", `${plain(km.actualKm)} / ${plain(km.excessKm)}`, 299, 203, 387, 170);
+  } else if (km?.excessKmTyped) { // no allowance to compare with: only the Excess KM typed on the form
+    lv("Actual / Excess KM", `${plain(km.actualKm)} / ${plain(km.excessKm)}`, 299, 203, 387, 170);
   }
 
   // ---- ON-ROAD EXPENSES bar
@@ -497,7 +499,7 @@ export async function driverSalaryPdf(id: string): Promise<{ name: string; buffe
   doc.rect(52, by, 497, 13).fill(GREY);
   const bc = [52, 130, 245, 352, 478, 549];
   const bank = [p.driverNumber ?? "", p.bank?.accountName || p.driverName || "", fullAccount(p), p.bank?.bankName ?? "", p.bank?.ifscCode ?? ""];
-  ["Driver Code", "Driver Name", "Account No", "Bank", "IFC Code"].forEach((h, i) => {
+  ["Driver Code", "Driver Name", "Account No", "Bank", "IFSC Code"].forEach((h, i) => {
     txt(h, bc[i], by + 3.5, { bold: true, w: bc[i + 1] - bc[i], align: "center" });
     txt(fit(String(bank[i]).toUpperCase(), bc[i + 1] - bc[i] - 4, true), bc[i], by + 18, { bold: true, w: bc[i + 1] - bc[i], align: "center" });
   });

@@ -14,9 +14,9 @@ import { request } from "@/services/api";
 import type { Project, ProjectType } from "@/types/domain";
 import { countDays, formatDate } from "@/utils/format";
 import { earlierOf, earliestStartYmd, inYmdRange, isYmd, isSunday, keepInRange, laterOf, startDateError, sundayHaltError, todayIst } from "@/utils/dates";
-import { DecimalInput, PhoneInput } from "@/components/ui/Inputs";
+import { PhoneInput } from "@/components/ui/Inputs";
 import { isValidPhone, toFullPhone } from "@/utils/phone";
-import { allowanceText, extraKmError, kmAllowance, parseKmPerDay } from "@/utils/kmAllowance";
+import { allowanceText, kmAllowance, parseKmPerDay } from "@/utils/kmAllowance";
 import { projectCodeError } from "@/utils/projectCode";
 import { CityInput, StateInput } from "@/components/ui/PlaceInput";
 import { citiesFor, cityFits, findState, pickedFromList, stateCodeFor } from "@/utils/indiaLocations";
@@ -270,10 +270,6 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
   const campStart = isYmd(f.startDate) ? f.startDate : undefined;
   const campEnd = isYmd(f.endDate) ? f.endDate : undefined;
   const extraYes = f.extraKmAllowed === "YES";
-  const setExtraAllowed = (v: string) => {
-    set("extraKmAllowed", v);
-    if (v !== "YES") set("extraKmAllotted", ""); // No -> the field is hidden and the value is 0 (the server stores 0)
-  };
   // a new state refreshes the city list and drops chosen cities that belong to another listed state
   const setState = (v: string) => {
     set("stateCode", stateCodeFor(v, f.state, f.stateCode ?? ""));
@@ -291,7 +287,7 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
     () => (f.startDate && f.endDate ? countDays(f.startDate, f.endDate, f.sundayHalt === "YES") : 0),
     [f.startDate, f.endDate, f.sundayHalt],
   );
-  const allowance = kmAllowance(f.kmAllotted, days, extraYes, f.extraKmAllotted);
+  const allowance = kmAllowance(f.kmAllotted, days, extraYes, 0); // how much extra is not known yet: the excess is entered in the final settlement
   const halt = f.sundayHalt === "YES";
   const noSunday = halt ? isSunday : undefined;
   const endSunday = sundayHaltError(f.endDate ?? "", "End date", halt);
@@ -340,8 +336,6 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
       if (f.contactNumber && !isValidPhone(f.contactNumber)) e.push("Contact number must be a valid 10-digit mobile number");
       if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) e.push("Email is invalid");
       if (extraYes) {
-        const x = extraKmError(f.extraKmAllotted ?? "");
-        if (x) e.push(x);
         if (parseKmPerDay(f.kmAllotted) === null) e.push("KM Allotted (KM per day) is required as a number when Extra KM Allowed is Yes");
       }
     }
@@ -361,10 +355,9 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
       setConfirm(false);
       return;
     }
-    const { extraKmAllotted, ...rest } = clean(f);
+    const rest = clean(f);
     const err = await submit({
       ...rest, ...(rest.state ? { state: findState(rest.state)?.name ?? rest.state.trim() } : {}), contactNumber: toFullPhone(f.contactNumber ?? "") || undefined, numberOfVans: Number(f.numberOfVans), vehicleTypes: types.list, reportingLocations: Array.from(new Set(vLocs)), vehicleLocations: vLocs,
-      ...(extraYes ? { extraKmAllotted: Number(extraKmAllotted) } : {}), // No -> not sent; the server stores 0
     });
     setConfirm(false);
     if (err) setErrors([err]);
@@ -414,13 +407,8 @@ function RoadshowForm({ onReset }: { onReset: () => void }) {
           <Field label="Email"><input type="email" {...bind("email")} /></Field>
           <Field label="Address"><input {...bind("address")} /></Field>
           <Field label={`KM Allotted${extraYes ? " *" : ""}`} hint="KM per day"><input {...bind("kmAllotted")} placeholder="60 KM per day" /></Field>
-          <Field label="Extra KM Allowed"><YesNo value={f.extraKmAllowed} onChange={setExtraAllowed} /></Field>
-          {extraYes && (
-            <Field label="Extra KM Allotted *" hint="Extra KM per day, added to the KM Allotted per day">
-              <DecimalInput value={f.extraKmAllotted ?? ""} onChange={(v) => set("extraKmAllotted", v)} placeholder="20" aria-label="Extra KM Allotted" />
-            </Field>
-          )}
-          <Field label="Total Allowed KM / Day" hint={extraYes ? "KM Allotted + Extra KM, per day" : "KM Allotted per day"}>
+          <Field label="Extra KM Allowed"><YesNo value={f.extraKmAllowed} onChange={(v) => set("extraKmAllowed", v)} /></Field>
+          <Field label="Total Allowed KM / Day" hint="KM Allotted per day">
             <input value={allowance.allowedKmPerDay === null ? "" : `${allowance.allowedKmPerDay} km/day`} readOnly aria-label="Total Allowed KM per day" />
           </Field>
           <Field label="Campaign Total Allowed KM" hint="Total Allowed KM / day x campaign days">

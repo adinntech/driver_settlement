@@ -4,7 +4,7 @@ import { Budget, BudgetVersion } from "../models/Budget.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { TrackingProject } from "../models/TrackingProject.js";
-import { budgetTotal, diffBudget, rateSourceOf, toStored, validateBudget, type BudgetInput } from "../validators/budget.validator.js";
+import { budgetTotal, diffBudget, missingBudgetFields, rateSourceOf, toStored, validateBudget, type BudgetInput } from "../validators/budget.validator.js";
 import { tollDirectory } from "./toll.service.js";
 import { announceSelfCorrection } from "./approval.service.js";
 import { recordEvent, statusOf } from "./budgetEvents.js";
@@ -129,8 +129,9 @@ export async function markRejectionViewed(budgetId: string, version: unknown) {
 export async function createBudget(vehicleId: string, input: unknown, username: string, on?: Date) {
   const { vehicle, project, context } = await contextFor(vehicleId);
   const v = validateBudget(input, { campaignFrom: context.campaignFrom, campaignTo: context.campaignTo });
-  if (v.errors.length) throw new AppError(v.errors.join("; "), 400);
   if (context.toLocation) v.data.toLocation = context.toLocation; // the vehicle's reporting location, never taken from the browser
+  v.errors.push(...missingBudgetFields(input, v.data));
+  if (v.errors.length) throw new AppError(v.errors.join("; "), 400);
   await verifyTollPlazas(v.data);
   const total = budgetTotal(v.data);
 
@@ -195,8 +196,9 @@ export async function updateBudget(budgetId: string, input: unknown, username: s
     campaignTo: context.campaignTo,
     previous: { onRoadDate: (existing.data as Record<string, unknown> | undefined)?.onRoadDate, completionDate: (existing.data as Record<string, unknown> | undefined)?.completionDate },
   });
-  if (v.errors.length) throw new AppError(v.errors.join("; "), 400);
   if (context.toLocation) v.data.toLocation = context.toLocation;
+  v.errors.push(...missingBudgetFields(input, v.data));
+  if (v.errors.length) throw new AppError(v.errors.join("; "), 400);
   await verifyTollPlazas(v.data);
 
   const changes = diffBudget(existing.data as Record<string, unknown>, v.data);

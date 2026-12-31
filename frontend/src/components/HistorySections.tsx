@@ -31,6 +31,10 @@ const Meta = ({ label, children }: { label: string; children: ReactNode }) => (
   <span className="hist-meta"><small>{label}</small><strong>{children}</strong></span>
 );
 
+/** Version of a driver / vehicle edit, worded as in the payment version history. */
+export const VersionTag = ({ version, latest }: { version?: number; latest: number }) =>
+  version ? <><strong>Version {version}</strong> <span className={`badge${version === latest ? " badge-created" : ""}`}>{version === latest ? "Current" : "Previous"}</span></> : null;
+
 // ------------------------------------------------------------------ date & time summary
 export function ActivitySummary({ activity, role }: { activity: Activity | null; role: "RBP" | "RSOM" }) {
   if (!activity) return null;

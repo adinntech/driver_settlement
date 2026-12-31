@@ -7,7 +7,7 @@ import { driverPaymentHistory } from "../services/paymentHistory.service.js";
 import { sharedPayments } from "../middleware/workspace.js";
 import { sendResponse } from "../utils/sendResponse.js";
 
-// RSA Monitoring: read-only, except RSA's versioned edit of a driver's bank details.
+// Monitoring (RSA and RBP): read-only, except RSA's versioned edit of a driver's bank details.
 const wrap = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
 const q = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 const n = (v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? Number(v) : undefined);
@@ -23,7 +23,7 @@ const xlsx = async (res: Response, file: ReturnType<typeof outstandingExport>) =
 };
 
 const router = Router();
-router.use(authenticate, requireRole("RSA"), sharedPayments); // a driver's campaigns and payments of both workspaces
+router.use(authenticate, requireRole("RSA", "RBP"), sharedPayments); // a driver's campaigns and payments of both workspaces
 router.get("/export", wrap(async (req, res) => xlsx(res, outstandingExport(query(req)))));
 router.get("/drivers/:id/export", wrap(async (req, res) => xlsx(res, outstandingExport(query(req), String(req.params.id)))));
 router.get("/payments/export", wrap(async (_req, res) => xlsx(res, paymentHistoryExport())));
@@ -33,6 +33,6 @@ router.get("/vehicles", wrap(async (req, res) => void ok(res, "Vehicles fetched"
 router.get("/drivers", wrap(async (req, res) => void ok(res, "Drivers fetched", await monitoringDrivers(query(req)))));
 router.get("/drivers/:id", wrap(async (req, res) => void ok(res, "Driver history fetched", await monitoringDriver(String(req.params.id), query(req)))));
 router.get("/drivers/:id/bank-versions", wrap(async (req, res) => void ok(res, "Bank versions fetched", await bankVersions(String(req.params.id)))));
-router.put("/drivers/:id/bank", wrap(async (req, res) => void ok(res, "Bank details updated", await rsaUpdateDriverBank(String(req.params.id), req.body ?? {}, req.user!.username))));
+router.put("/drivers/:id/bank", requireRole("RSA"), wrap(async (req, res) => void ok(res, "Bank details updated", await rsaUpdateDriverBank(String(req.params.id), req.body ?? {}, req.user!.username))));
 
 export default router;

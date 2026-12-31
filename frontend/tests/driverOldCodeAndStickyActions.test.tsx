@@ -14,7 +14,7 @@ test("Driver Add form has an optional Old Driver Code that is sent, restored and
   const f = { ...emptyDriverForm(), driverName: "Murugan K", driverType: "COMPANY_DRIVER" as const, mobile: "9876543210" };
   const html = renderToStaticMarkup(<DriverFormView value={f} onChange={noop} driverNumber={null} isEdit={false} onSave={noop} onClose={noop} />);
   assert.ok(html.includes('aria-label="Old Driver Code"'));
-  assert.deepEqual(validateDriverForm(f), [], "blank Old Driver Code is allowed");
+  assert.deepEqual(validateDriverForm({ ...f, availability: { ...f.availability, availableFromDate: "2026-12-01" } }), [], "blank Old Driver Code is allowed");
   assert.equal(toDriverPayload({ ...f, oldDriverCode: " OLD-1021 " }, false).oldDriverCode, "OLD-1021");
   assert.equal(fromDriver({ oldDriverCode: "OLD-7" }).oldDriverCode, "OLD-7");
   assert.equal(fromDriver({}).oldDriverCode, "");
@@ -35,7 +35,7 @@ test("vehicle form file no longer has a Type field", () => {
 // Tables whose last column holds row actions stay pinned to the right while the other columns scroll underneath.
 const STICKY_TABLES = [
   "app/rbp/vehicles/allotment/page.tsx", "app/rbp/vehicles/allotment-history/page.tsx", "app/rbp/vehicles/page.tsx", "app/rsom/page.tsx", "app/rsop/page.tsx",
-  "app/rso/reports/page.tsx", "components/DriverList.tsx", "components/Monitoring.tsx", "components/OnRoadVehicles.tsx", "components/RsaPayment.tsx",
+  "components/Reports.tsx", "components/DriverList.tsx", "components/Monitoring.tsx", "components/OnRoadVehicles.tsx", "components/RsaPayment.tsx",
   "components/DriverAdvance.tsx", "components/Clearance.tsx", "components/RsaDashboard.tsx", "components/RsaHistory.tsx", "components/settlement/PaymentQueue.tsx",
 ];
 

@@ -123,12 +123,12 @@ export function validateTracking(projectType: unknown, input: unknown, opts: Tra
     if (b.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str(b.email))) errors.push("Email is invalid");
     if (isDate(b.startDate) && isDate(b.endDate) && yesNo(b.sundayHalt))
       details.numberOfDays = countDays(String(b.startDate), String(b.endDate), b.sundayHalt === "YES");
-    // Extra KM: an extra daily allowance (KM per day), entered only when Extra KM Allowed = YES (otherwise always 0).
-    if (b.extraKmAllowed === "YES") {
+    // Extra KM is a Yes / No only: how far it will be is not known yet, so the excess is typed in the final settlement.
+    // A figure (KM per day) is still accepted from older clients, only when Extra KM Allowed = YES (otherwise always 0).
+    if (b.extraKmAllowed === "YES" && b.extraKmAllotted !== undefined && b.extraKmAllotted !== null && b.extraKmAllotted !== "") {
       const raw = b.extraKmAllotted;
       const n = typeof raw === "number" ? raw : typeof raw === "string" && /^\d+(\.\d{1,2})?$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
-      if (raw === undefined || raw === null || raw === "") errors.push("Extra KM Allotted is required when Extra KM Allowed is Yes");
-      else if (!Number.isFinite(n) || n <= 0 || Math.abs(Math.round(n * 100) - n * 100) > 1e-6) errors.push("Extra KM Allotted must be a number greater than 0 (up to 2 decimals)");
+      if (!Number.isFinite(n) || n <= 0 || Math.abs(Math.round(n * 100) - n * 100) > 1e-6) errors.push("Extra KM Allotted must be a number greater than 0 (up to 2 decimals)");
       else if (n > MAX_EXTRA_KM) errors.push(`Extra KM Allotted cannot be more than ${MAX_EXTRA_KM} KM per day`);
       else details.extraKmAllotted = n;
       if (parseKmPerDay(b.kmAllotted) === null) errors.push("KM Allotted (KM per day) is required as a number when Extra KM Allowed is Yes");

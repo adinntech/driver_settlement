@@ -9,7 +9,7 @@ export interface Toast {
   text: string;
 }
 
-const Ctx = createContext<(text: string, kind?: Kind) => void>(() => {});
+const Ctx = createContext<(text: string, kind?: Kind, replace?: boolean) => void>(() => {});
 let counter = 0;
 
 /** Errors that need the user to do something outside the form (connection, session, server) stay longer. */
@@ -52,8 +52,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     timers.current.delete(id);
     setToasts((t) => t.filter((x) => x.id !== id));
   }, []);
-  const push = useCallback((text: string, kind: Kind = "success") => {
+  const push = useCallback((text: string, kind: Kind = "success", replace = false) => {
     if (kind === "error") {
+      if (replace) setToasts((t) => t.filter((x) => x.kind !== "error" || errorMessages(text).includes(x.text)));
       // joins the queue unless the same message is already shown or waiting
       for (const message of errorMessages(text)) {
         const id = ++counter;
@@ -83,13 +84,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export const useToast = () => useContext(Ctx);
 
-/** Like useState for a form's error(s): every time messages are set they are shown as error toasts. */
+/** Like useState for a form's error(s): every time messages are set they are shown as error toasts, in place of the earlier ones. */
 export function useErrorState<T extends string | string[] | null>(initial: T): [T, (value: T) => void] {
   const toast = useToast();
   const [error, setError] = useState<T>(initial);
   const set = useCallback((value: T) => {
     setError(value);
-    for (const message of errorMessages(value)) toast(message, "error");
+    const messages = errorMessages(value);
+    if (!messages.length) toast("", "error", true);
+    messages.forEach((message, i) => toast(message, "error", i === 0));
   }, [toast]);
   return [error, set];
 }

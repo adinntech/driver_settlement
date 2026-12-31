@@ -6,7 +6,7 @@ import { verticalLabel } from "@/utils/vertical";
 import TableWrap from "@/components/ui/TableWrap";
 import DateInput from "@/components/ui/DateInput";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import CopyButton from "@/components/ui/CopyButton";
 import { EmptyState, ErrorState, Modal, Skeleton, StatusBadge } from "@/components/ui/Ui";
@@ -16,6 +16,7 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { request } from "@/services/api";
 import type { Project, Stats, Vehicle } from "@/types/domain";
 import { formatDate, formatDateTime, labelize } from "@/utils/format";
+import { isBlankExtraKm } from "@/utils/kmAllowance";
 import { vehicleTypesText } from "@/utils/vehicleTypes";
 import { groupByProjectCode, type ProjectGroup } from "@/utils/projectCode";
 
@@ -226,7 +227,7 @@ function GroupRows({ g, open, onToggle, onView, onDelete }: { g: ProjectGroup; o
           </button>
         </td>
         <td>{g.projectCode ? <span className="num"><strong>{g.projectCode}</strong><CopyButton value={g.projectCode} label="Project Code" /></span> : <span className="muted" title="Created before Project Codes were introduced">—</span>}</td>
-        <td className="cell-text">{trackups ? <span className="num num-list">{trackups.split(", ").map((t, i, all) => <span key={t} className="ds-nowrap">{t}{i < all.length - 1 ? ", " : ""}</span>)}</span> : <span className="muted">—</span>}</td>
+        <td className="cell-text">{trackups ? <span className="num num-list">{trackups.split(", ").map((t, i, all) => <Fragment key={t}><span className="ds-nowrap">{t}</span>{i < all.length - 1 ? ", " : ""}</Fragment>)}</span> : <span className="muted">—</span>}</td>
         <td>{g.clientName}</td>
         <td className="ds-nowrap">{formatDate(g.startDate)}<br /><small className="muted">to {formatDate(g.endDate)}</small></td>
         <td><strong>{g.vehicleCount}</strong>{g.requests.length > 1 && <><br /><small className="muted">{g.requests.length} requests</small></>}</td>
@@ -308,7 +309,7 @@ export function DetailsView({ project }: { project: Project }) {
   const dateKey = /date$/i;
   const fmt = (k: string, v: unknown) =>
     k === "vehicleTypes" ? vehicleTypesText(v) : Array.isArray(v) ? v.join(", ") : dateKey.test(k) && typeof v === "string" ? formatDate(v) : String(v);
-  const entries = Object.entries(project.details).filter(([, v]) => v !== undefined && v !== "");
+  const entries = Object.entries(project.details).filter(([k, v]) => v !== undefined && v !== "" && !isBlankExtraKm(k, v));
   return (
     <>
       <dl className="kv">

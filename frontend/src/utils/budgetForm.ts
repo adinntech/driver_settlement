@@ -212,6 +212,16 @@ export function validateDraft(d: Draft, bounds: DraftDateBounds = {}): string[] 
   return e;
 }
 
+/** Everything except Toll Detail, Others and the comment for RSOM must be filled in (mirrors the server's missingBudgetFields). */
+export function missingDraftFields(d: Draft): string[] {
+  const e: string[] = [];
+  for (const [v, label] of [[d.mileage, "Mileage"], [d.estimatedKmPerDay, "Estimated KM per day"], [d.fuelRate, "Fuel rate"]]) if (!v.trim() || Number(v) === 0) e.push(`${label} is required`);
+  for (const [v, label] of [[d.salaryAmount, "Salary"], [d.foodAmount, "Food"], ...(haltFoodApplies(d) ? [[d.haltFood, "Halt food"]] : []), [d.totalKm, "Total km"]]) if (!v.trim()) e.push(`${label} is required`);
+  if (!d.fromLocation.trim()) e.push("From location is required");
+  if (!d.toLocation.trim()) e.push("To location is required");
+  return e;
+}
+
 export function toPayload(d: Draft) {
   const num = (v: string) => (v === "" ? 0 : Number(v));
   return {

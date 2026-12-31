@@ -17,7 +17,7 @@ import { ApiError, request } from "@/services/api";
 import type { Activity, Budget, BudgetContext, BudgetEvent, BudgetVersion } from "@/types/domain";
 import { ActivitySummary, ApprovalHistory, ApprovalHistorySection, VersionHistory } from "@/components/HistorySections";
 import {
-  addCharge, removeCharge, updateCharge, addToll, autoDays, computeValues, haltFoodApplies, draftFromData, removeToll, toPayload, updateToll, validateDraft,
+  addCharge, removeCharge, updateCharge, addToll, autoDays, computeValues, haltFoodApplies, draftFromData, removeToll, toPayload, updateToll, missingDraftFields, validateDraft,
   type Draft, type Unit,
 } from "@/utils/budgetForm";
 import RbpApprovalPanel from "@/components/RbpApprovalPanel";
@@ -28,7 +28,7 @@ import {
 } from "@/utils/tolls";
 import { canEdit, canRevise, canSelfCorrect, canSubmit, describeBudget, statusOf } from "@/utils/budgetDescribe";
 import { formatDate, formatDateTime, formatInr } from "@/utils/format";
-import { allowanceText, kmText } from "@/utils/kmAllowance";
+import { allowanceText, extraKmText, kmText } from "@/utils/kmAllowance";
 import BudgetSuggestionDrawer from "@/components/BudgetSuggestionDrawer";
 import { applySuggestion, type BudgetSuggestion } from "@/utils/budgetSuggestion";
 import { campaignBound } from "@/utils/dataEntry";
@@ -93,7 +93,7 @@ function BudgetView() {
           {c.km && (
             <>
               <KV k="Regular KM / Day" v={c.km.kmPerDay === null ? "" : kmText(c.km.kmPerDay)} />
-              <KV k="Extra KM / Day" v={c.km.extraKmAllowed ? kmText(c.km.extraKmAllotted) : "Not allowed"} />
+              <KV k="Extra KM" v={extraKmText(c.km)} />
               <KV k="Total Allowed KM / Day" v={c.km.allowedKmPerDay === null ? "" : kmText(c.km.allowedKmPerDay)} />
               <KV k="Campaign Total Allowed KM" v={c.km.totalAllowedKm === null ? "" : allowanceText(c.km)} />
             </>
@@ -338,7 +338,7 @@ function BudgetForm({
    * rejected version).
    */
   async function save(mode: "SAVE" | "SUBMIT") {
-    const e = validateDraft(f, bounds);
+    const e = [...missingDraftFields(f), ...validateDraft(f, bounds)];
     if (when.error) e.push(when.error);
     setErrors(e);
     if (e.length) return setConfirm(null);
@@ -399,12 +399,12 @@ function BudgetForm({
       <RejectedCtx.Provider value={rejected}>
       <div className="b-cols">
         <div className="b-col">
-          <Row label="Mileage" k="mileage"><DecimalInput value={f.mileage} onChange={(x) => set("mileage", x)} placeholder="0" /></Row>
-          <Row label="Estimated KM per day" k="estimatedKmPerDay"><DecimalInput value={f.estimatedKmPerDay} onChange={(x) => set("estimatedKmPerDay", x)} placeholder="0" /></Row>
-          <Row label="On Road Date" k="onRoadDate">
+          <Row label="Mileage *" k="mileage"><DecimalInput value={f.mileage} onChange={(x) => set("mileage", x)} placeholder="0" /></Row>
+          <Row label="Estimated KM per day *" k="estimatedKmPerDay"><DecimalInput value={f.estimatedKmPerDay} onChange={(x) => set("estimatedKmPerDay", x)} placeholder="0" /></Row>
+          <Row label="On Road Date *" k="onRoadDate">
             <DateInput value={f.onRoadDate} min={context.campaignFrom || undefined} max={context.campaignTo || undefined} onChange={(e) => setSchedule({ onRoadDate: e.target.value })} aria-label="On Road Date" />
           </Row>
-          <Row label="Completion Date" k="completionDate">
+          <Row label="Completion Date *" k="completionDate">
             <DateInput value={f.completionDate} min={laterOf(f.onRoadDate, context.campaignFrom)} max={context.campaignTo || undefined} onChange={(e) => setSchedule({ completionDate: e.target.value })} aria-label="Completion Date" />
             <label className="check">
               <input type="checkbox" checked={f.sundayHalt} onChange={(e) => setSchedule({ sundayHalt: e.target.checked })} /> Sunday Halt
@@ -414,7 +414,7 @@ function BudgetForm({
             Campaign period {formatDate(context.campaignFrom)} → {formatDate(context.campaignTo)}.{" "}
             {dateNote && <strong className="toll-warn" role="status">{dateNote}</strong>}
           </p>
-          <Row label="Number of days" k="numberOfDays">
+          <Row label="Number of days *" k="numberOfDays">
             <IntInput value={f.numberOfDays} onChange={(x) => { setDaysManual(true); set("numberOfDays", x); }} />
           </Row>
           {context.km && context.km.totalAllowedKm !== null && (
@@ -423,21 +423,21 @@ function BudgetForm({
               {estimatedKm > context.km.totalAllowedKm && ` · exceeds the allowance by ${kmText(Math.round((estimatedKm - context.km.totalAllowedKm) * 100) / 100)}`}
             </p>
           )}
-          <Row label="Fuel Rate (₹/litre)" k="fuelRate"><DecimalInput value={f.fuelRate} onChange={(x) => set("fuelRate", x)} placeholder="0.00" aria-label="Fuel Rate per litre" /></Row>
+          <Row label="Fuel Rate (₹/litre) *" k="fuelRate"><DecimalInput value={f.fuelRate} onChange={(x) => set("fuelRate", x)} placeholder="0.00" aria-label="Fuel Rate per litre" /></Row>
           <Row label="Daily Fuel Cost"><Out value={v.dailyFuelCost} /></Row>
           <Row label="Fuel Cost (campaign)" k="dieselAmount"><Out value={v.dieselValue} /></Row>
           <p className="muted b-date-hint">Daily = Estimated KM per day ÷ Mileage × Fuel Rate (₹/litre). Campaign = Daily × Number of days.</p>
-          <Row label="Salary" k="salaryAmount">
+          <Row label="Salary *" k="salaryAmount">
             <DecimalInput value={f.salaryAmount} onChange={(x) => set("salaryAmount", x)} placeholder="0.00" />
             <UnitSelect value={f.salaryUnit} onChange={(u) => set("salaryUnit", u)} />
             <Out value={v.salaryValue} />
           </Row>
-          <Row label="Food" k="foodAmount">
+          <Row label="Food *" k="foodAmount">
             <DecimalInput value={f.foodAmount} onChange={(x) => set("foodAmount", x)} placeholder="0.00" />
             <UnitSelect value={f.foodUnit} onChange={(u) => set("foodUnit", u)} />
             <Out value={v.foodValue} />
           </Row>
-          {haltFoodApplies(f) && <Row label="Halt Food" k="haltFood"><DecimalInput value={f.haltFood} onChange={(x) => set("haltFood", x)} placeholder="0.00" /></Row>}
+          {haltFoodApplies(f) && <Row label="Halt Food *" k="haltFood"><DecimalInput value={f.haltFood} onChange={(x) => set("haltFood", x)} placeholder="0.00" /></Row>}
         </div>
 
         <div className="b-col">
@@ -537,10 +537,10 @@ function BudgetForm({
               </div>
             </div>
           </div>
-          <Row label="From" k="fromLocation">
+          <Row label="From *" k="fromLocation">
             <input list="places" value={f.fromLocation} maxLength={120} onChange={(e) => set("fromLocation", e.target.value)} placeholder="Select or type" />
           </Row>
-          <Row label="To" k="toLocation">
+          <Row label="To *" k="toLocation">
             <input list="places" value={context.toLocation ?? f.toLocation} maxLength={120} readOnly={!!context.toLocation} title={context.toLocation ? "This vehicle's reporting location" : undefined} onChange={(e) => set("toLocation", e.target.value)} placeholder="Select or type" />
           </Row>
           <datalist id="places">
@@ -548,7 +548,7 @@ function BudgetForm({
               <option key={p} value={p} />
             ))}
           </datalist>
-          <Row label="Total Km" k="totalKm"><DecimalInput value={f.totalKm} onChange={(x) => set("totalKm", x)} placeholder="0.00" /></Row>
+          <Row label="Total Km *" k="totalKm"><DecimalInput value={f.totalKm} onChange={(x) => set("totalKm", x)} placeholder="0.00" /></Row>
           <Row label="Up/Down Value" k="upDownValue"><Out value={v.upDownValue} /></Row>
           <p className="muted b-date-hint">Up/Down = Total KM ÷ Mileage × Fuel Rate + Toll Amount (calculated automatically).</p>
           <Row label="Total Value"><Out value={v.totalValue} /></Row>

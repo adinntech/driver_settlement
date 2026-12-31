@@ -22,6 +22,6 @@ test("only the lists both workspaces share (vehicles, drivers, payments) offer t
   const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
   const users = (readdirSync(new URL("../src", import.meta.url), { recursive: true }) as string[])
     .map((p) => p.replaceAll("\\", "/")).filter((p) => p.endsWith(".tsx") && src(p).includes("<VerticalSelect")).sort();
-  assert.deepEqual(users, ["app/rbp/drivers/page.tsx", "app/rbp/vehicles/page.tsx", "app/rso/reports/page.tsx", "components/RsaHistory.tsx", "components/settlement/PaymentQueue.tsx"]);
+  assert.deepEqual(users, ["app/rbp/drivers/page.tsx", "app/rbp/vehicles/page.tsx", "components/Reports.tsx", "components/RsaHistory.tsx", "components/settlement/PaymentQueue.tsx"]);
   for (const p of ["components/BulkPaymentModal.tsx", "components/settlement/BulkApproveModal.tsx", "components/settlement/BulkEntryModal.tsx", "components/DriverList.tsx"]) assert.match(src(p), /Vertical/, `${p}: column`);
 });

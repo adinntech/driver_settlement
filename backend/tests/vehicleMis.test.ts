@@ -88,14 +88,14 @@ test("complete, partial and legacy-bad records: exact values, real dates, blanks
   assert.equal(VEHICLE_MIS_COLUMNS.length, 21); // the 20 reference columns plus Vertical
 });
 
-test("the Vehicle MIS export stays RSO-only and downloads as a valid .xlsx", async () => {
+test("the Vehicle MIS export is for RSO and RBP and downloads as a valid .xlsx", async () => {
   const rso = await token("RSO", "p5");
   const r = await fetch(`${base}/settlements/reports/vehicle-mis/export`, { headers: { Authorization: `Bearer ${rso}` } });
   assert.equal(r.status, 200);
   assert.match(r.headers.get("content-disposition") ?? "", /vehicle-mis-\d{4}-\d{2}-\d{2}\.xlsx/);
   const ws = await load(Buffer.from(await r.arrayBuffer()));
   assert.equal(ws.getCell("A1").value, "Vehicle MIS");
-  for (const [role, pw] of [["RBP", "p2"], ["RSA", "p4"], ["RSOM", "p3"]]) {
+  for (const [role, pw] of [["RSA", "p4"], ["RSOM", "p3"]]) {
     const x = await fetch(`${base}/settlements/reports/vehicle-mis/export`, { headers: { Authorization: `Bearer ${await token(role, pw)}` } });
     assert.equal(x.status, 403, `${role} cannot export`);
   }

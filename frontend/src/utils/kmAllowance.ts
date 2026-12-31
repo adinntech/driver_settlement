@@ -5,7 +5,6 @@
  *   Excess KM              = actual KM above the Total Allowed KM
  * KM figures only: nothing here adds or deducts money.
  */
-export const MAX_EXTRA_KM = 10_000;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface KmAllowance {
@@ -28,14 +27,11 @@ export function parseKmPerDay(v: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? r2(n) : null;
 }
 
-/** The value typed in Extra KM Allotted (KM per day): a number above 0 with up to 2 decimals, or an error message. */
-export function extraKmError(raw: string): string | null {
-  const t = raw.trim();
-  if (!t) return "Extra KM Allotted is required when Extra KM Allowed is Yes";
-  if (!/^\d+(\.\d{1,2})?$/.test(t) || !(Number(t) > 0)) return "Extra KM Allotted must be a number greater than 0 (up to 2 decimals)";
-  if (Number(t) > MAX_EXTRA_KM) return `Extra KM Allotted cannot be more than ${MAX_EXTRA_KM} KM per day`;
-  return null;
-}
+/** Extra KM is a Yes / No; requests saved before that also carry a figure per day. */
+/** Extra KM is a Yes / No: the figure stored as 0 is left out of the listed project details. */
+export const isBlankExtraKm = (key: string, value: unknown): boolean => key === "extraKmAllotted" && !Number(value);
+export const extraKmText = (a: Pick<KmAllowance, "extraKmAllowed" | "extraKmAllotted">): string =>
+  a.extraKmAllotted > 0 ? `${kmText(a.extraKmAllotted)} / day` : a.extraKmAllowed ? "Yes" : "No";
 
 export function kmAllowance(kmAllotted: unknown, campaignDays: unknown, extraKmAllowed: boolean, extraKmAllotted: unknown): KmAllowance {
   const extra = Number(extraKmAllotted);

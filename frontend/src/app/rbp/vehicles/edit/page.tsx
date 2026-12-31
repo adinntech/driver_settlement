@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState, type ReactNode } from "react";
 import AppShell from "@/components/AppShell";
+import FreshOnLeave from "@/components/ui/FreshOnLeave";
 import RenewalModal from "@/components/RenewalModal";
 import VehicleAvailability from "@/components/VehicleAvailability";
 import VehicleDocSection from "@/components/VehicleDocSection";
@@ -25,7 +26,7 @@ export default function VehicleEditPage() {
   return (
     <AppShell role="RBP">
       <Suspense fallback={<Skeleton rows={8} />}>
-        <Loader />
+        <FreshOnLeave><Loader /></FreshOnLeave>
       </Suspense>
     </AppShell>
   );

@@ -34,6 +34,7 @@ export function DriverTable({ items }: { items: Driver[] }) {
               <td>
                 <div className="inline row-actions">
                   <Link href={`/rbp/drivers/view?id=${d._id}`} className="btn btn-outline btn-sm">View</Link>
+                  <Link href={`/rbp/drivers/edit?id=${d._id}`} className="btn btn-outline btn-sm">Edit</Link>
                 </div>
               </td>
             </tr>

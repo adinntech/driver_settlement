@@ -38,8 +38,8 @@ export function validatePaymentEntry(f: PaymentEntryForm, today: string, approve
   else if (!isYmd(f.paymentDate)) e.paymentDate = "Payment date must be a valid date";
   else if (!dataEntry.enabled && f.paymentDate > today) e.paymentDate = "Payment date cannot be in the future";
   else if (!dataEntry.enabled && approvedOn && f.paymentDate < approvedOn) e.paymentDate = "Payment date cannot be before the approval date";
-  if (f.paymentMode && f.paymentMode !== "CASH" && !f.bankName.trim()) e.bankName = "Enter the mode of payment";
-  else if (/[<>]/.test(f.bankName)) e.bankName = "Mode of Payment contains invalid characters";
+  if (f.paymentMode && f.paymentMode !== "CASH" && !f.bankName.trim()) e.bankName = "Enter the bank name";
+  else if (/[<>]/.test(f.bankName)) e.bankName = "Bank Name contains invalid characters";
   if (!dataEntry.enabled && !f.referenceNumber.trim()) e.referenceNumber = "Enter the reference number of this payment";
   if (f.referenceDate && !isYmd(f.referenceDate)) e.referenceDate = "Reference date must be a valid date";
   else if (!dataEntry.enabled && f.referenceDate && f.referenceDate > today) e.referenceDate = "Reference date cannot be in the future";
@@ -75,6 +75,7 @@ export interface SettlementContext {
   bank: { accountName: string | null; bankName: string | null; ifscCode: string | null; accountNumber: string | null };
   existingFinal: { paymentNumber: string; status: string } | null;
   suspense?: SuspenseRecords;
+  iocl?: { amount: number; litres: number; count: number }; // fuel of the uploaded IOCL statements: in the suspense, and an expense of the same amount
   historicalSource?: boolean;
   driverId?: string;
   replaced?: boolean; // the driver was replaced (Change Driver); entries are saved for them by id
@@ -136,7 +137,7 @@ export function actionsFor(role: string, p: Pick<SettlementRow, "status" | "appr
   return {
     canDecide: p.status === "PENDING" && role === p.approver,
     canResubmit: p.status === "REJECTED" && (ENTRY_ROLES as readonly string[]).includes(role),
-    canEdit: p.category === "FINAL" && p.status === "PENDING" && role === "RSA",
+    canEdit: p.status === "PENDING" && (ENTRY_ROLES as readonly string[]).includes(role), // never once approved
     canComplete: p.status === "APPROVED" && role === "RSA",
     canPdf: p.category === "FINAL" && (p.status === "APPROVED" || p.status === "COMPLETED") && (role === "RSO" || role === "RSA"),
   };
@@ -151,7 +152,7 @@ export type FinalNumberKey = (typeof FINAL_NUMBER_FIELDS)[number];
 export const DEDUCTION_KEYS = ["mileageShort", "vehicleDamage", "previousSalary", "other"] as const;
 export type DeductionKey = (typeof DEDUCTION_KEYS)[number];
 
-export interface FinalExpenseRow { id: string; category: string; description: string; quantity: string; cost: string; approved: string }
+export interface FinalExpenseRow { id: string; category: string; description: string; quantity: string; cost: string; approved: string; auto?: boolean } // auto: the IOCL fuel, added by the server and never sent
 export interface TravelRow { id: string; km: string; details: string }
 export interface FinalForm {
   jsNumber: string; location: string; reportingDate: string; travelDetails: string;
@@ -165,6 +166,7 @@ export interface FinalForm {
   expenses: FinalExpenseRow[];
   deductions: Record<DeductionKey, string>;
   otherRemark: string;
+  excessKm: string; // typed ("" = calculated from the allowance); a KM record, never an amount
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -172,6 +174,9 @@ function travelRowsFrom(s: any): TravelRow[] {
   if (Array.isArray(s.travels) && s.travels.length) return s.travels.map((t: { km: unknown; details?: string | null }, i: number) => ({ id: `t${i}`, km: str(t.km), details: t.details ?? "" }));
   return s.rates?.travelKm ? [{ id: "t0", km: str(s.rates.travelKm), details: s.travelDetails ?? "" }] : []; // saved before multiple entries
 }
+const IOCL_ROW = { category: "FUEL", description: "IOCL CARD" };
+const isIoclRow = (e: { category: string; description?: string | null }) => e.category === IOCL_ROW.category && (e.description ?? "").trim().toUpperCase() === IOCL_ROW.description;
+const ioclExpense = (ctx: SettlementContext | null): FinalExpenseRow[] => (ctx?.iocl?.count ? [{ id: "iocl", ...IOCL_ROW, quantity: "1", cost: ctx.iocl.amount.toFixed(2), approved: "", auto: true }] : []);
 const str = (v: unknown) => (v === null || v === undefined || v === 0 ? "" : String(v));
 export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<string, unknown> | null): FinalForm {
   const due = Number(ctx?.prefill.driverChangeAmount) || 0;
@@ -189,12 +194,14 @@ export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<stri
       perDaySalary: str(s.rates?.perDaySalary), perDayFood: str(s.rates?.perDayFood), travelPay: str(s.rates?.travelPay), travelKm: str(s.rates?.travelKm), travelRate: str(s.rates?.travelRate),
       onRoadDays: str(s.days?.onRoadDays), onRoadSundays: str(s.days?.onRoadSundays), suspenseAmount: str(s.suspenseTotal ?? s.suspenseAmount),
     });
+    // the litres of the IOCL statements stay current until they were typed over
+    if (ctx?.iocl && s.iocl && Number(s.fuel?.ioclLitres) === s.iocl.litres) n.ioclLitres = str(ctx.iocl.litres);
     return {
       jsNumber: s.jsNumber ?? "", location: s.location ?? "", reportingDate: s.reportingDate ?? "", travelDetails: s.travelDetails ?? "", travels: travelRowsFrom(s), n,
       campaignFrom: s.campaignFrom ?? ctx?.campaign.fromDate ?? "", campaignTo: s.campaignTo ?? ctx?.campaign.toDate ?? "",
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      expenses: (s.expenses ?? []).map((e: any, i: number) => ({ id: `e${i}`, category: e.category, description: e.description ?? "", quantity: str(e.quantity), cost: str(e.cost), approved: String(e.approved ?? "") })),
-      deductions: { ...(Object.fromEntries(DEDUCTION_KEYS.map((k) => [k, str(s.deductions?.[k])])) as Record<DeductionKey, string>), previousSalary: str(Math.max(manual, 0) + due) }, otherRemark: s.otherDeductionRemark ?? "",
+      expenses: [...ioclExpense(ctx), ...(s.expenses ?? []).filter((e: any) => !(ctx && s.iocl && isIoclRow(e))).map((e: any, i: number) => ({ id: `e${i}`, category: e.category, description: e.description ?? "", quantity: str(e.quantity), cost: str(e.cost), approved: String(e.approved ?? "") }))],
+      deductions: { ...(Object.fromEntries(DEDUCTION_KEYS.map((k) => [k, str(s.deductions?.[k])])) as Record<DeductionKey, string>), previousSalary: str(Math.max(manual, 0) + due) }, otherRemark: s.otherDeductionRemark ?? "", excessKm: s.km?.excessKmTyped ? String(s.km.excessKm) : "",
       driverChangeAmount: str(due), ...carry,
     };
   }
@@ -203,9 +210,9 @@ export function finalFormFrom(ctx: SettlementContext | null, saved?: Record<stri
   const days = ctx ? ctx.driverPeriod ? { onRoadDays: ctx.driverPeriod.weekdays, onRoadSundays: ctx.driverPeriod.sundays } : campaignDays(ctx) : null;
   if (days) Object.assign(n, { onRoadDays: str(days.onRoadDays), onRoadSundays: str(days.onRoadSundays) });
   return {
-    jsNumber: String(p.jsNumber ?? ""), location: String(p.location ?? ""), reportingDate: String(p.reportingDate ?? ctx?.campaign.fromDate ?? ""), travelDetails: "", travels: [], n, expenses: [],
+    jsNumber: String(p.jsNumber ?? ""), location: String(p.location ?? ""), reportingDate: String(p.reportingDate ?? ctx?.campaign.fromDate ?? ""), travelDetails: "", travels: [], n, expenses: ioclExpense(ctx),
     campaignFrom: ctx?.campaign.fromDate ?? "", campaignTo: ctx?.campaign.toDate ?? "",
-    deductions: { mileageShort: "", vehicleDamage: "", previousSalary: str(due), other: "" }, otherRemark: "", driverChangeAmount: str(due), ...carry,
+    deductions: { mileageShort: "", vehicleDamage: "", previousSalary: str(due), other: "" }, otherRemark: "", excessKm: "", driverChangeAmount: str(due), ...carry,
   };
 }
 
@@ -297,6 +304,7 @@ export function validateFinalForm(f: FinalForm, totalDays: number | null): strin
     else { const m = travelKmError(t.km); if (m) e.push(`Travel ${i + 1}: ${m}`); }
   });
   for (const k of FINAL_NUMBER_FIELDS) if (v(f.n[k]) === null) e.push(`${k} must contain digits only`);
+  if (v(f.excessKm) === null) e.push("Excess KM must contain digits only");
   if (!(v(f.n.fixedMileage) ?? 0)) e.push("Fixed Mileage must be greater than zero");
   if ((v(f.n.closingKm) ?? 0) < (v(f.n.openingKm) ?? 0)) e.push("Closing KM cannot be less than Opening KM");
   const days = ["onRoadDays", "onRoadSundays"] as const;
@@ -310,6 +318,7 @@ export function validateFinalForm(f: FinalForm, totalDays: number | null): strin
     const sig = `${x.category}|${x.description.trim().toLowerCase()}`;
     if (seen.has(sig)) e.push(`Expense ${i + 1} duplicates an earlier entry`);
     seen.add(sig);
+    if (!x.auto && x.category === IOCL_ROW.category && /iocl/i.test(x.description) && f.expenses.some((y) => y.auto)) e.push(`Expense ${i + 1}: IOCL card fuel is added automatically; remove this row`);
     if (!x.category) e.push(`Expense ${i + 1}: choose a category`);
     if (x.category === "OTHERS" && !x.description.trim()) e.push(`Expense ${i + 1}: description is required for Others`);
     if (!(v(x.quantity) ?? 0) || !(v(x.cost) ?? 0)) e.push(`Expense ${i + 1}: quantity and cost must be greater than zero`);
@@ -322,13 +331,16 @@ export function validateFinalForm(f: FinalForm, totalDays: number | null): strin
 
 export function finalPayload(f: FinalForm, idempotencyKey: string) {
   return {
-    driverChangeAmount: f.driverChangeAmount || undefined, carriedAvailable: f.carriedAvailable || undefined, closingAvailable: f.closingAvailable || undefined, campaignFrom: f.campaignFrom || undefined, campaignTo: f.campaignTo || undefined, jsNumber: f.jsNumber.trim() || undefined, location: f.location.trim() || undefined, ...(f.travels.length ? { travels: f.travels.map((t) => ({ km: t.km.trim(), details: t.details.trim() || undefined })) } : { travelDetails: f.travelDetails.trim() || undefined }), ...Object.fromEntries(FINAL_NUMBER_FIELDS.filter((k) => !f.travels.length || (k !== "travelKm" && k !== "travelPay" && k !== "travelRate")).map((k) => [k, f.n[k].trim()])),
-    expenses: f.expenses.map((x) => ({ category: x.category, description: x.description.trim() || undefined, quantity: x.quantity.trim(), cost: x.cost.trim(), approved: x.approved.trim() || undefined })),
+    excessKm: f.excessKm.trim() || undefined, driverChangeAmount: f.driverChangeAmount || undefined, carriedAvailable: f.carriedAvailable || undefined, closingAvailable: f.closingAvailable || undefined, campaignFrom: f.campaignFrom || undefined, campaignTo: f.campaignTo || undefined, jsNumber: f.jsNumber.trim() || undefined, location: f.location.trim() || undefined, ...(f.travels.length ? { travels: f.travels.map((t) => ({ km: t.km.trim(), details: t.details.trim() || undefined })) } : { travelDetails: f.travelDetails.trim() || undefined }), ...Object.fromEntries(FINAL_NUMBER_FIELDS.filter((k) => !f.travels.length || (k !== "travelKm" && k !== "travelPay" && k !== "travelRate")).map((k) => [k, f.n[k].trim()])),
+    expenses: f.expenses.filter((x) => !x.auto).map((x) => ({ category: x.category, description: x.description.trim() || undefined, quantity: x.quantity.trim(), cost: x.cost.trim(), approved: x.approved.trim() || undefined })),
     deductions: { ...Object.fromEntries(DEDUCTION_KEYS.map((k) => [k, f.deductions[k].trim()])), otherRemark: f.otherRemark.trim() || undefined }, idempotencyKey,
   };
 }
 
 const FIELD_LABELS: Record<string, string> = {
+  // daily payments
+  fromDate: "From Date", toDate: "To Date", foodAmount: "Food", salaryAdvance: "Salary Advance", dieselTotal: "Fuel Cost", remark: "Reason", deductTotal: "Deductions", totalPayable: "Total Payable",
+  // final settlements
   campaignFrom: "Campaign From", campaignTo: "Campaign To", totalDays: "Total Days", location: "Location", reportingDate: "Reporting Date", jsNumber: "JS No", travelDetails: "Travel Details", estimatedKmPerDay: "Estimated KM Per Day",
   "fuel.fixedMileage": "Fixed Mileage", "fuel.openingKm": "Opening KM", "fuel.closingKm": "Closing KM", "fuel.resultKm": "Result KM", "fuel.dieselCost": "Fuel Rate", "fuel.ioclLitres": "IOCL Litres", "fuel.ioclKms": "IOCL KMs", "fuel.variationLitres": "Variation in Litres",
   "estimate.estimatedBudget": "Estimated Budget", "estimate.estimatedKm": "Estimated KM", "estimate.estimatedFuel": "Estimated Fuel",
@@ -347,7 +359,17 @@ export function versionFields(data: any): Map<string, string> {
     if (v !== undefined && v !== null && v !== "") out.set(label, String(v));
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  for (const e of (data?.expenses ?? []) as any[]) out.set(`Expense: ${e.label}${e.description ? ` (${e.description})` : ""}`, `${e.quantity} × ${e.cost}, approved ${e.approved}`);
+  for (const e of (data?.expenses ?? []) as any[])
+    if (e.optionLabel) { // a daily payment's expense
+      const key = `Expense: ${e.optionLabel}${e.description ? ` (${e.description})` : ""}`;
+      const text = `${e.amount}${e.deduct ? " (deduct)" : ""}`;
+      out.set(key, out.has(key) ? `${out.get(key)}, ${text}` : text);
+    } else out.set(`Expense: ${e.label}${e.description ? ` (${e.description})` : ""}`, `${e.quantity} × ${e.cost}, approved ${e.approved}`);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  if (data?.dieselEntries) out.set("Fuel Entries", (data.dieselEntries as any[]).map((x) => [x.amount, x.mode, x.reference].filter(Boolean).join(" · ")).join("; "));
+  if (typeof data?.cashInHand === "boolean") out.set("Cash in Hand", data.cashInHand ? "Yes" : "No");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  if (data?.attachments?.length) out.set("Attachments", (data.attachments as any[]).map((x) => x.name).join(", "));
   return out;
 }
 
