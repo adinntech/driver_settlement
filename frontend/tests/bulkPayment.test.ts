@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { dataEntry } from "../src/utils/dataEntry";
 import { bulkBody, bulkError, bulkTotal, submitBulk, type BulkLine } from "../src/utils/bulkPayment";
 
 const date = "2026-11-27";
@@ -22,7 +23,9 @@ test("every row is validated and the error names its vehicle", () => {
   // every reason except Food needs a typed reason and a bill
   for (const reason of ["Fuel", "Toll", "Travel", "Permit", "Service", "Others"]) {
     assert.match(second({ reason, description: " " }), /Enter the reason/, reason);
-    assert.match(second({ reason, attachments: [] }), /Attach the bill/, reason);
+    // the bill is optional in data entry mode, required in production mode
+    if (dataEntry.enabled) assert.equal(second({ reason, attachments: [] }), null, reason);
+    if (!dataEntry.enabled) assert.match(second({ reason, attachments: [] }), /Attach the bill/, reason);
   }
   assert.equal(second({ reason: "Food", description: "", attachments: [] }), null);
   assert.match(bulkError([entry("a"), entry("a", { amount: "" })], date)!, /^PIF PIF-a \(payment 2\): .*amount/);

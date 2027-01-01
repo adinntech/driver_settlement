@@ -11,3 +11,21 @@ test("every bulk reason is a valid daily payment of exactly that amount", () => 
     assert.equal(dailyData(v.data!).totalPayable, 250.5, reason);
   }
 });
+
+test("bulk payment bill: optional in data entry mode, required (except Food) in production mode", async () => {
+  const { dailyProof } = await import("../src/services/settlement.service.js");
+  const { dataEntry } = await import("../src/config/dataEntry.js");
+  const was = dataEntry.enabled;
+  const fuel = dailyData(validateDailyInput(bulkBody({ reason: "Fuel", amount: "100", date: "2026-11-27", description: "Diesel" }, "bulk-batch1-0123456789abcdef01234567")).data!);
+  const food = dailyData(validateDailyInput(bulkBody({ reason: "Food", amount: "100", date: "2026-11-27", description: "" }, "bulk-batch1-0123456789abcdef01234568")).data!);
+  try {
+    dataEntry.enabled = true;
+    assert.doesNotThrow(() => dailyProof({ bulk: true, remark: "Diesel" }, fuel));
+    assert.throws(() => dailyProof({ bulk: true }, fuel), /Reason is required/); // the reason stays required
+    dataEntry.enabled = false;
+    assert.throws(() => dailyProof({ bulk: true, remark: "Diesel" }, fuel), /attachment/i);
+    assert.doesNotThrow(() => dailyProof({ bulk: true }, food));
+  } finally {
+    dataEntry.enabled = was;
+  }
+});

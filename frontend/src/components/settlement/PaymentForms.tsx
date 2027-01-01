@@ -353,7 +353,7 @@ function DailyInner({ ctx, existing, expenseOptions, restart, editReason }: { ed
     if (payable < 0) e.push("The deductions are more than the payable amount");
     if (s?.bulk && (diesel.length || rows.length || p(advance))) {
       if (!remark.trim()) e.push("Reason is required for every payment except Food");
-      if (!proofs.length) e.push("An attachment (image or PDF) is required for every payment except Food");
+      if (!dataEntry.enabled && !proofs.length) e.push("An attachment (image or PDF) is required for every payment except Food");
     }
     setErrors(e);
     if (e.length) return;
