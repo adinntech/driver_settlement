@@ -13,7 +13,7 @@ import { request } from "@/services/api";
 import { BULK_REASONS, bulkError, bulkTotal, submitBulk, type BulkLine, type BulkResult, type BulkVehicle } from "@/utils/bulkPayment";
 import { formatInr } from "@/utils/format";
 import { useActionDate } from "@/components/ui/ActionDate";
-import { autoDate } from "@/utils/dataEntry";
+import { autoDate, dataEntry } from "@/utils/dataEntry";
 
 type Line = BulkLine & { id: number };
 const EMPTY: BulkLine = { reason: "", amount: "", description: "", attachments: [] };
@@ -75,7 +75,7 @@ export default function BulkPaymentModal({ vehicles, onClose }: { vehicles: Bulk
         </>
       ) : (
         <>
-          <p className="muted">{vehicles.length} selected vehicle{vehicles.length > 1 ? "s" : ""}. Use + to add another payment of the same day; each one goes to RSOM as its own Daily Vehicle Payment. Except for Food, a reason and an attachment (image or PDF, max {MAX_PROOF_MB} MB each) are required.</p>
+          <p className="muted">{vehicles.length} selected vehicle{vehicles.length > 1 ? "s" : ""}. Use + to add another payment of the same day; each one goes to RSOM as its own Daily Vehicle Payment. Except for Food, a reason is required{dataEntry.enabled ? "; an attachment (image or PDF, max " + MAX_PROOF_MB + " MB each) is optional" : " and so is an attachment (image or PDF, max " + MAX_PROOF_MB + " MB each)"}.</p>
           <div className="field"><span>Payment Date (all vehicles)</span>
             <DateInput value={date} disabled={busy} onChange={(e) => { setDate(e.target.value); setError(null); }} aria-label="Payment date" />
           </div>

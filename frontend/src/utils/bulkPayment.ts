@@ -20,7 +20,7 @@ function lineError(f: BulkLine): string | null {
   if (!/^\d+(\.\d{1,2})?$/.test(amount) || !(Number(amount) > 0) || Number(amount) > 99_999_999.99) return "Enter an amount greater than zero (up to 2 decimals)";
   if (f.reason !== "Food" && !f.description.trim()) return `Enter the reason for the ${f.reason} payment`;
   if (/[<>]/.test(f.description)) return "Reason contains invalid characters";
-  if (f.reason !== "Food" && !f.attachments?.length) return `Attach the bill (image or PDF) of the ${f.reason} payment`;
+  if (!dataEntry.enabled && f.reason !== "Food" && !f.attachments?.length) return `Attach the bill (image or PDF) of the ${f.reason} payment`;
   return null;
 }
 

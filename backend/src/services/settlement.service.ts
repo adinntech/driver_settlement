@@ -431,7 +431,7 @@ export async function recordPreviousData(h: any, username: string, now = new Dat
  * The typed reason and the bills of a daily payment. Bulk Payment (`bulk`) needs both for everything except Food. When a saved
  * payment is corrected or edited, whatever the request leaves out is kept as saved.
  */
-function dailyProof(input: unknown, data: ReturnType<typeof dailyData>, saved?: any) {
+export function dailyProof(input: unknown, data: ReturnType<typeof dailyData>, saved?: any) {
   const b = (input && typeof input === "object" ? input : {}) as { bulk?: unknown; remark?: unknown; attachments?: unknown };
   const errors: string[] = [];
   const bulk = b.bulk === true || saved?.bulk === true;
@@ -441,7 +441,7 @@ function dailyProof(input: unknown, data: ReturnType<typeof dailyData>, saved?: 
   if (remark.length > 200 || (remark && !SAFE_TEXT.test(remark))) errors.push("Reason is invalid (max 200 characters)");
   if (bulk && (data.dieselEntries.length || data.salaryAdvance || data.expenses.length)) {
     if (!remark) errors.push("Reason is required for every payment except Food");
-    if (!attachments.length) errors.push("An attachment (image or PDF) is required for every payment except Food");
+    if (!dataEntry.enabled && !attachments.length) errors.push("An attachment (image or PDF) is required for every payment except Food");
   }
   if (errors.length) throw new AppError(errors.join("; "), 400);
   return { ...(bulk ? { bulk } : {}), ...(remark ? { remark } : {}), ...(attachments.length ? { attachments } : {}) };
