@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { BASE_PATH } from "@/utils/config";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/context/AuthContext";
 import type { RoleKey } from "@/types/domain";
 import { homeFor } from "@/utils/budgetDescribe";
@@ -56,11 +56,32 @@ function isActive(path: string, href: string, all: { href: string }[]): boolean 
   return !all.some((o) => o.href !== href && o.href.length > href.length && (path === o.href || path.startsWith(`${o.href}/`)));
 }
 
+const COLLAPSED_KEY = "ds_sidebar_collapsed";
+/** The shell is mounted again on every page, so the choice is kept in the browser (it is only rendered after sign-in, never on the server). */
+function readCollapsed(): boolean {
+  try {
+    return typeof window !== "undefined" && localStorage.getItem(COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+const PanelIcon = ({ collapsed }: { collapsed: boolean }) => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M9 4v16" />
+    <path d={collapsed ? "m13.5 9.5 2.5 2.5-2.5 2.5" : "M16 9.5 13.5 12l2.5 2.5"} />
+  </svg>
+);
+
 export default function AppShell({ role, children }: { role: RoleKey; children: ReactNode }) {
   const { user, ready, logout } = useAuth();
   const router = useRouter();
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const collapseBtn = useRef<HTMLButtonElement>(null);
+  const expandBtn = useRef<HTMLButtonElement>(null);
   const [signingOut, setSigningOut] = useState(false);
   const busy = useNetworkActivity() > 0;
 
@@ -70,6 +91,17 @@ export default function AppShell({ role, children }: { role: RoleKey; children: 
     else if (user.role !== role) router.replace(homeFor(user.role));
   }, [ready, user, role, router]);
 
+  const collapse = (next: boolean) => {
+    setCollapsed(next);
+    try {
+      localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
+    } catch {
+      // storage is blocked: the choice lasts for this page only
+    }
+    // the clicked button disappears: keep the keyboard focus on its counterpart
+    requestAnimationFrame(() => (next ? expandBtn : collapseBtn).current?.focus({ preventScroll: true }));
+  };
+
   if (!ready || !user || user.role !== role)
     return (
       <div className="boot">
@@ -78,8 +110,8 @@ export default function AppShell({ role, children }: { role: RoleKey; children: 
     );
 
   return (
-    <div className="app">
-      <aside className={`sidebar${open ? " open" : ""}`}>
+    <div className={`app${collapsed ? " is-collapsed" : ""}`}>
+      <aside id="app-sidebar" className={`sidebar${open ? " open" : ""}`}>
         <div className="brand">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`${BASE_PATH}/adinn-logo.png`} alt="Adinn Advertising Services" className="brand-logo" />
@@ -87,6 +119,9 @@ export default function AppShell({ role, children }: { role: RoleKey; children: 
             <strong>Driver Settlement</strong>
             <small>{verticalLabel(user.workspace)} workspace · {role}</small>
           </div>
+          <button ref={collapseBtn} type="button" className="icon-btn side-toggle" onClick={() => collapse(true)} aria-label="Collapse sidebar" aria-controls="app-sidebar" aria-expanded={true} title="Collapse sidebar">
+            <PanelIcon collapsed={false} />
+          </button>
         </div>
         <nav>
           {NAV[role].map((n) => (
@@ -129,6 +164,11 @@ export default function AppShell({ role, children }: { role: RoleKey; children: 
           <button className="icon-btn menu-btn" onClick={() => setOpen(true)} aria-label="Open menu">
             ☰
           </button>
+          {collapsed && (
+            <button ref={expandBtn} type="button" className="icon-btn side-toggle" onClick={() => collapse(false)} aria-label="Expand sidebar" aria-controls="app-sidebar" aria-expanded={false} title="Expand sidebar">
+              <PanelIcon collapsed />
+            </button>
+          )}
           <span className="muted">Signed in as {user.username} · {verticalLabel(user.workspace)}</span>
           <span className="topbar-spacer" />
           <NotificationBell />
