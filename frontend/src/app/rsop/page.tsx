@@ -339,6 +339,7 @@ export function DetailsView({ project }: { project: Project }) {
             <th>Project Code</th>
             <th>Trackup</th>
             <th>PIF</th>
+            <th>Extended To</th>
           </tr>
         </thead>
         <tbody>
@@ -359,6 +360,7 @@ export function DetailsView({ project }: { project: Project }) {
                   <CopyButton value={v.pifNumber} label="PIF Number" />
                 </span>
               </td>
+              <td>{v.extendedTo ? formatDate(v.extendedTo) : "—"}</td>
             </tr>
           ))}
         </tbody>

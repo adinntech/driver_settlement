@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AllotModal, ChangeModal, ExtendModal, ProjectSummary, ReleaseModal } from "../src/components/AllotmentModals";
+import { AllotModal, ChangeModal, ProjectSummary, ReleaseModal } from "../src/components/AllotmentModals";
 import { Body, eventText } from "../src/components/AllotmentDetail";
 import VehiclePicker from "../src/components/VehiclePicker";
 import { VEHICLE_TABS, VehicleTabsView, activeTab } from "../src/components/VehicleTabs";
@@ -115,9 +115,7 @@ test("change vehicle: current vehicle read-only, replacement picker, mandatory r
   assert.equal(p.reason, "Breakdown");
 });
 
-test("extend / release dialogs show the current allotment", () => {
-  const ext = renderToStaticMarkup(<ExtendModal project={allotted} onClose={noop} onDone={noop} />);
-  assert.ok(ext.includes("Extend Allotment") && ext.includes("TN58BM6554") && ext.includes("Next Available") && ext.includes('value="2026-11-26"') && ext.includes("09:00 AM"));
+test("the release dialog shows the current allotment", () => {
   const rel = renderToStaticMarkup(<ReleaseModal project={allotted} onClose={noop} onDone={noop} />);
   assert.ok(rel.includes("Release Vehicle") && rel.includes("Available Now"));
   assert.deepEqual(scheduleFromAllotment({ expectedReleaseAt: null, nextAvailableAt: "2026-11-26T03:30:00.000Z" }), { expectedReleaseDate: "", expectedReleaseTime: "", nextAvailableDate: "2026-11-26", nextAvailableTime: "09:00" });

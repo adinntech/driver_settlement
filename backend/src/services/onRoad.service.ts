@@ -7,6 +7,7 @@ import { SettlementPayment } from "../models/SettlementPayment.js";
 import { Vehicle } from "../models/Vehicle.js";
 import { TrackingProject } from "../models/TrackingProject.js";
 import { TrackingVehicle } from "../models/TrackingVehicle.js";
+import { CAMPAIGN_END_EXPR } from "../utils/campaignEnd.js";
 import { vehicleLocation } from "../utils/vehicleLocation.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 
@@ -72,11 +73,11 @@ export async function listOnRoadVehicles(q: OnRoadQuery, now = new Date()) {
     { $lookup: { from: TrackingProject.collection.name, localField: "project", foreignField: "_id", as: "proj" } },
     { $unwind: { path: "$proj", preserveNullAndEmptyArrays: true } },
     // the vehicle's own reporting location (older vehicles have none: read through vehicleLocation below)
-    { $lookup: { from: TrackingVehicle.collection.name, localField: "trackingVehicle", foreignField: "_id", pipeline: [{ $project: { reportingLocation: 1 } }], as: "tv" } },
+    { $lookup: { from: TrackingVehicle.collection.name, localField: "trackingVehicle", foreignField: "_id", pipeline: [{ $project: { reportingLocation: 1, extendedTo: 1 } }], as: "tv" } },
     { $addFields: { tv: { $arrayElemAt: ["$tv", 0] } } },
     { $addFields: {
       campFrom: { $cond: [{ $eq: ["$proj.projectType", "ROADSHOW"] }, "$proj.details.startDate", "$proj.details.fromDate"] },
-      campTo: { $cond: [{ $eq: ["$proj.projectType", "ROADSHOW"] }, "$proj.details.endDate", "$proj.details.toDate"] },
+      campTo: CAMPAIGN_END_EXPR,
     } },
     ...(and.length ? [{ $match: { $and: and } }] : []),
     {
@@ -127,7 +128,7 @@ export async function listOnRoadVehicles(q: OnRoadQuery, now = new Date()) {
       toLocation: vehicleLocation(x.tv, x.proj), clientName: x.clientName ?? x.proj?.clientName ?? null, projectName: x.projectName ?? null, vehicleNo: x.vehicleNo ?? null, requestedVehicleType: x.a?.requestedVehicleType ?? x.requestedVehicleType ?? null,
       driverNumber: x.driverNumber ?? null, driverName: x.driverName ?? null,
       campaignFromDate: (road(x) ? x.proj?.details?.startDate : x.proj?.details?.fromDate) ?? null,
-      campaignToDate: (road(x) ? x.proj?.details?.endDate : x.proj?.details?.toDate) ?? null,
+      campaignToDate: x.campTo ?? null, completionConfirmed: !!(x.a?.completionConfirmedAt ?? x.completionConfirmedAt),
       deliveredOn: x.deliveredOn ?? null, deliveredAt: x.deliveredAt ?? null, deliveredBy: x.deliveredBy ?? null,
       dailyPayments: { count: pay?.count ?? 0, pending: pay?.pending ?? 0, rejected: pay?.rejected ?? 0, lastPaidUpTo: pay?.lastTo ?? null },
     };

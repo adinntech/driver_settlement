@@ -5,7 +5,7 @@ import { request } from "@/services/api";
 import { REJECTIONS_CHANGED } from "@/utils/rejectionViews";
 
 /** Red count of rejections RBP has not opened yet (polls every 30s, like the notification bell). Budgets by default. */
-export default function RejectedBadge({ path = "/budgets/rejections/unviewed", event = REJECTIONS_CHANGED, what = "rejected budgets" }: { path?: string; event?: string; what?: string }) {
+export default function RejectedBadge({ path = "/budgets/rejections/unviewed", event = REJECTIONS_CHANGED, what = "rejected budgets not viewed" }: { path?: string; event?: string; what?: string }) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     let latest = 0; // the newest request wins
@@ -25,5 +25,5 @@ export default function RejectedBadge({ path = "/budgets/rejections/unviewed", e
     };
   }, [path, event]);
   if (count < 1) return null;
-  return <span className="nav-count" aria-label={`${count} ${what} not viewed`}>{count > 99 ? "99+" : count}</span>;
+  return <span className="nav-count" aria-label={`${count} ${what}`}>{count > 99 ? "99+" : count}</span>;
 }

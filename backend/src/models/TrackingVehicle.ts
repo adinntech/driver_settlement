@@ -12,6 +12,7 @@ const vehicleSchema = new Schema(
     vehicleType: String,
     // where THIS vehicle reports (absent on requests created before vehicle-wise locations; read through utils/vehicleLocation.ts)
     reportingLocation: String,
+    extendedTo: String, // YYYY-MM-DD: this vehicle's end date after an approved Campaign Extend / Vehicle Delay (read through utils/campaignEnd.ts)
     budgetStatus: { type: String, enum: ["PENDING", "CREATED"], default: "PENDING" },
   },
   { timestamps: true },

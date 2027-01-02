@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { withExtension } from "../utils/campaignEnd.js";
+import { EXTENSION_LABEL, assertExtensionApplies, linkBudget, rejectLinkedBudget } from "./campaignExtension.core.js";
 import { asVertical } from "../utils/vertical.js";
 import { Budget, BudgetVersion } from "../models/Budget.js";
 import { BudgetEvent } from "../models/Approval.js";
@@ -26,6 +28,10 @@ export const REJECTABLE_FIELDS = [
   "driverType", "driverSalary",
 ];
 
+/** A budget raised for an extension is reviewed against the new end date, until the extension is applied or dropped. */
+const pendingEnd = (b: any) => (b.extension && statusOf(b) !== "APPROVED" ? { extendedTo: b.extension.toDate as string } : null);
+const tag = (b: any) => (b.extension ? ` (${EXTENSION_LABEL[b.extension.type as keyof typeof EXTENSION_LABEL]})` : "");
+
 async function loadFull(budgetId: string) {
   if (!validId(budgetId)) throw new AppError("Invalid budget id", 400);
   const budget = await Budget.findById(budgetId).lean();
@@ -33,7 +39,7 @@ async function loadFull(budgetId: string) {
   const vehicle = await TrackingVehicle.findById(budget.vehicle).lean();
   const project = await TrackingProject.findById(budget.project).lean();
   if (!vehicle || !project) throw new AppError("Tracking record not found", 404);
-  return { budget, vehicle, project, context: buildContext(project as any, vehicle as any) };
+  return { budget, vehicle, project, context: buildContext(withExtension(project, pendingEnd(budget) ?? vehicle) as any, vehicle as any) };
 }
 
 // ---------------------------------------------------------------- RBP: submit / resubmit
@@ -71,6 +77,7 @@ export async function submitBudget(budgetId: string, username: string, comment: 
   }
 
   const version = updated.currentVersion;
+  if (updated.extension) await linkBudget(updated.extension.request, version);
   let changes: unknown = null;
   const revision = resubmission ? await latestRevision(budgetId, budget.rejection?.version, version) : null;
   if (resubmission && budget.rejection?.version) {
@@ -85,7 +92,7 @@ export async function submitBudget(budgetId: string, username: string, comment: 
 
   await notifyRole("RSOM", {
     type: resubmission ? "BUDGET_RESUBMITTED" : "BUDGET_SUBMITTED",
-    title: resubmission ? "Revised budget ready for review" : "A new budget is waiting for your approval",
+    title: (resubmission ? "Revised budget ready for review" : "A new budget is waiting for your approval") + tag(updated),
     message:
       `${project.clientName} · ${vehicle.trackupNumber} · PIF ${vehicle.pifNumber} · ${project.projectType === "ROADSHOW" ? "Roadshow" : "Signage"} · ` +
       `${inr(updated.total)} · V${version} · submitted by ${username} on ${ist(on ?? (updated.submittedAt as Date))}`,
@@ -100,12 +107,12 @@ export async function submitBudget(budgetId: string, username: string, comment: 
 export async function announceSelfCorrection(updated: { _id: unknown; currentVersion: number; total: number }, username: string, reason: string, on?: Date) {
   const budgetId = String(updated._id);
   const version = updated.currentVersion;
-  const { vehicle, project } = await loadFull(budgetId);
+  const { budget, vehicle, project } = await loadFull(budgetId);
   const now = new Date();
   await recordEvent(budgetId, version, "RESUBMITTED", username, "RBP", { total: updated.total, revisionReason: reason, revisedBy: username, revisedAt: now, businessOn: on });
   await notifyRole("RSOM", {
     type: "BUDGET_RESUBMITTED",
-    title: "Revised budget ready for review",
+    title: `Revised budget ready for review${tag(budget)}`,
     message: `${project.clientName} · ${vehicle.trackupNumber} · PIF ${vehicle.pifNumber} · ${inr(updated.total)} · V${version} · revised by ${username} on ${ist(on ?? now)} · Reason: ${reason}`,
     link: `/rsom/review?budget=${budgetId}`,
     meta: { budgetId, version, trackupNumber: vehicle.trackupNumber, total: updated.total },
@@ -141,6 +148,7 @@ async function guardPending(budgetId: string, version: unknown) {
 
 export async function approveBudget(budgetId: string, version: unknown, username: string, on?: Date) {
   const { budget, vehicle, project } = await guardPending(budgetId, version);
+  if (budget.extension) await assertExtensionApplies(budget.extension.request);
   const now = new Date();
   // Atomic: only one concurrent decision can move PENDING -> APPROVED for this exact version.
   const updated = await Budget.findOneAndUpdate(
@@ -151,12 +159,14 @@ export async function approveBudget(budgetId: string, version: unknown, username
   if (!updated) throw new AppError("This budget was already decided or changed; reload", 409);
 
   await recordEvent(budgetId, budget.currentVersion, "APPROVED", username, "RSOM", { total: budget.total, businessOn: on });
+  // loaded here: it depends on the allotment services, which depend on the budget ones
+  const applied = budget.extension ? await (await import("./campaignExtension.service.js")).applyExtension(String(budget.extension.request), username, now) : null;
   await notifyUsername(budget.createdBy, {
     type: "BUDGET_APPROVED",
-    title: "Budget approved",
+    title: `Budget approved${tag(budget)}`,
     message:
       `Your budget for ${vehicle.trackupNumber} (${vehicle.pifNumber}) has been approved by RSOM. Client: ${project.clientName} · ` +
-      `Approved amount ${inr(budget.total)} · Version V${version} · ${ist(on ?? now)}`,
+      `Approved amount ${inr(budget.total)} · Version V${version} · ${ist(on ?? now)}${applied ? ` · ${applied}` : ""}`,
     link: `/rbp/budget?vehicle=${vehicle._id}`,
     meta: { budgetId, version, total: budget.total, trackupNumber: vehicle.trackupNumber },
     dedupeKey: `APPROVED:${budgetId}:${version}`,
@@ -206,10 +216,11 @@ export async function rejectBudget(budgetId: string, input: RejectInput, usernam
   ).lean();
   if (!updated) throw new AppError("This budget was already decided or changed; reload", 409);
 
+  if (budget.extension) await rejectLinkedBudget(budget.extension.request);
   await recordEvent(budgetId, version, "REJECTED", username, "RSOM", { businessOn: on, reason: v.reason || null, fields: v.fields, total: budget.total });
   await notifyUsername(budget.createdBy, {
     type: "BUDGET_REJECTED",
-    title: "Budget rejected",
+    title: `Budget rejected${tag(budget)}`,
     message:
       `Your budget for ${vehicle.trackupNumber} (${vehicle.pifNumber}) has been rejected by RSOM. Please review the rejection details. ` +
       `Client: ${project.clientName} · Amount ${inr(budget.total)} · Fields: ${v.fields.map((f) => f.field).join(", ")} · ` +
@@ -248,14 +259,14 @@ export async function listApprovals(q: ListQuery) {
   let rows = budgets.map((b) => {
     const v: any = vMap.get(String(b.vehicle));
     const p: any = pMap.get(String(b.project));
-    const d = p?.details ?? {};
+    const d = (withExtension(p, pendingEnd(b) ?? v) as any)?.details ?? {};
     const roadshow = p?.projectType === "ROADSHOW";
     return {
       budgetId: String(b._id), budgetNumber: b.budgetNumber, status: statusOf(b),
       trackupNumber: v?.trackupNumber, pifNumber: v?.pifNumber, vehicleIndex: v?.vehicleIndex, vehicleType: v?.vehicleType ?? null,
       projectType: p?.projectType, client: p?.clientName,
       campaignFrom: roadshow ? d.startDate : d.fromDate, campaignTo: roadshow ? d.endDate : d.toDate,
-      version: b.currentVersion, total: b.total, submittedBy: b.submittedBy, submittedOn: b.submittedOn ?? null, reviewedOn: b.reviewedOn ?? null, submittedAt: b.submittedAt,
+      version: b.currentVersion, total: b.total, extension: b.extension ?? null, submittedBy: b.submittedBy, submittedOn: b.submittedOn ?? null, reviewedOn: b.reviewedOn ?? null, submittedAt: b.submittedAt,
     };
   });
   if (q.projectType) rows = rows.filter((r) => r.projectType === q.projectType);
@@ -324,5 +335,6 @@ export async function reviewDetail(budgetId: string, desc = false) {
       revisionOfApproved = { fromVersion: prev.version, toVersion: cur.version, changes: comparable(prev.data, cur.data), reason: why?.reason ?? null, by: cur.updatedBy, at: cur.createdAt };
   }
   const activity = await buildActivity(budget);
-  return { revisionOfApproved, selfCorrection, context, projectDetails: project.details, vehicleId: String(vehicle._id), budget, versions, events, comparison, activity };
+  const extension = (budget as any).extension ? await (await import("./campaignExtension.service.js")).extensionDetail((budget as any).extension.request) : null;
+  return { extension, revisionOfApproved, selfCorrection, context, projectDetails: project.details, vehicleId: String(vehicle._id), budget, versions, events, comparison, activity };
 }

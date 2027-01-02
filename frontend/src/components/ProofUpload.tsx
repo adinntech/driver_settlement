@@ -12,8 +12,8 @@ export const proofError = (f: { name: string; size: number }): string | null =>
   fileError(f) ?? (f.size > MAX_PROOF_MB * 1024 * 1024 ? `File is too large (maximum ${MAX_PROOF_MB} MB)` : null);
 
 /** Bills of a daily payment (images or PDF): each file is uploaded as soon as it is picked. */
-export default function ProofUpload({ value, onChange, onBusy, onError, label, disabled }: {
-  value: Attachment[]; onChange: (next: Attachment[]) => void; onBusy?: (busy: boolean) => void; onError: (message: string) => void; label: string; disabled?: boolean;
+export default function ProofUpload({ value, onChange, onBusy, onError, label, disabled, path = "/settlements/attachments" }: {
+  value: Attachment[]; onChange: (next: Attachment[]) => void; onBusy?: (busy: boolean) => void; onError: (message: string) => void; label: string; disabled?: boolean; path?: string;
 }) {
   const [uploading, setUploading] = useState(false);
   async function add(files: File[]) {
@@ -27,7 +27,7 @@ export default function ProofUpload({ value, onChange, onBusy, onError, label, d
       const bad = proofError(file);
       if (bad) { problems.push(`${file.name}: ${bad}`); continue; }
       try {
-        done.push(await uploadAttachment(file, "/settlements/attachments"));
+        done.push(await uploadAttachment(file, path));
       } catch (e) {
         problems.push(`${file.name}: ${(e as Error).message}`);
       }

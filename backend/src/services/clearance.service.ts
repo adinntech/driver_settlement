@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { withExtension } from "../utils/campaignEnd.js";
 import { countedHistorical } from "../models/HistoricalSuspense.js";
 import { asVertical } from "../utils/vertical.js";
 import mongoose from "mongoose";
@@ -268,7 +269,7 @@ export async function clearanceDetail(id: string) {
   const c0 = await loadOne(id);
   await syncClearances({ trackingVehicle: c0.trackingVehicle }).catch(() => 0);
   const c: any = await Clearance.findById(id).lean();
-  const tv: any = await TrackingVehicle.findById(c.trackingVehicle).select("reportingLocation").lean();
+  const tv: any = await TrackingVehicle.findById(c.trackingVehicle).select("reportingLocation extendedTo").lean();
   const [a, proj, budget, veh, drv, events, curAllot]: any[] = await Promise.all([
     VehicleAllotment.findById(c.allotment).lean(),
     TrackingProject.findById(c.project).lean(),
@@ -284,7 +285,7 @@ export async function clearanceDetail(id: string) {
     budget ? BudgetEvent.findOne({ budget: budget._id, version: budget.approvedVersion, action: "APPROVED" }).lean() : null,
     AllotmentEvent.findOne({ allotment: c.allotment, action: { $in: ["DRIVER_ASSIGNED", "DRIVER_CHANGED"] } }).sort({ createdAt: -1 }).lean(),
   ]);
-  const d = proj?.details ?? {};
+  const d = (withExtension(proj, tv) as any)?.details ?? {};
   const roadshow = proj?.projectType === "ROADSHOW";
   const allocationActive = holdsDriver(curAllot);
   const matches = allocationActive && String(curAllot.driver) === String(c.driver) && String(curAllot.vehicle) === String(c.vehicle);

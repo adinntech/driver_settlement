@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { autoCompleteAt, withExtension } from "../utils/campaignEnd.js";
 import { asVertical } from "../utils/vertical.js";
 import { hasApprovedVersion } from "./budgetEvents.js";
 import { TrackingProject } from "../models/TrackingProject.js";
@@ -95,7 +96,8 @@ export function availabilityHistory(prev: any, next: AvailabilityData): AvailRow
 
 
 /** Shapes an RSOP project + one of its tracking vehicles (+ its approved budget) into the project block used by availability. */
-export function projectFromTracking(tv: any, proj: any, budget?: any) {
+export function projectFromTracking(tv: any, project: any, budget?: any) {
+  const proj = withExtension(project, tv);
   const d = proj?.details ?? {};
   const road = proj?.projectType === "ROADSHOW";
   const client = proj?.clientName ?? "";
@@ -311,7 +313,14 @@ export async function releaseDueVehicles(now = new Date(), batch = 500): Promise
       skipped++;
       continue;
     }
-    const at: string = byEndDate ? `${addDays(a.project.endDate, 1)}T00:00` : a.nextAvailableAt;
+    // the campaign of an allotment stays open for the buffer after its end date, unless RBP confirmed the completion
+    const live: any = byEndDate ? await VehicleAllotment.findOne({ vehicle: v._id, status: "ACTIVE" }).select("completionConfirmedAt").lean() : null;
+    const buffered = !!live && !live.completionConfirmedAt;
+    if (buffered && nowAt < autoCompleteAt(a.project.endDate)) {
+      skipped++;
+      continue;
+    }
+    const at: string = buffered ? autoCompleteAt(a.project.endDate) : byEndDate ? `${addDays(a.project.endDate, 1)}T00:00` : a.nextAvailableAt;
     const [date, time] = at.split("T");
     const next: AvailabilityData = {
       status: "AVAILABLE", availableFromDate: date, availableFromTime: time, project: null,

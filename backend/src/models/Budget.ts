@@ -21,6 +21,8 @@ const budgetSchema = new Schema(
     submittedOn: Date,
     reviewedOn: Date,
     resubmissionComment: String,
+    /** The Campaign Extend / Vehicle Delay this version was raised for: { request, type, fromDate, toDate, billing }. */
+    extension: Schema.Types.Mixed,
     approvedVersion: Number,
     rejectedVersion: Number,
     /** Rejected version RBP has already opened (drives the unviewed-rejections badge). */

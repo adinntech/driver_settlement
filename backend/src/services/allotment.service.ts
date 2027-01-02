@@ -30,7 +30,7 @@ const withUrls = (a: any) => ({
 });
 
 /** The availability input (same shape the Vehicle form uses) for an allotment of a vehicle to a project vehicle. */
-const availabilityInput = (p: any, remarks: string | null, s: Schedule) => ({
+export const availabilityInput = (p: any, remarks: string | null, s: Schedule) => ({
   status: "IN_USE",
   project: {
     trackingProject: p.trackingProject ? String(p.trackingProject) : undefined, trackingVehicle: p.trackingVehicle ? String(p.trackingVehicle) : undefined,
@@ -43,7 +43,7 @@ const availabilityInput = (p: any, remarks: string | null, s: Schedule) => ({
 });
 
 /** Why a vehicle cannot be allotted right now (null = it can). Only an active, "Available Now" vehicle qualifies. */
-function unavailableReason(v: any, now: Date): string | null {
+export function unavailableReason(v: any, now: Date): string | null {
   if (!v) return "Vehicle not found";
   if (v.status !== "ACTIVE") return `Vehicle ${v.vehicleNo ?? ""} is ${String(v.status).toLowerCase()}; only active vehicles can be allotted`;
   const a = allocatability(v.availability, now);
@@ -54,7 +54,7 @@ function unavailableReason(v: any, now: Date): string | null {
 }
 
 /** Atomically takes an Available vehicle; null if it changed in the meantime (or the project vehicle is already held). */
-async function reserveVehicle(v: any, data: AvailabilityData, username: string): Promise<any | null | "CONFLICT"> {
+export async function reserveVehicle(v: any, data: AvailabilityData, username: string): Promise<any | null | "CONFLICT"> {
   try {
     return await Vehicle.findOneAndUpdate(
       { _id: v._id, status: "ACTIVE", revision: v.revision, "availability.status": "AVAILABLE" },
@@ -68,7 +68,7 @@ async function reserveVehicle(v: any, data: AvailabilityData, username: string):
 }
 
 /** Puts a vehicle back exactly as it was (compensation). Guarded by the revision we produced, so it never clobbers newer edits. */
-const restoreVehicle = (vehicleId: unknown, revision: number, prevAvailability: any, username: string) =>
+export const restoreVehicle = (vehicleId: unknown, revision: number, prevAvailability: any, username: string) =>
   Vehicle.updateOne({ _id: vehicleId, revision }, { $set: { availability: prevAvailability, updatedBy: username }, $inc: { revision: 1 } });
 
 /** "Available now" block for a vehicle that has just been released. */

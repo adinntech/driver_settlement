@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { withExtension } from "../utils/campaignEnd.js";
+import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { Driver } from "../models/Driver.js";
 import { RsaPayment } from "../models/RsaPayment.js";
 import { SettlementPayment } from "../models/SettlementPayment.js";
@@ -41,7 +43,8 @@ const overlaps = (start: string | null, end: string | null, f: Filters) => {
   return (!f.from || !end || end >= f.from) && (!f.to || !start || start <= f.to);
 };
 
-const campaignDates = (proj: any) => {
+const campaignDates = (project: any, tv?: any) => {
+  const proj = withExtension(project, tv);
   const road = proj?.projectType === "ROADSHOW";
   return { start: ((road ? proj?.details?.startDate : proj?.details?.fromDate) as string) || null, end: ((road ? proj?.details?.endDate : proj?.details?.toDate) as string) || null };
 };
@@ -100,6 +103,7 @@ async function assignmentsOf(driverIds: string[] | null) {
   const replacedAt = new Map(replacements.map((r) => [String(r._id), r.changedAt ?? r.allottedAt]));
   const projects: any[] = await TrackingProject.find({ _id: { $in: allotments.map((a) => a.project) } }).lean();
   const proj = new Map(projects.map((p) => [String(p._id), p]));
+  const extended = new Map((await TrackingVehicle.find({ _id: { $in: allotments.map((a) => a.trackingVehicle) }, extendedTo: { $type: "string" } }).select("extendedTo").lean()).map((t: any) => [String(t._id), t]));
 
   const out = new Map<string, any>();
   for (const l of links.values()) {
@@ -116,7 +120,7 @@ async function assignmentsOf(driverIds: string[] | null) {
     const key = `${l.driver}:${a.trackingVehicle}`;
     let e = out.get(key);
     if (!e) {
-      const { start, end } = campaignDates(p);
+      const { start, end } = campaignDates(p, extended.get(str(a.trackingVehicle)));
       out.set(key, (e = {
         driver: l.driver, trackingVehicle: String(a.trackingVehicle), projectName: a.projectName || p.details?.projectName || null, clientName: a.clientName ?? p.clientName ?? null,
         projectType: a.projectType ?? p.projectType ?? null, trackupNumber: a.trackupNumber ?? null, pifNumber: a.pifNumber ?? null, jsNumber: null,

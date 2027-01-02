@@ -2485,6 +2485,28 @@ table[data-section="on-road-vehicles"] td small.oc-sub { display: block; margin-
 .table th[data-sortable][aria-sort="ascending"]::after { content: "\25B2"; opacity: 1; }
 .table th[data-sortable][aria-sort="descending"]::after { content: "\25BC"; opacity: 1; }
 
+/* ---------- expiring campaigns: 4-5 days green, 2-3 yellow, 1 day and the last 3 hours red */
+.exp-cards { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.exp-badge { white-space: nowrap; }
+.exp-badge.exp-green { background: var(--ok-soft); color: var(--ok); }
+.exp-badge.exp-yellow { background: #fff4c2; color: #7a5b00; }
+.exp-badge.exp-red { background: var(--red); color: #fff; }
+.stat.exp-green strong { color: var(--ok); }
+.stat.exp-yellow strong { color: #8a6700; }
+.stat.exp-red strong { color: var(--red); }
+.exp-clock { font-variant-numeric: tabular-nums; font-weight: 700; }
+.table.sticky-act tbody tr.row-expiring td, .table.sticky-act tbody tr.row-expiring:hover td { background: var(--red-soft); }
+.table.sticky-act tr.row-expiring td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+
+/* ---------- campaign extension: BD search, "+" beside the budget amounts */
+.bd-search { display: flex; gap: 8px; }
+.bd-search > input { flex: 1; min-width: 0; }
+.bd-new { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.bd-opt { display: grid; gap: 2px; width: 100%; padding: 8px 10px; text-align: left; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; cursor: pointer; }
+.bd-opt:hover, .bd-opt:focus-visible { background: var(--surface-2); }
+.add-extra { flex: none; width: 32px; height: 32px; padding: 0; border: 1px solid var(--border); color: var(--red); font-weight: 700; }
+.toll-row:has(> .add-extra), .others-row:has(> .add-extra) { grid-template-columns: 1fr 110px 32px 36px; }
+
 /* ---------- collapsible sidebar (desktop; below 960px the sidebar is the drawer) ---------- */
 .side-toggle { display: none; }
 @media (min-width: 961px) {

@@ -25,6 +25,7 @@ export interface Vehicle {
   pifNumber: string;
   budgetStatus: "PENDING" | "CREATED";
   vehicleType?: string | null; // requested type (tracking vehicles)
+  extendedTo?: string | null; // this vehicle's end date after an approved extension / delay
   approvalStatus?: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | null;
   createdAt: string;
 }
@@ -56,7 +57,16 @@ export interface Stats {
 /** Saved budget payload. v2 (schemaVersion 2) is the redesigned form; older records have the legacy shape. */
 export type BudgetData = Record<string, unknown>;
 
+/** A Campaign Extend or Vehicle Delay request of one project vehicle. */
+export interface CampaignExtension {
+  _id: string; type: "CAMPAIGN_EXTENDED" | "VEHICLE_DELAY"; status: string; trackingVehicle: string; projectType: string; trackupNumber: string | null; pifNumber: string | null; clientName: string | null;
+  vehicleNo: string | null; driverName: string | null; fromDate: string; toDate: string; billing: "BILLABLE" | "FOC" | null; bd: { name: string; employeeCode: string | null; email: string | null } | null;
+  proof: { name: string; url: string } | null; reason: string | null; attachments: { name: string; url: string }[]; delayDecision: "PENDING" | "APPROVED" | "REJECTED" | null; delayRemarks: string | null;
+  requestedBy: string; createdAt: string;
+}
+
 export interface Budget {
+  extension?: { request: string; type: "CAMPAIGN_EXTENDED" | "VEHICLE_DELAY"; fromDate: string; toDate: string; billing: string | null } | null;
   submittedOn?: string | null;
   reviewedOn?: string | null;
   _id: string;

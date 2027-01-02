@@ -10,9 +10,9 @@ test("Vehicle Allotment offers only Allot Vehicle and Assign Driver; the four ch
   for (const t of ["Change Vehicle", "Change Driver", ">Extend<", ">Release<", "ChangeModal", "ExtendModal", "ReleaseModal"]) assert.ok(!page.includes(t), t);
   for (const kind of ['kind: "allot"', 'kind: "assignDriver"']) assert.ok(page.includes(kind), kind);
   const onRoad = read("components/OnRoadActions.tsx");
-  for (const t of ["Change Vehicle", ">Extend<", "Release Vehicle", "Change Driver"]) assert.ok(onRoad.includes(t), t);
-  // a HISTORICAL record is never extended; corrections exist only in data entry mode
-  assert.ok(onRoad.includes("live && !historical && <button"));
+  for (const t of ["Change Vehicle", "Release Vehicle", "Change Driver"]) assert.ok(onRoad.includes(t), t);
+  assert.ok(!onRoad.includes("Extend")); // Expiring Campaigns extends, after approval
+  // a HISTORICAL record: corrections exist only in data entry mode
   assert.equal(onRoad.split("(!historical || dataEntry.enabled)").length - 1, 2);
   // the vehicle number and driver name open it, for RBP only
   const list = read("components/OnRoadVehicles.tsx");

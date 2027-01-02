@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { autoCompleteAt } from "../utils/campaignEnd.js";
 import { Driver, DriverHistory } from "../models/Driver.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 import { logAllotment } from "./allotment.core.js";
 import { diffVehicle, type Change } from "../validators/vehicle.validator.js";
-import { joinLabel } from "../validators/availability.validator.js";
+import { istNowAt, joinLabel } from "../validators/availability.validator.js";
 import { istToday, nextDay, type DriverAvailabilityData } from "../validators/driverAvailability.validator.js";
 import { projectFromTracking, resolveApprovedProject } from "./availability.service.js";
 
@@ -130,6 +131,11 @@ export async function releaseDueDrivers(now = new Date(), batch = 500): Promise<
       // active and its own end is not due, move the driver's To date to it instead of releasing a driver whose vehicle is on road
       const live: any = await VehicleAllotment.findOne({ _id: a.project.allotment, status: "ACTIVE", activeDriver: d._id }).lean();
       const { driverEndDate, syncDriverSchedule } = await import("./allotmentDriver.service.js");
+      // the vehicle's completion buffer holds its driver too; both are then released together
+      if (live && driverEndDate(live) < today && !live.nextAvailableAt && !live.completionConfirmedAt && istNowAt(now) < autoCompleteAt(driverEndDate(live))) {
+        skipped++;
+        continue;
+      }
       if (live && driverEndDate(live) >= today) {
         await syncDriverSchedule(live, "SYSTEM", now);
         skipped++;

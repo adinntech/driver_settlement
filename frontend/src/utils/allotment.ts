@@ -6,7 +6,7 @@ import { autoDate, dataEntry, withCurrentTimes } from "./dataEntry";
 export type AllotStatus = "ACTIVE" | "RELEASED" | "CHANGED" | "HISTORICAL";
 export const ALLOT_STATUS_LABEL: Record<AllotStatus, string> = { ACTIVE: "Active", RELEASED: "Released", CHANGED: "Changed", HISTORICAL: "Historical" };
 export const EVENT_LABEL: Record<string, string> = {
-  ALLOTTED: "Vehicle allotted", VEHICLE_CHANGED: "Vehicle changed", RELEASED: "Vehicle released", EXTENDED: "Project extended / schedule changed",
+  ALLOTTED: "Vehicle allotted", VEHICLE_CHANGED: "Vehicle changed", RELEASED: "Vehicle released", EXTENDED: "Project extended / schedule changed", CAMPAIGN_COMPLETED: "Campaign completion confirmed",
   DRIVER_ASSIGNED: "Driver assigned", DRIVER_CHANGED: "Driver changed", DRIVER_RELEASED: "Driver released", DRIVER_BANK_UPDATED: "Driver bank details updated",
 };
 export const MAX_ATTACHMENTS = 5;

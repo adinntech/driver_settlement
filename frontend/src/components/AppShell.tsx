@@ -11,6 +11,7 @@ import { verticalLabel } from "@/utils/vertical";
 import NotificationBell from "@/components/NotificationBell";
 import RejectedBadge from "@/components/RejectedBadge";
 import { ALLOCATION_REJECTIONS_CHANGED } from "@/utils/rejectionViews";
+import { EXPIRING_CHANGED } from "@/utils/campaignExtension";
 import { Skeleton } from "@/components/ui/Ui";
 import { useNetworkActivity } from "@/hooks/useApi";
 
@@ -26,6 +27,7 @@ export const NAV: Record<RoleKey, { href: string; label: string }[]> = {
     { href: "/rbp/drivers", label: "Driver Management" },
     { href: "/rbp/on-road", label: "Vehicle Deliver" },
     { href: "/rbp/on-road-vehicles", label: "On Road Vehicles" },
+    { href: "/rbp/expiring-campaigns", label: "Expiring Campaigns" },
     { href: "/rbp/payments", label: "Driver Payments" },
     { href: "/rbp/reports", label: "Reports" },
     { href: "/rbp/monitoring", label: "Monitoring" },
@@ -33,6 +35,7 @@ export const NAV: Record<RoleKey, { href: string; label: string }[]> = {
   RSOM: [
     { href: "/rsom", label: "Budget Approvals" },
     { href: "/rsom/payments", label: "Daily Payment Approvals" },
+    { href: "/rsom/vehicle-delays", label: "Vehicle Delay Approvals" },
   ],
   RSA: [
     { href: "/rsa", label: "Payments" },
@@ -133,7 +136,8 @@ export default function AppShell({ role, children }: { role: RoleKey; children: 
             >
               {n.label}
               {role === "RBP" && n.href === "/rbp" && <RejectedBadge />}
-              {role === "RBP" && n.href === "/rbp/on-road" && <RejectedBadge path="/on-road-vehicles/rejections/unviewed" event={ALLOCATION_REJECTIONS_CHANGED} what="rejected allocations" />}
+              {role === "RBP" && n.href === "/rbp/on-road" && <RejectedBadge path="/on-road-vehicles/rejections/unviewed" event={ALLOCATION_REJECTIONS_CHANGED} what="rejected allocations not viewed" />}
+              {role === "RBP" && n.href === "/rbp/expiring-campaigns" && <RejectedBadge path="/campaign-extensions/expiring/count" event={EXPIRING_CHANGED} what="expiring campaigns" />}
             </Link>
           ))}
         </nav>

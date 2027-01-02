@@ -36,12 +36,13 @@ test("sidebar: RBP order is Projects & Budgets, Vehicle Management, Driver Manag
     { href: "/rbp/drivers", label: "Driver Management" },
     { href: "/rbp/on-road", label: "Vehicle Deliver" },
     { href: "/rbp/on-road-vehicles", label: "On Road Vehicles" },
+    { href: "/rbp/expiring-campaigns", label: "Expiring Campaigns" },
     { href: "/rbp/payments", label: "Driver Payments" },
     { href: "/rbp/reports", label: "Reports" },
     { href: "/rbp/monitoring", label: "Monitoring" },
   ]);
   assert.deepEqual(NAV.RSOP, [{ href: "/rsop", label: "Dashboard" }, { href: "/rsop/new", label: "New Tracking Request" }]);
-  assert.deepEqual(NAV.RSOM, [{ href: "/rsom", label: "Budget Approvals" }, { href: "/rsom/payments", label: "Daily Payment Approvals" }]);
+  assert.deepEqual(NAV.RSOM, [{ href: "/rsom", label: "Budget Approvals" }, { href: "/rsom/payments", label: "Daily Payment Approvals" }, { href: "/rsom/vehicle-delays", label: "Vehicle Delay Approvals" }]);
   for (const r of ["RSOP", "RSOM"] as const) assert.ok(!NAV[r].some((n) => /Driver/.test(n.label)), `${r} has no driver menu`); // authorised RBP users only
 });
 

@@ -10,7 +10,7 @@ import { currentWorkspace } from "../utils/workspace.js";
 export const STORAGE_ROOT = "driver_settlement";
 export const VEHICLE_FOLDER = `${STORAGE_ROOT}/vehicles`; // legacy: every upload before media folders (keys stay valid)
 /** Media folders: driver_settlement/<folder>/<YYYY>/<MM>/<uuid>-<name> (IST month); Roadshow uploads: driver_settlement/roadshow/<folder>/... (older files stay where they are). */
-export const MEDIA_FOLDERS = ["vehicle-documents", "driver-licences", "allotment-changes", "clearance-rejections", "delivery-photos", "payment-proofs"] as const;
+export const MEDIA_FOLDERS = ["vehicle-documents", "driver-licences", "allotment-changes", "clearance-rejections", "delivery-photos", "payment-proofs", "campaign-extensions"] as const;
 export type MediaFolder = (typeof MEDIA_FOLDERS)[number];
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const MAX_PROOF_BYTES = 2 * 1024 * 1024; // bills attached to daily payments

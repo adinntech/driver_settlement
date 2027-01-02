@@ -15,9 +15,9 @@ import { formatDate, formatInr } from "@/utils/format";
 import { kmText } from "@/utils/kmAllowance";
 import { deductionValue, formatDeduction, sanitizeDeduction, validateDeduction } from "@/utils/driverBank";
 import {
-  ALLOT_MODE_LABEL, MAX_ATTACHMENTS, emptyAllotForm, emptyChangeDriverForm, emptyChangeForm, emptyDriverPick, fmtInstant, projectPeriod, scheduleFromAllotment,
+  ALLOT_MODE_LABEL, MAX_ATTACHMENTS, emptyAllotForm, emptyChangeDriverForm, emptyChangeForm, emptyDriverPick, fmtInstant, projectPeriod,
   toAllotPayload, toChangeDriverPayload, toChangePayload, toInstant, validateAllotForm, validateAssignDriverForm, validateChangeDriverForm, validateChangeForm,
-  validateSchedule, DRIVER_TYPE_TEXT, driverLabel, type AllotForm, type AllotMode, type ChangeDriverForm, type ChangeForm, type DriverPick, type Schedule,
+  DRIVER_TYPE_TEXT, driverLabel, type AllotForm, type AllotMode, type ChangeDriverForm, type ChangeForm, type DriverPick,
 } from "@/utils/allotment";
 import { useActionDate } from "@/components/ui/ActionDate";
 import { dataEntry } from "@/utils/dataEntry";
@@ -504,50 +504,7 @@ export function ChangeDriverModal({ target, current, onClose, onDone, resume }: 
 
 export { DriverCard };
 
-// ---------------------------------------------------------------- Extend / Release
-export function ExtendModal({ project, onClose, onDone }: { project: AllotmentProject; onClose: () => void; onDone: () => void }) {
-  const toast = useToast();
-  const when = useActionDate("Extension");
-  const a = project.allotment!;
-  const [s, setS] = useState<Schedule>(() => scheduleFromAllotment(a));
-  const [reason, setReason] = useState("");
-  const [, setErrors] = useErrorState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  async function submit() {
-    const e = validateSchedule(s, new Date(a.allottedAt));
-    if (when.error) e.push(when.error);
-    setErrors(e);
-    if (e.length || busy) return;
-    setBusy(true);
-    try {
-      await request(`/vehicle-allotments/${a._id}/schedule`, "PUT", { ...s, reason, ...when.body });
-      toast("Release / next available time updated");
-      onDone();
-    } catch (err) {
-      setErrors([(err as Error).message]);
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal title={`Extend Allotment · ${a.vehicleNo}`} onClose={onClose}>
-      <Field label="Expected Release">
-        <DateTimePicker date={s.expectedReleaseDate} time={s.expectedReleaseTime} onChange={(d, t) => setS({ ...s, expectedReleaseDate: d, expectedReleaseTime: t })} label="Expected release" />
-      </Field>
-      <Field label="Next Available (optional)">
-        <DateTimePicker date={s.nextAvailableDate} time={s.nextAvailableTime} onChange={(d, t) => setS({ ...s, nextAvailableDate: d, nextAvailableTime: t })} label="Next available" />
-      </Field>
-      <Field label="Reason">
-        <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="Optional, e.g. project extended by client" />
-      </Field>
-      {when.field}
-      <div className="actions-row">
-        <button className="btn btn-outline" onClick={onClose} disabled={busy}>Cancel</button>
-        <button className="btn btn-primary" onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save"}</button>
-      </div>
-    </Modal>
-  );
-}
-
+// ---------------------------------------------------------------- Release
 export function ReleaseModal({ project, onClose, onDone }: { project: AllotmentProject; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const when = useActionDate("Release");

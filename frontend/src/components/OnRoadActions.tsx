@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AssignDriverModal, ChangeDriverModal, ChangeModal, ExtendModal, ReleaseModal } from "@/components/AllotmentModals";
+import { AssignDriverModal, ChangeDriverModal, ChangeModal, ReleaseModal } from "@/components/AllotmentModals";
 import { ErrorState, Modal, Skeleton } from "@/components/ui/Ui";
 import { useApi } from "@/hooks/useApi";
 import type { AllotmentDetailData, AllotmentProject } from "@/types/domain";
@@ -11,7 +11,7 @@ import { formatDate } from "@/utils/format";
 import type { OnRoadRow } from "@/components/OnRoadVehicles";
 import { CampaignBadge, CampaignTimeline, type CampaignView } from "@/components/CampaignHalt";
 
-type Step = "menu" | "change" | "extend" | "release" | "changeDriver" | "assignDriver";
+type Step = "menu" | "change" | "release" | "changeDriver" | "assignDriver";
 
 const KV = ({ k, v }: { k: string; v: React.ReactNode }) => (
   <div><dt>{k}</dt><dd>{v === null || v === undefined || v === "" ? "—" : v}</dd></div>
@@ -39,7 +39,7 @@ export function toProject(row: Pick<OnRoadRow, "trackingVehicle" | "projectCode"
 }
 
 /**
- * On Road Vehicles popup behind the Vehicle Number (kind "vehicle": Change Vehicle / Extend / Release Vehicle) and the Driver Name
+ * On Road Vehicles popup behind the Vehicle Number (kind "vehicle": Change Vehicle / Release Vehicle) and the Driver Name
  * (kind "driver": Change Driver). It loads the vehicle's current allotment and opens the existing allotment modals, so the validation,
  * history, availability and RSA re-clearance rules are the ones of the Vehicle Allotment workflow.
  */
@@ -66,7 +66,6 @@ export default function OnRoadActions({ row, kind, onClose, onDone }: { row: OnR
   const done = () => { onClose(); onDone(); };
 
   if (step === "change") return <ChangeModal project={project} onClose={back} onDone={done} />;
-  if (step === "extend") return <ExtendModal project={project} onClose={back} onDone={done} />;
   if (step === "release") return <ReleaseModal project={project} onClose={back} onDone={done} />;
   if (step === "assignDriver" && !driver && !historical) {
     return <AssignDriverModal target={{ _id: a._id, vehicleNo: a.vehicleNo, trackupNumber: project.trackupNumber, pifNumber: project.pifNumber, projectName: project.projectName }} onClose={back} onDone={done} />;
@@ -134,7 +133,6 @@ export default function OnRoadActions({ row, kind, onClose, onDone }: { row: OnR
         {kind === "vehicle" ? (
           <>
             {live && !halted && (!historical || dataEntry.enabled) && <button type="button" className="btn btn-outline" onClick={() => setStep("change")}>Change Vehicle</button>}
-            {live && !historical && <button type="button" className="btn btn-outline" onClick={() => setStep("extend")}>Extend</button>}
             {live && <button type="button" className="btn btn-outline btn-release" onClick={() => setStep("release")}>Release Vehicle</button>}
           </>
         ) : driver ? (

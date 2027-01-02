@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { withExtension } from "../utils/campaignEnd.js";
 import { adjustedFrom, allocateClosing, openClosingSources } from "./closingBalance.js";
 import { asVertical } from "../utils/vertical.js";
 import mongoose from "mongoose";
@@ -126,7 +127,7 @@ function assertWorked(period: DriverPeriod | null, name: unknown) {
 export async function settlementContext(tvId: string, driverId?: string) {
   const ctx = await projectContext(tvId, undefined, driverId);
   const [proj, budget, driver]: any[] = await Promise.all([
-    TrackingProject.findById(ctx._raw.project).lean(),
+    projectOfVehicle(tvId),
     Budget.findOne({ vehicle: tvId }).lean().then(approvedBudget),
     Driver.findById(ctx._raw.driver).lean(),
   ]);
@@ -251,8 +252,8 @@ async function assertReferencesComplete(tvId: string, driver: string) {
 }
 
 const projectOfVehicle = async (tvId: string) => {
-  const tv: any = await TrackingVehicle.findById(tvId).select("project").lean();
-  return TrackingProject.findById(tv?.project).lean();
+  const tv: any = await TrackingVehicle.findById(tvId).select("project extendedTo").lean();
+  return withExtension(await TrackingProject.findById(tv?.project).lean(), tv); // its own end date and days
 };
 
 /** One writer at a time per project vehicle, taken innermost: a daily payment cannot slip in while a final settlement is checked. */
@@ -378,7 +379,7 @@ export async function listSettlements(q: ListQuery, role: RoleKey) {
 async function snapshotRefs(tvId: string, driverId?: string) {
   const ctx = await projectContext(tvId, undefined, driverId);
   const [proj, budget, driver]: any[] = await Promise.all([
-    TrackingProject.findById(ctx._raw.project).lean(), Budget.findOne({ vehicle: tvId }).select("_id").lean(), Driver.findById(ctx._raw.driver).lean(),
+    projectOfVehicle(tvId), Budget.findOne({ vehicle: tvId }).select("_id").lean(), Driver.findById(ctx._raw.driver).lean(),
   ]);
   const camp = campaignOf(proj);
   return {
@@ -790,7 +791,7 @@ export async function editContext(id: string, user: { role: RoleKey }) {
   const p = await editablePayment(id, user.role);
   const tvId = String(p.trackingVehicle);
   const driver = String(p.driver);
-  const camp = campaignOf(await TrackingProject.findById(p.project).lean());
+  const camp = campaignOf(await projectOfVehicle(tvId));
   const period = await driverPeriod(tvId, driver, camp);
   const [suspense, driverChange, daily, carry]: any[] = await Promise.all([
     suspenseFor(tvId, driver, camp.fromDate),
@@ -833,7 +834,7 @@ export async function editSettlement(id: string, input: unknown, user: { usernam
   const driver = String(p.driver);
   const stale = `This ${daily ? "payment" : "settlement"} was changed; refresh before editing`;
   if (Number(b.version) !== p.version) throw new AppError(stale, 409);
-  const camp = campaignOf(await TrackingProject.findById(p.project).lean());
+  const camp = campaignOf(await projectOfVehicle(tvId));
   const period = await driverPeriod(tvId, driver, camp);
   const body = { ...b, idempotencyKey: `edit-${id}-${p.version + 1}` };
   const built: { data: any; amount: number; fromDate: string; toDate: string } = daily ? buildDaily(body, p.projectType, campaignFor(camp, period), p) : await buildFinalWithIocl(body, camp, p.trackupNumber, period, tvId, driver);

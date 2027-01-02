@@ -15,11 +15,13 @@
     "seed:mock": "tsx src/seed/mockData.cli.ts",
     "seed:fleet": "tsx src/seed/fleetMock.cli.ts",
     "seed:suspense": "tsx src/seed/suspenseMock.cli.ts",
+    "seed:expiring": "tsx src/seed/expiringMock.cli.ts",
     "seed:iocl": "tsx src/seed/ioclMock.cli.ts",
     "old-codes": "tsx src/seed/oldDriverCodes.cli.ts",
     "backup:now": "tsx src/jobs/backup.cli.ts",
     "backup:restore": "tsx src/jobs/backupRestore.cli.ts",
     "drivers:import": "tsx src/jobs/driverImport.cli.ts",
+    "bd:import": "tsx src/jobs/bdImport.cli.ts",
     "drivers:renumber": "tsx src/jobs/driverNumberMigration.cli.ts",
     "golive:wipe": "tsx src/jobs/goLiveWipe.cli.ts"
   },

@@ -1,5 +1,6 @@
 "use client";
 
+import { EXTENSION_LABEL } from "@/utils/campaignExtension";
 import ReadMore from "@/components/ui/ReadMore";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -12,7 +13,7 @@ import { useErrorState, useToast } from "@/context/ToastContext";
 import { useApi } from "@/hooks/useApi";
 import { request } from "@/services/api";
 import { ActivitySummary, ApprovalHistory, ApprovalHistorySection, VersionHistory } from "@/components/HistorySections";
-import type { Activity, Budget, BudgetContext, BudgetEvent, BudgetVersion, Details } from "@/types/domain";
+import type { Activity, Budget, BudgetContext, BudgetEvent, BudgetVersion, CampaignExtension, Details } from "@/types/domain";
 import { describeBudget, fieldLabel, rejectableFields, show, statusOf } from "@/utils/budgetDescribe";
 import { formatDate, formatDateTime, formatInr, labelize } from "@/utils/format";
 import { allowanceText, extraKmText, isBlankExtraKm, kmText } from "@/utils/kmAllowance";
@@ -26,6 +27,7 @@ interface Review {
   versions: BudgetVersion[];
   events: BudgetEvent[];
   activity: Activity | null;
+  extension?: CampaignExtension | null;
   selfCorrection: null | { fromVersion: number; toVersion: number; reason: string; by: string; at: string; changes: { field: string; from: unknown; to: unknown }[] };
   revisionOfApproved?: null | { fromVersion: number; toVersion: number; reason: string | null; by: string; at: string; changes: { field: string; from: unknown; to: unknown }[] };
   comparison: null | {
@@ -65,7 +67,7 @@ function ReviewView() {
 }
 
 function Body({ data, reload }: { data: Review; reload: () => void }) {
-  const { context: c, budget, versions, events, comparison, selfCorrection, revisionOfApproved, projectDetails, activity } = data;
+  const { context: c, budget, versions, events, comparison, selfCorrection, revisionOfApproved, extension, projectDetails, activity } = data;
   const toast = useToast();
   const status = statusOf(budget.approvalStatus);
   const [confirm, setConfirm] = useState(false);
@@ -102,7 +104,7 @@ function Body({ data, reload }: { data: Review; reload: () => void }) {
       <div className="page-head">
         <div>
           <Link href="/rsom" className="back">← Back to approvals</Link>
-          <h1>Review Budget</h1>
+          <h1>Review Budget{extension && ` (${EXTENSION_LABEL[extension.type]})`}</h1>
           <p className="muted">{c.client} · Vehicle {c.vehicleIndex} · {budget.budgetNumber}</p>
         </div>
         <ApprovalBadge status={status} />
@@ -156,6 +158,23 @@ function Body({ data, reload }: { data: Review; reload: () => void }) {
               <li key={ch.field}>{fieldLabel(ch.field)}: <s>{show(ch.from)}</s> → <strong>{show(ch.to)}</strong></li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {extension && (
+        <div className="card fade-in" data-section="extension">
+          <h3 className="sub">{EXTENSION_LABEL[extension.type]}</h3>
+          <dl className="kv">
+            <KV k="Current End Date" v={formatDate(extension.fromDate)} />
+            <KV k="New End Date" v={formatDate(extension.toDate)} />
+            {extension.billing && <KV k="Billing" v={extension.billing === "FOC" ? "FOC" : "Billable"} />}
+            {extension.bd && <KV k="BD" v={[extension.bd.name, extension.bd.employeeCode, extension.bd.email].filter(Boolean).join(" · ")} />}
+            {extension.reason && <KV k="Delay Reason" v={extension.reason} />}
+            <KV k="Requested By" v={extension.requestedBy} />
+            {[...(extension.proof ? [extension.proof] : []), ...extension.attachments].map((a) => (
+              <div key={a.url}><dt>{extension.proof ? "Proof of Extension" : "Attachment"}</dt><dd><a className="link-btn" href={a.url} target="_blank" rel="noreferrer">{a.name}</a></dd></div>
+            ))}
+          </dl>
         </div>
       )}
 

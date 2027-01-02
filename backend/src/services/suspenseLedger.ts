@@ -8,6 +8,7 @@ import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
 import { businessRange } from "../utils/businessDate.js";
 import { driverPeriod } from "./driverPeriods.js";
+import { withExtension } from "../utils/campaignEnd.js";
 
 /**
  * Historical suspense carry-forward and the advances behind it. No balance is stored:
@@ -17,8 +18,9 @@ import { driverPeriod } from "./driverPeriods.js";
 const paise = (n: unknown) => Math.round((Number(n) || 0) * 100);
 const startOf = (d: string) => new Date(`${d}T00:00:00+05:30`);
 const ymd = (d: Date) => new Date(d.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
-const campaignDates = async (project: unknown) => {
-  const p: any = await TrackingProject.findById(project).setOptions({ withDeleted: true, allWorkspaces: true }).lean();
+const campaignDates = async (project: unknown, tv?: any) => {
+  const saved: any = await TrackingProject.findById(project).setOptions({ withDeleted: true, allWorkspaces: true }).lean();
+  const p = withExtension(saved, tv);
   const d = p?.details ?? {};
   const road = p?.projectType === "ROADSHOW";
   return { type: p?.projectType as string | undefined, from: ((road ? d.startDate : d.fromDate) ?? null) as string | null, to: ((road ? d.endDate : d.toDate) ?? null) as string | null };
@@ -104,8 +106,8 @@ export async function advancesFor(trackingVehicle: string, driver: string, campa
     const range = businessRange("advanceOn", "submittedAt", { $gte: startOf(campaignFrom ?? "1970-01-01") });
     const live: any[] = await DriverAdvance.find({ driver, ...range }).sort({ submittedAt: 1 }).lean();
     // a driver replaced before the campaign ended: advances after their last day belong to their later work
-    const tvRow: any = await TrackingVehicle.findById(trackingVehicle).select("project").lean();
-    const dates = await campaignDates(tvRow?.project);
+    const tvRow: any = await TrackingVehicle.findById(trackingVehicle).select("project extendedTo").lean();
+    const dates = await campaignDates(tvRow?.project, tvRow);
     const period = await driverPeriod(trackingVehicle, driver, { fromDate: dates.from, toDate: dates.to });
     const until = period?.to && dates.to && period.to < dates.to ? period.to : null;
     const deductedBy = (rows: any[]) => new Set<string>(rows.filter((f) => f.status !== "REJECTED").flatMap((f) => f.data?.advanceIds ?? []).map(String));
@@ -117,8 +119,8 @@ export async function advancesFor(trackingVehicle: string, driver: string, campa
   const mine = new Set(owners.filter(here).flatMap((o) => o.ids));
   const all: any[] = await DriverAdvance.find({ driver }).sort({ submittedAt: 1 }).lean();
   const on = (a: any) => new Date(a.advanceOn ?? a.submittedAt);
-  const tv: any = await TrackingVehicle.findById(trackingVehicle).select("project").lean();
-  const camp = await campaignDates(tv?.project);
+  const tv: any = await TrackingVehicle.findById(trackingVehicle).select("project extendedTo").lean();
+  const camp = await campaignDates(tv?.project, tv);
   const from = camp.from ?? campaignFrom;
   // advances that a Final Settlement of another project vehicle has deducted (older ones did not record which: by their rule)
   const deducted = new Set<string>();

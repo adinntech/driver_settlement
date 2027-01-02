@@ -1,5 +1,6 @@
 "use client";
 
+import { EXTENSION_LABEL, type ExtensionType } from "@/utils/campaignExtension";
 import TableWrap from "@/components/ui/TableWrap";
 import Select from "@/components/ui/Select";
 import DateInput from "@/components/ui/DateInput";
@@ -17,6 +18,7 @@ import { formatDate, formatDateTime, formatInr } from "@/utils/format";
 interface Row {
   submittedOn?: string | null;
   budgetId: string;
+  extension?: { type: ExtensionType } | null;
   status: string;
   projectCode?: string | null;
   trackupNumber: string;
@@ -145,7 +147,7 @@ function Dashboard() {
                       <td><strong>{formatInr(r.total)}</strong></td>
                       <td>{r.submittedBy}</td>
                       <td>{formatDateTime(r.submittedOn ?? r.submittedAt)}</td>
-                      <td><ApprovalBadge status={statusOf(r.status)} /></td>
+                      <td><ApprovalBadge status={statusOf(r.status)} />{r.extension && <><br /><small className="muted">({EXTENSION_LABEL[r.extension.type]})</small></>}</td>
                       <td>
                         <Link href={`/rsom/review?budget=${r.budgetId}`} className="btn btn-outline btn-sm">
                           {r.status === "PENDING" ? "Review Budget" : "View"}

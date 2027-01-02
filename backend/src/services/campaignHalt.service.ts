@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { withExtension } from "../utils/campaignEnd.js";
+import { TrackingVehicle } from "../models/TrackingVehicle.js";
 import { Clearance } from "../models/Clearance.js";
 import { CampaignHalt } from "../models/CampaignHalt.js";
 import { Driver, DriverHistory } from "../models/Driver.js";
@@ -37,7 +39,8 @@ const free = (b: Record<string, unknown>, k: string, label: string, max: number,
 };
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
 const driverSnap = (a: any) => (a.driver ? { driverId: String(a.driver), driverNumber: a.driverNumber ?? null, driverName: a.driverName ?? null } : null);
-const campaignDates = (p: any) => {
+const campaignDates = (project: any, tv: any) => {
+  const p = withExtension(project, tv);
   const d = p?.details ?? {};
   const road = p?.projectType === "ROADSHOW";
   return { from: ((road ? d.startDate : d.fromDate) ?? null) as string | null, to: ((road ? d.endDate : d.toDate) ?? null) as string | null };
@@ -75,7 +78,7 @@ export async function haltCampaign(allotmentId: string, input: unknown, username
 
   const tv = String(a.trackingVehicle);
   const today = istParts(now).date;
-  const camp = campaignDates(await TrackingProject.findById(a.project).lean());
+  const camp = campaignDates(await TrackingProject.findById(a.project).lean(), await TrackingVehicle.findById(tv).select("extendedTo").lean());
   if (h.haltDate > today) throw new AppError("The halt date cannot be in the future", 400);
   if (camp.from && h.haltDate < camp.from) throw new AppError(`The halt date cannot be before the campaign start (${camp.from})`, 400);
   if (camp.to && h.haltDate > camp.to) throw new AppError(`The halt date cannot be after the campaign end (${camp.to})`, 400);
@@ -205,7 +208,8 @@ export async function campaignView(allotmentId: string, now = new Date()) {
     SettlementPayment.find({ trackingVehicle: tv, category: "FINAL", status: { $in: ["APPROVED", "COMPLETED"] } }).select("paymentNumber status driverName updatedAt").setOptions({ withDeleted: true }).lean(),
     AllotmentEvent.find({ allotment: { $in: await VehicleAllotment.find({ trackingVehicle: tv }).distinct("_id") }, action: { $in: ["ALLOTTED", "DRIVER_ASSIGNED", "DRIVER_CHANGED", "DRIVER_RELEASED", "CAMPAIGN_HALTED", "CAMPAIGN_RESUMED", "EXTENDED"] } }).sort({ createdAt: 1, _id: 1 }).lean(),
   ]);
-  const camp = campaignDates(proj);
+  const saved: any = await TrackingVehicle.findById(tv).select("extendedTo").lean();
+  const camp = campaignDates(proj, saved);
   const open = halts.find((h: any) => h.status === "HALTED") ?? null;
   const haltedDays = halts.reduce((s: number, h: any) => {
     if (h.status === "HALTED") return s + (today >= h.haltDate ? days(h.haltDate, today) : 0);
@@ -224,7 +228,7 @@ export async function campaignView(allotmentId: string, now = new Date()) {
     const d = e.details ?? {};
     if (e.action === "DRIVER_ASSIGNED") tl.push({ at: iso(e.createdAt), type: "DRIVER", title: "Driver assigned", detail: `${d.driverNumber ?? ""} ${d.driverName ?? ""}`.trim() || null, by: e.username });
     else if (e.action === "DRIVER_CHANGED") tl.push({ at: iso(e.createdAt), type: "DRIVER", title: "Driver changed", detail: `${d.from?.driverName ?? "—"} → ${d.to?.driverName ?? "—"}: ${d.reason ?? ""}`, by: e.username });
-    else if (e.action === "EXTENDED") tl.push({ at: iso(e.createdAt), type: "EXTENDED", title: "Campaign extended", detail: null, by: e.username });
+    else if (e.action === "EXTENDED") tl.push({ at: iso(e.createdAt), type: "EXTENDED", title: d.extension === "VEHICLE_DELAY" ? "Vehicle delay approved" : "Campaign extended", detail: d.extension ? `${d.fromDate} → ${d.toDate}` : null, by: e.username });
     else if (e.action === "CAMPAIGN_HALTED") {
       tl.push({ at: iso(e.createdAt), type: "HALTED", title: `Campaign halted from ${d.haltDate}`, detail: `${d.reason}${d.expectedResumeDate ? ` · expected resume ${d.expectedResumeDate}` : ""}${d.remarks ? ` · ${d.remarks}` : ""} (${d.reference})`, by: e.username });
     } else if (e.action === "DRIVER_RELEASED" && /^Campaign halted/.test(d.reason ?? "")) {
@@ -253,7 +257,7 @@ export async function campaignView(allotmentId: string, now = new Date()) {
   return {
     allotment: String(a._id), trackingVehicle: tv, state, halted: !!open,
     campaignFrom: camp.from, campaignTo: camp.to, allotmentEnd: a.projectEnd ?? null,
-    revisedEndDate: a.projectEnd && camp.to && a.projectEnd !== camp.to ? a.projectEnd : null, // moved by the existing Extend only
+    revisedEndDate: a.projectEnd && camp.to && a.projectEnd !== camp.to ? a.projectEnd : saved?.extendedTo ?? null,
     haltedDays, executionDays: Math.max(elapsed - haltedDays, 0), elapsedDays: elapsed,
     openHalt: open ? { reference: open.reference, haltDate: open.haltDate, reason: open.reason, expectedResumeDate: open.expectedResumeDate ?? null, remarks: open.remarks ?? null, driver: open.driver } : null,
     halts: halts.map((h: any) => ({ reference: h.reference, cycle: h.cycle, status: h.status, haltDate: h.haltDate, resumeDate: h.resumeDate ?? null, haltDays: h.haltDays ?? null, reason: h.reason, driver: h.driver, resumeDriver: h.resumeDriver ?? null, resumeOption: h.resumeOption ?? null, salaryIncluded: h.salaryIncluded ?? null })),

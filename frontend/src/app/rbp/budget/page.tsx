@@ -1,5 +1,6 @@
 "use client";
 
+import { EXTENSION_LABEL, addAmount, type ExtensionType } from "@/utils/campaignExtension";
 import { markRejectionViewed, unviewedRejection } from "@/utils/rejectionViews";
 import ReadMore from "@/components/ui/ReadMore";
 import Select from "@/components/ui/Select";
@@ -34,6 +35,9 @@ import { applySuggestion, type BudgetSuggestion } from "@/utils/budgetSuggestion
 import { campaignBound } from "@/utils/dataEntry";
 import { useActionDate } from "@/components/ui/ActionDate";
 
+/** The open Campaign Extend / Vehicle Delay this budget is being raised for. */
+interface ExtensionStep { _id: string; type: ExtensionType; status: string; fromDate: string; toDate: string; billing: string | null; reason: string | null; bdName: string | null }
+
 export default function BudgetPage() {
   return (
     <AppShell role="RBP">
@@ -46,8 +50,8 @@ export default function BudgetPage() {
 
 function BudgetView() {
   const vehicle = useSearchParams().get("vehicle");
-  const res = useApi<{ context: BudgetContext; budget: Budget | null; activity: Activity | null; suggestion?: BudgetSuggestion | null }>(vehicle ? `/budgets/vehicle/${vehicle}` : null);
-  const [editing, setEditing] = useState(false);
+  const res = useApi<{ context: BudgetContext; budget: Budget | null; activity: Activity | null; suggestion?: BudgetSuggestion | null; extension?: ExtensionStep | null }>(vehicle ? `/budgets/vehicle/${vehicle}` : null);
+  const [edit, setEditing] = useState<boolean | null>(null); // null = not chosen yet: an extension opens its budget for editing
   const [askReason, setAskReason] = useState(false);
   const [revisionReason, setRevisionReason] = useState("");
   // Opening the details of a rejected budget marks that rejection as viewed (a failure just leaves it counted).
@@ -62,19 +66,21 @@ function BudgetView() {
   if (res.loading) return <Skeleton rows={8} />;
   if (res.error || !res.data) return <ErrorState message={res.error ?? "Not found"} onRetry={res.reload} />;
   const { context: c, budget, activity } = res.data;
+  const ext = res.data.extension ?? null;
+  const editing = edit ?? (!!budget && ext?.status === "BUDGET_REQUIRED" && ["APPROVED", "REJECTED"].includes(statusOf(budget.approvalStatus)));
 
   return (
     <>
       <div className="page-head">
         <div>
           <Link href="/rbp" className="back">← Back to projects</Link>
-          <h1>{budget ? "Budget" : "Create Budget"}</h1>
+          <h1>{budget ? "Budget" : "Create Budget"}{ext && ` (${EXTENSION_LABEL[ext.type]})`}</h1>
           <p className="muted">
             {c.client} · Vehicle {c.vehicleIndex}
           </p>
         </div>
         {budget && !editing && (canEdit(budget.approvalStatus) || canSelfCorrect(budget) || canRevise(budget)) && (
-          <button className="btn btn-primary" onClick={() => (canSelfCorrect(budget) || canRevise(budget) ? setAskReason(true) : setEditing(true))}>
+          <button className="btn btn-primary" onClick={() => (!ext && (canSelfCorrect(budget) || canRevise(budget)) ? setAskReason(true) : setEditing(true))}>
             {statusOf(budget.approvalStatus) === "REJECTED" ? "Edit & Resubmit" : "Edit Budget"}
           </button>
         )}
@@ -113,12 +119,28 @@ function BudgetView() {
         </dl>
       </div>
 
+      {ext && (
+        <div className="card" data-section="extension">
+          <h3 className="sub">{EXTENSION_LABEL[ext.type]}</h3>
+          <p>
+            {formatDate(ext.fromDate)} → <strong>{formatDate(ext.toDate)}</strong>
+            {[ext.billing && (ext.billing === "FOC" ? "FOC" : "Billable"), ext.bdName && `BD: ${ext.bdName}`, ext.reason].filter(Boolean).map((t) => ` · ${t}`)}
+          </p>
+          <p className="muted">
+            {ext.status === "BUDGET_PENDING" || (budget && statusOf(budget.approvalStatus) === "PENDING")
+              ? "The budget is waiting for RSOM. The new end date applies once it is approved."
+              : "Use + beside an amount to add the extra cost, then send it to RSOM. The new end date and budget apply once RSOM approves."}
+          </p>
+        </div>
+      )}
+
       {/* RSOM's reason and requested changes stay in view while RBP corrects a rejected budget. */}
       {budget && editing && statusOf(budget.approvalStatus) === "REJECTED" && <RbpApprovalPanel budget={budget} />}
 
       {!budget || (editing && (canEdit(budget.approvalStatus) || canSelfCorrect(budget) || canRevise(budget))) ? (
         <BudgetForm
           key={vehicle}
+          extension={ext}
           suggestion={budget ? null : (res.data.suggestion ?? null)}
           vehicleId={vehicle}
           context={c}
@@ -127,7 +149,7 @@ function BudgetView() {
           rejected={rejectedMap(budget)}
           onCancel={budget ? () => setEditing(false) : undefined}
           onSaved={() => {
-            setEditing(false);
+            setEditing(ext ? false : null);
             res.reload();
           }}
         />
@@ -242,9 +264,31 @@ function UnitSelect({ value, onChange, fixed }: { value: Unit; onChange?: (u: Un
 
 const Out = ({ value }: { value: number }) => <input className="num-input out" readOnly value={value.toFixed(2)} aria-label="Calculated value" />;
 
+/** "+" beside a saved amount: asks for the extra amount and puts the sum in the form. */
+function AddExtra({ label, value, onChange }: { label: string; value: string; onChange: (x: string) => void }) {
+  const [amount, setAmount] = useState<string | null>(null);
+  const add = () => {
+    onChange(addAmount(value, amount ?? ""));
+    setAmount(null);
+  };
+  return (
+    <>
+      <button type="button" className="icon-btn add-extra" onClick={() => setAmount("")} aria-label={`Add extra amount to ${label}`} title="Add extra amount">+</button>
+      {amount !== null && (
+        <ConfirmDialog title={`Add extra amount · ${label}`} confirmLabel="Add" onCancel={() => setAmount(null)} onConfirm={add}
+          message={`Now ₹${Number(value) || 0} → ₹${addAmount(value, amount)}`}>
+          <label className="field"><span>Extra amount (₹)</span>
+            <DecimalInput value={amount} onChange={setAmount} placeholder="0.00" aria-label={`Extra amount for ${label}`} /></label>
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
 function BudgetForm({
-  vehicleId, context, budget, revisionReason, rejected, onSaved, onCancel, suggestion,
+  vehicleId, context, budget, revisionReason, rejected, onSaved, onCancel, suggestion, extension,
 }: {
+  extension: ExtensionStep | null;
   suggestion: BudgetSuggestion | null;
   revisionReason: string;
   rejected: Map<string, string>;
@@ -257,6 +301,8 @@ function BudgetForm({
   const toast = useToast();
   const [f, setF] = useState<Draft>(() => {
     const d = draftFromData(budget?.data, { campaignFrom: context.campaignFrom, campaignTo: context.campaignTo, sundayHalt: context.sundayHalt });
+    // first budget of an extension: everything stays as approved, on the new end date
+    if (extension && budget?.extension?.request !== extension._id) Object.assign(d, { completionDate: extension.toDate, numberOfDays: autoDays(d.onRoadDate, extension.toDate, d.sundayHalt) });
     return context.toLocation ? { ...d, toLocation: context.toLocation } : d; // the To field is this vehicle's reporting location
   });
   const [daysManual, setDaysManual] = useState(false);
@@ -275,6 +321,8 @@ function BudgetForm({
   // Budget KM estimate against the campaign allowance (KM / day x days + the one-time Extra KM pool). Shown only; no money effect.
   const estimatedKm = Math.round((Number(f.estimatedKmPerDay) || 0) * (Number(f.numberOfDays) || 0) * 100) / 100;
 
+  /** "+" beside an amount, shown only while the budget is raised for an extension or a delay. */
+  const extra = (label: string, value: string, onChange: (x: string) => void) => (extension ? <AddExtra label={label} value={value} onChange={onChange} /> : null);
   const set = <K extends keyof Draft>(k: K, val: Draft[K]) => setF((s) => ({ ...s, [k]: val }));
   const [dateNote, setDateNote] = useState("");
   // Both dates stay inside the campaign period. Changing the On Road Date clears a Completion Date that no longer fits (never moves it).
@@ -345,7 +393,7 @@ function BudgetForm({
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
-    const body = { ...toPayload(f), ...when.body, ...(budget ? { baseVersion: budget.currentVersion } : {}), ...(correcting ? { selfCorrection: true, revisionReason } : {}), ...(revising ? { revisionReason } : {}) };
+    const body = { ...toPayload(f), ...when.body, ...(budget ? { baseVersion: budget.currentVersion } : {}), ...(correcting ? { selfCorrection: true, revisionReason } : {}), ...(revising ? { revisionReason: extension ? comment.trim() : revisionReason } : {}) };
     let id = budget?._id ?? "";
     let saved = false;
     const fail = (msg: string) => {
@@ -429,15 +477,17 @@ function BudgetForm({
           <p className="muted b-date-hint">Daily = Estimated KM per day ÷ Mileage × Fuel Rate (₹/litre). Campaign = Daily × Number of days.</p>
           <Row label="Salary *" k="salaryAmount">
             <DecimalInput value={f.salaryAmount} onChange={(x) => set("salaryAmount", x)} placeholder="0.00" />
+            {extra("Salary", f.salaryAmount, (x) => set("salaryAmount", x))}
             <UnitSelect value={f.salaryUnit} onChange={(u) => set("salaryUnit", u)} />
             <Out value={v.salaryValue} />
           </Row>
           <Row label="Food *" k="foodAmount">
             <DecimalInput value={f.foodAmount} onChange={(x) => set("foodAmount", x)} placeholder="0.00" />
+            {extra("Food", f.foodAmount, (x) => set("foodAmount", x))}
             <UnitSelect value={f.foodUnit} onChange={(u) => set("foodUnit", u)} />
             <Out value={v.foodValue} />
           </Row>
-          {haltFoodApplies(f) && <Row label="Halt Food *" k="haltFood"><DecimalInput value={f.haltFood} onChange={(x) => set("haltFood", x)} placeholder="0.00" /></Row>}
+          {haltFoodApplies(f) && <Row label="Halt Food *" k="haltFood"><DecimalInput value={f.haltFood} onChange={(x) => set("haltFood", x)} placeholder="0.00" />{extra("Halt Food", f.haltFood, (x) => set("haltFood", x))}</Row>}
         </div>
 
         <div className="b-col">
@@ -481,6 +531,7 @@ function BudgetForm({
                     onPick={(r, src) => setF((s) => updateToll(s, t.id, applyPlaza(r, journey, src)))}
                   />
                   <DecimalInput value={t.rate} placeholder="0.00" aria-label={`Toll rate ${i + 1}`} onChange={(x) => setF((s) => updateToll(s, t.id, { rate: x }))} />
+                  {extra(`Toll ${i + 1}`, t.rate, (rate) => setF((s) => updateToll(s, t.id, { rate })))}
                   <button type="button" className="icon-btn rm" onClick={() => setF((s) => removeToll(s, t.id))} aria-label={`Remove toll entry ${i + 1}`}>
                     ×
                   </button>
@@ -526,6 +577,7 @@ function BudgetForm({
                 <div key={c.id} className="others-row fade-in">
                   <input value={c.description} maxLength={120} placeholder="Description" aria-label={`Others description ${i + 1}`} onChange={(e) => setF((st) => updateCharge(st, c.id, { description: e.target.value }))} />
                   <DecimalInput value={c.amount} placeholder="0.00" aria-label={`Others amount ${i + 1}`} onChange={(x) => setF((st) => updateCharge(st, c.id, { amount: x }))} />
+                  {extra(`Others ${i + 1}`, c.amount, (amount) => setF((st) => updateCharge(st, c.id, { amount })))}
                   <button type="button" className="icon-btn rm" onClick={() => setF((st) => removeCharge(st, c.id))} aria-label={`Remove others entry ${i + 1}`}>
                     ×
                   </button>

@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { withExtension } from "../utils/campaignEnd.js";
+import { autoRevisionReason, extensionForBudget, linkBudget } from "./campaignExtension.core.js";
 import { randomInt } from "node:crypto";
 import { Budget, BudgetVersion } from "../models/Budget.js";
 import { VehicleAllotment } from "../models/VehicleAllotment.js";
@@ -44,13 +46,14 @@ export function buildContext(
   };
 }
 
-async function contextFor(vehicleId: string) {
+/** `ext`: the open extension this budget is raised for; its new end date is the campaign end the budget is written against. */
+async function contextFor(vehicleId: string, ext?: { toDate: string } | null) {
   if (!validId(vehicleId)) throw new AppError("Invalid vehicle id", 400);
   const vehicle = await TrackingVehicle.findById(vehicleId).lean();
   if (!vehicle) throw new AppError("Tracking vehicle not found", 404);
   const project = await TrackingProject.findById(vehicle.project).lean();
   if (!project) throw new AppError("Tracking request not found", 404);
-  return { vehicle, project, context: buildContext(project, vehicle) };
+  return { vehicle, project, context: buildContext(withExtension(project, ext ? { extendedTo: ext.toDate } : vehicle), vehicle) };
 }
 
 /**
@@ -103,11 +106,12 @@ async function suggestBudget(vehicle: any, project: any) {
 }
 
 export async function getVehicleBudget(vehicleId: string) {
-  const { vehicle, project, context } = await contextFor(vehicleId);
+  const ext = validId(vehicleId) ? await extensionForBudget(vehicleId) : null;
+  const { vehicle, project, context } = await contextFor(vehicleId, ext);
   const budget = await Budget.findOne({ vehicle: vehicleId }).lean();
   const activity = budget ? await buildActivity(budget) : null;
   const suggestion = budget ? null : await suggestBudget(vehicle, project);
-  return { context, budget, activity, suggestion };
+  return { context, budget, activity, suggestion, extension: ext };
 }
 
 /** Rejected budgets whose current rejection RBP has not opened. One per budget, however often it was rejected. */
@@ -187,10 +191,13 @@ export async function updateBudget(budgetId: string, input: unknown, username: s
   if (st === "PENDING" && (!correcting || existing.rejectedVersion || existing.selfRevisedVersion || existing.approvedVersion))
     throw new AppError("This budget is waiting for approval and cannot be edited", 409);
   if (st !== "PENDING" && correcting) throw new AppError("This budget is no longer waiting for approval; reload", 409);
-  const revisionReason = (correcting || revising) && typeof body.revisionReason === "string" ? body.revisionReason.trim() : "";
+  const ext = await extensionForBudget(String(existing.vehicle));
+  const extending = !!ext && !correcting; // this version carries the extra amount of a Campaign Extend / Vehicle Delay
+  const typed = (correcting || revising) && typeof body.revisionReason === "string" ? body.revisionReason.trim() : "";
+  const revisionReason = extending ? autoRevisionReason(ext, typed) : typed;
   if ((correcting || revising) && !revisionReason) throw new AppError("Enter the reason for revision", 400);
   if (revisionReason.length > 1000) throw new AppError("Revision reason is too long", 400);
-  const { context } = await contextFor(String(existing.vehicle));
+  const { context } = await contextFor(String(existing.vehicle), ext);
   const v = validateBudget(input, {
     campaignFrom: context.campaignFrom,
     campaignTo: context.campaignTo,
@@ -202,7 +209,8 @@ export async function updateBudget(budgetId: string, input: unknown, username: s
   await verifyTollPlazas(v.data);
 
   const changes = diffBudget(existing.data as Record<string, unknown>, v.data);
-  if (changes.length === 0) throw new AppError("No changes to save", 400);
+  // an extension without any extra amount is still sent to RSOM: the new end date is what is approved
+  if (changes.length === 0 && !(extending && String((existing as any).extension?.request ?? "") !== ext._id)) throw new AppError("No changes to save", 400);
 
   const total = budgetTotal(v.data);
   const nextVersion = existing.currentVersion + 1;
@@ -215,7 +223,9 @@ export async function updateBudget(budgetId: string, input: unknown, username: s
     },
     {
       data: toStored(v.data), total, currentVersion: nextVersion, updatedBy: username, preparedOn: on,
-      ...(correcting || revising ? { submittedVersion: nextVersion, submittedBy: username, submittedAt: new Date(), submittedOn: on, $unset: { resubmissionComment: 1 } } : {}),
+      ...(extending ? { extension: { request: ext._id, type: ext.type, fromDate: ext.fromDate, toDate: ext.toDate, billing: ext.billing } } : {}),
+      ...(correcting || revising ? { submittedVersion: nextVersion, submittedBy: username, submittedAt: new Date(), submittedOn: on } : {}),
+      $unset: { ...(correcting || revising ? { resubmissionComment: 1 } : {}), ...(extending || correcting ? {} : { extension: 1 }) },
       ...(correcting ? { selfRevisedVersion: nextVersion } : {}),
       ...(revising ? { approvalStatus: "PENDING" } : {}),
     },
@@ -235,6 +245,7 @@ export async function updateBudget(budgetId: string, input: unknown, username: s
   await recordEvent(budgetId, nextVersion, "UPDATED", username, "RBP", {
     total, businessOn: on, changedFields: changes.map((c) => c.field), ...(revisionReason ? { revisionReason } : {}),
   });
+  if (extending && revising) await linkBudget(ext._id, nextVersion);
   if (correcting || revising) await announceSelfCorrection(updated.toObject(), username, revisionReason, on);
   return updated.toObject();
 }

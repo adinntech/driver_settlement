@@ -73,7 +73,7 @@ export default function OnRoadVehicles({ role }: { role: "RBP" | "RSA" }) {
   // filter never unselects anything; only unchecking, Clear Selection or a submitted payment does.
   const [picked, setPicked] = useState<Map<string, OnRoadRow>>(new Map());
   const [paying, setPaying] = useState<OnRoadRow[] | null>(null);
-  // RBP only (the allotment routes are RBP routes): Vehicle Number -> Change Vehicle / Extend / Release, Driver -> Change Driver
+  // RBP only (the allotment routes are RBP routes): Vehicle Number -> Change Vehicle / Release, Driver -> Change Driver
   const canAct = role !== "RSA";
   const [acting, setActing] = useState<{ row: OnRoadRow; kind: "vehicle" | "driver" } | null>(null);
   const [haltFor, setHaltFor] = useState<{ row: OnRoadRow; mode: "halt" | "resume" } | null>(null);

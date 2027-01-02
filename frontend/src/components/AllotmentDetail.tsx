@@ -30,6 +30,7 @@ export function eventText(action: string, d: Record<string, unknown> | null): st
   if (action === "VEHICLE_CHANGED") return `${x.fromVehicleNo} → ${x.toVehicleNo}. Reason: ${x.reason}`;
   if (action === "ALLOTTED") return x.replacing ? `${x.vehicleNo} allotted, replacing ${x.replacing}` : `${x.vehicleNo} allotted`;
   if (action === "RELEASED") return String(x.reason ?? "Released");
+  if (action === "EXTENDED" && x.extension) return `${x.extension === "VEHICLE_DELAY" ? "Vehicle delay" : "Campaign extended"}: ${formatDate(String(x.fromDate))} → ${formatDate(String(x.toDate))}`;
   if (action === "EXTENDED") return `Schedule changed${x.reason ? `: ${x.reason}` : ""}`;
   if (action === "DRIVER_ASSIGNED") return `${x.driverNumber} ${x.driverName ?? ""} assigned${x.later ? " (assigned later)" : " with the vehicle"}`.replace("  ", " ");
   if (action === "DRIVER_CHANGED") {

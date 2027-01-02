@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { CAMPAIGN_END_EXPR } from "../utils/campaignEnd.js";
 import { changesOf } from "./driverPeriods.js";
 import { AllotmentEvent } from "../models/VehicleAllotment.js";
 import { asVertical } from "../utils/vertical.js";
@@ -63,7 +64,7 @@ function eligiblePipeline(first: any[] = []): any[] {
     {
       $addFields: {
         campaignFromDate: { $cond: [{ $eq: ["$proj.projectType", "ROADSHOW"] }, "$proj.details.startDate", "$proj.details.fromDate"] },
-        campaignToDate: { $cond: [{ $eq: ["$proj.projectType", "ROADSHOW"] }, "$proj.details.endDate", "$proj.details.toDate"] },
+        campaignToDate: CAMPAIGN_END_EXPR,
       },
     },
     {

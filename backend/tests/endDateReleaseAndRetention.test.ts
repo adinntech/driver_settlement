@@ -42,14 +42,19 @@ test("setup", async () => {
   await Promise.all([Vehicle.init(), VehicleHistory.init(), VehicleAllotment.init(), Notification.init()]);
 });
 
-test("vehicle: Available once the ticket end date has passed (IST) even though settlement is pending; ending today stays In Use", async () => {
+test("vehicle: Available 3 working hours after the ticket end date (Complete clicked: at midnight), settlement pending or not; ending today stays In Use", async () => {
   const ended = await onTicket("TN01AA0001", "2026-12-07");
   const today = await onTicket("TN01AA0002", "2026-12-08");
   const later = await onTicket("TN01AA0003", "2026-12-20");
-  const r = await releaseDueVehicles(NOW);
+  const confirmed = await onTicket("TN01AA0009", "2026-12-07");
+  await VehicleAllotment.collection.updateOne({ vehicle: confirmed }, { $set: { completionConfirmedAt: new Date() } });
+  // 12:00 IST: still inside the buffer (9:30 + 3 hours); the one RBP completed is not buffered
+  assert.equal((await releaseDueVehicles(NOW)).released, 1);
+  assert.deepEqual([(await status(confirmed)).status, (await status(confirmed)).availableFromTime, (await status(ended)).status], ["AVAILABLE", "00:00", "IN_USE"]);
+  const r = await releaseDueVehicles(new Date("2026-12-08T07:00:00Z")); // 12:30 IST
   assert.equal(r.released, 1);
   const a = await status(ended);
-  assert.deepEqual([a.status, a.availableFromDate, a.availableFromTime, a.project], ["AVAILABLE", "2026-12-08", "00:00", null]);
+  assert.deepEqual([a.status, a.availableFromDate, a.availableFromTime, a.project], ["AVAILABLE", "2026-12-08", "12:30", null]);
   assert.equal((await status(today)).status, "IN_USE");
   assert.equal((await status(later)).status, "IN_USE");
   // the allotment ends but is kept (history preserved), with an AUTO history row
@@ -57,9 +62,10 @@ test("vehicle: Available once the ticket end date has passed (IST) even though s
   assert.equal(al.status, "RELEASED");
   assert.equal(await VehicleHistory.countDocuments({ vehicle: ended, action: "AUTO_AVAILABILITY_UPDATE" }), 1);
   // the day after, the vehicle ending today is released too; a re-run changes nothing more
-  assert.equal((await releaseDueVehicles(new Date("2026-12-08T18:31:00Z"))).released, 1);
-  assert.equal((await status(today)).status, "AVAILABLE");
   assert.equal((await releaseDueVehicles(new Date("2026-12-08T18:31:00Z"))).released, 0);
+  assert.equal((await releaseDueVehicles(new Date("2026-12-09T10:30:00Z"))).released, 1);
+  assert.equal((await status(today)).status, "AVAILABLE");
+  assert.equal((await releaseDueVehicles(new Date("2026-12-09T10:30:00Z"))).released, 0);
 });
 
 test("vehicle: another active assignment keeps it In Use; a Next Available moment still governs when set", async () => {
@@ -71,7 +77,7 @@ test("vehicle: another active assignment keeps it In Use; a Next Available momen
   assert.equal((await status(scheduled)).status, "IN_USE");
 });
 
-test("scheduler: runs in DATA ENTRY MODE; IST midnight boundary; explicit future Next Available kept; released vehicle appears in the allotment search", async () => {
+test("scheduler: runs in DATA ENTRY MODE; buffer boundary; explicit future Next Available kept; released vehicle appears in the allotment search", async () => {
   const { dataEntry } = await import("../src/config/dataEntry.js");
   const { runAvailabilityJob } = await import("../src/jobs/availabilityScheduler.js");
   const { searchAvailableVehicles } = await import("../src/services/allotment.service.js");
@@ -80,13 +86,13 @@ test("scheduler: runs in DATA ENTRY MODE; IST midnight boundary; explicit future
     const stale = await onTicket("TN02BB0001", "2026-12-03"); // stale In Use, no Next Available, settlement pending
     const explicit = await onTicket("TN02BB0002", "2026-12-03", { nextAvailableAt: "2026-12-10T09:00" });
     assert.deepEqual((await searchAvailableVehicles("TN02BB0001", 10, NOW)).length, 1); // data entry mode also offers a live vehicle (entered as HISTORICAL)
-    // 03-Dec 23:59:59 IST: still In Use
-    await runAvailabilityJob(new Date("2026-12-03T18:29:59Z"));
+    // 04-Dec 12:29 IST: still In Use
+    await runAvailabilityJob(new Date("2026-12-04T06:59:59Z"));
     assert.equal((await status(stale)).status, "IN_USE");
-    // 04-Dec 00:00 IST: Available from 04-Dec 00:00
-    await runAvailabilityJob(new Date("2026-12-03T18:30:00Z"));
+    // 04-Dec 12:30 IST: completed automatically
+    await runAvailabilityJob(new Date("2026-12-04T07:00:00Z"));
     const a = await status(stale);
-    assert.deepEqual([a.status, a.availableFromDate, a.availableFromTime], ["AVAILABLE", "2026-12-04", "00:00"]);
+    assert.deepEqual([a.status, a.availableFromDate, a.availableFromTime], ["AVAILABLE", "2026-12-04", "12:30"]);
     assert.equal(((await VehicleAllotment.findOne({ vehicle: stale }).lean()) as any).status, "RELEASED");
     assert.equal((await status(explicit)).status, "IN_USE");
     assert.deepEqual((await searchAvailableVehicles("TN02BB0001", 10, NOW)).map((v) => v.vehicleNo), ["TN02BB0001"]);

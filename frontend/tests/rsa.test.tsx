@@ -45,8 +45,8 @@ test("RSA is the fourth login: own home, own sidebar; the other three logins are
   assert.equal(homeFor("RBP"), "/rbp");
   assert.equal(homeFor("RSOM"), "/rsom");
   assert.equal(homeFor("NOPE"), "/login");
-  assert.deepEqual(NAV.RSOM, [{ href: "/rsom", label: "Budget Approvals" }, { href: "/rsom/payments", label: "Daily Payment Approvals" }]);
-  assert.deepEqual(NAV.RBP.map((n) => n.label), ["Projects & Budgets", "Vehicle Management", "Driver Management", "Vehicle Deliver", "On Road Vehicles", "Driver Payments", "Reports", "Monitoring"]); // payments, reports and monitoring appended
+  assert.deepEqual(NAV.RSOM, [{ href: "/rsom", label: "Budget Approvals" }, { href: "/rsom/payments", label: "Daily Payment Approvals" }, { href: "/rsom/vehicle-delays", label: "Vehicle Delay Approvals" }]);
+  assert.deepEqual(NAV.RBP.map((n) => n.label), ["Projects & Budgets", "Vehicle Management", "Driver Management", "Vehicle Deliver", "On Road Vehicles", "Expiring Campaigns", "Driver Payments", "Reports", "Monitoring"]); // payments, reports and monitoring appended
   assert.deepEqual(NAV.RSOP.map((n) => n.label), ["Dashboard", "New Tracking Request"]);
   assert.ok(!NAV.RSA.some((n) => n.href.startsWith("/rbp") || n.href.startsWith("/rsop") || n.href.startsWith("/rsom"))); // no entry into other roles' pages
 });

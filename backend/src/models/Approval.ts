@@ -39,6 +39,9 @@ export const NOTIFICATION_TYPES = [
   "PAYMENT_REJECTED",
   "PAYMENT_COMPLETED",
   "PROJECT_DELETED",
+  "DELAY_SUBMITTED",
+  "DELAY_APPROVED",
+  "DELAY_REJECTED",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
